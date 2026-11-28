@@ -1,0 +1,236 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test, type Page } from '@playwright/test';
+import { prompts } from '@bimasa/i18n';
+import {
+  addRenkPlayer, confirmAge, english, fitsViewport, planMove,
+  renkBoard, room, screenshot, setup, WireSession, type Player,
+} from './helpers';
+
+async function sendMessage(page: Page, text: string) {
+  const composer = page.getByRole('textbox', { name: 'Write a message' });
+  await composer.fill(text);
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+}
+
+async function firstRenkMove(player: Player) {
+  const { page, wire } = player;
+  const board = renkBoard(wire.view);
+  let chooseColor = board.legal.includes('chooseColor');
+  if (chooseColor) {
+    await page.getByRole('button', { name: 'Choose color', exact: true }).click();
+  } else if (board.playable.length) {
+    const card = page.locator('.card-hand .playable').last();
+    chooseColor = await card.evaluate((element) => element.classList.contains('card-wild'));
+    await card.click();
+    await page.getByRole('button', { name: 'Play card', exact: true }).click();
+  } else {
+    await page.locator('.play-controls').getByRole('button', { name: 'Draw a card', exact: true }).click();
+  }
+  if (chooseColor) {
+    const colorPicker = page.getByRole('dialog', { name: 'Choose color' });
+    await colorPicker.getByRole('button', { name: 'Red', exact: true }).click();
+  }
+  await wire.wait((view) => (view.room?.board?.version ?? 0) > board.version);
+}
+
+test('four independent guests complete Renk, keep chatting, and rematch', async ({ browser, baseURL }, info) => {
+  const players: Player[] = [];
+  try {
+    for (const nickname of ['Masa Bir', 'Masa İki', 'Masa Üç', 'Masa Dört']) {
+      players.push(await addRenkPlayer(browser, baseURL!, nickname));
+    }
+    expect(new Set(players.map(({ wire }) => wire.view.profile.id)).size).toBe(4);
+    await players[0].page.getByRole('dialog').getByRole('button', { name: 'Quick play' }).click();
+    await expect(players[0].page.getByRole('heading', { name: 'Waiting for players' })).toBeVisible();
+    await screenshot(players[0].page, info, 'renk-queue-desktop-dark');
+    await Promise.all(players.slice(1).map(({ page }) =>
+      page.getByRole('dialog').getByRole('button', { name: 'Quick play' }).click()));
+
+    await Promise.all(players.map(async ({ page }) => {
+      await expect(page.getByRole('heading', { name: 'Ready to play?' })).toBeVisible();
+      await page.getByRole('button', { name: 'I’m ready' }).click();
+    }));
+
+    await Promise.all(players.map(({ wire }) => wire.wait((view) => view.room?.board?.kind === 'renk')));
+    const openings = players.map(({ wire }) => renkBoard(wire.view));
+    expect(new Set(players.map(({ wire }) => room(wire.view).id)).size).toBe(1);
+    expect(players.every(({ wire }) => room(wire.view).players.every((seat) => !seat.bot))).toBe(true);
+    expect(new Set(openings.flatMap(({ hand }) => hand.map(({ id }) => id))).size)
+      .toBe(openings.reduce((total, board) => total + board.hand.length, 0));
+    for (const [index, { wire }] of players.entries()) {
+      const payload = JSON.stringify(wire.view);
+      const otherCards = openings.filter((_, seat) => seat !== index).flatMap(({ hand }) => hand);
+      for (const { id } of otherCards) expect(payload).not.toContain(JSON.stringify(id));
+    }
+
+    await Promise.all(players.map(({ page }, index) =>
+      expect(page.locator('.card-hand button')).toHaveCount(openings[index].hand.length)));
+    const firstBoard = openings[0];
+    expect(openings.every((board) => board.top.id === firstBoard.top.id)).toBe(true);
+
+    const [one, two] = players;
+    await fitsViewport(one.page);
+    await expect.poll(() => one.page.getByRole('button', { name: 'Send', exact: true }).evaluate((button) => {
+      const panel = button.closest('.room-chat')!;
+      return button.getBoundingClientRect().right - panel.getBoundingClientRect().right;
+    }), { message: 'the desktop chat composer stays inside its panel' }).toBeLessThanOrEqual(0);
+    await screenshot(one.page, info, 'renk-table-and-chat-desktop-dark');
+    const resumeProfile = two.wire.view.profile.id;
+    const resumeBoard = renkBoard(two.wire.view);
+    two.wire.close();
+    await two.page.reload();
+    await expect(two.page.locator('.card-hand button')).toHaveCount(openings[1].hand.length);
+    two.wire = await WireSession.connect(two.page);
+    expect(two.wire.view.profile.id).toBe(resumeProfile);
+    expect(renkBoard(two.wire.view)).toMatchObject({ version: resumeBoard.version, hand: resumeBoard.hand });
+
+    await sendMessage(one.page, 'Good luck at this table!');
+    await expect(two.page.getByText('Good luck at this table!', { exact: true })).toBeVisible();
+    await two.page.setViewportSize({ width: 390, height: 844 });
+    await two.page.getByRole('button', { name: 'Close chat', exact: true }).click();
+    await expect(two.page.getByRole('heading', { name: 'Your hand' })).toBeVisible();
+    await fitsViewport(two.page);
+    await screenshot(two.page, info, 'renk-table-mobile-dark');
+    await two.page.getByRole('button', { name: 'Open chat', exact: true }).click();
+    await expect(two.page.getByRole('textbox', { name: 'Write a message' })).toBeInViewport({ ratio: 1 });
+    await screenshot(two.page, info, 'renk-mobile-chat-dark');
+    await two.page.setViewportSize({ width: 1280, height: 900 });
+    const starter = players.find(({ wire }) => wire.view.profile.id === firstBoard.turn)!;
+    await firstRenkMove(starter);
+    await one.wire.wait((view) => (view.room?.board?.version ?? 0) > firstBoard.version);
+
+    for (let turn = 0; turn < 850 && !renkBoard(one.wire.view).result; turn++) {
+      const publicBoard = renkBoard(one.wire.view);
+      const active = players.find(({ wire }) => wire.view.profile.id === publicBoard.turn)!;
+      const frame = renkBoard(await active.wire.wait((view) =>
+        (view.room?.board?.version ?? 0) >= publicBoard.version));
+      if (frame.version > publicBoard.version) {
+        await one.wire.wait((view) => (view.room?.board?.version ?? 0) >= frame.version);
+        continue;
+      }
+      const command = {
+        type: 'game.action' as const,
+        roomId: room(active.wire.view).id,
+        version: frame.version,
+        actionId: randomUUID(),
+        action: planMove(frame),
+      };
+      const ack = await active.wire.command(command);
+      expect(ack, `valid Renk action at server version ${frame.version}`).toEqual({ ok: true });
+      await one.wire.wait((view) => (view.room?.board?.version ?? 0) > frame.version);
+    }
+
+    const result = renkBoard(one.wire.view).result;
+    expect(result).toMatchObject({ reason: 'finish' });
+    const finishedVersion = renkBoard(one.wire.view).version;
+    await Promise.all(players.map(({ page }) =>
+      expect(page.getByRole('heading', { name: 'Aftergame', exact: true })).toBeVisible()));
+    await expect(two.page.getByText('Good luck at this table!', { exact: true })).toBeVisible();
+    await two.page.getByRole('button', { name: 'Stay and chat', exact: true }).click();
+    await sendMessage(two.page, 'That was a close hand.');
+    await expect(one.page.getByText('That was a close hand.', { exact: true })).toBeVisible();
+    const winner = players.find(({ wire }) => wire.view.profile.id === result?.winners[0])!;
+    await winner.page.getByRole('button', { name: 'New prompt', exact: true }).click();
+    await winner.page.getByRole('button', { name: 'Share this question', exact: true }).click();
+    const aftergame = room(await one.wire.wait((view) => view.room?.promptKind === 'winner'));
+    const guest = players.find((candidate) => candidate !== winner)!;
+    const question = prompts[aftergame.prompt!].text.en;
+    await expect(guest.page.getByText(question, { exact: true })).toBeVisible();
+    await guest.page.locator('.prompt-card').getByRole('button', {name:'Skip',exact:true}).click();
+    await expect(guest.page.getByText(question,{exact:true})).toHaveCount(0);
+    await expect(winner.page.getByText(question,{exact:true})).toBeVisible();
+    const oneId = one.wire.view.profile.id;
+    const twoId = two.wire.view.profile.id;
+    expect(await one.wire.command({type:'social.like',player:twoId})).toEqual({ok:true});
+    expect(room(one.wire.view).liked).toContain(twoId);
+    expect(room(two.wire.view).liked).not.toContain(oneId);
+    expect(two.wire.view.friends).toHaveLength(0);
+    expect((await two.page.request.get(`/api/dm/${oneId}`)).status()).toBe(403);
+    expect(await two.wire.command({type:'social.like',player:oneId})).toEqual({ok:true});
+    await one.wire.wait((view) => view.friends.some(({id}) => id === twoId));
+    expect(await one.wire.command({type:'dm.send',player:twoId,text:'See you at another table.'})).toEqual({ok:true});
+    const direct = await two.page.request.get(`/api/dm/${oneId}`);
+    expect(direct.ok()).toBe(true);
+    expect((await direct.json()).messages[0].text).toBe('See you at another table.');
+    await screenshot(one.page, info, 'renk-aftergame-and-chat-desktop-dark');
+    await two.page.setViewportSize({ width: 390, height: 844 });
+    await two.page.getByRole('button', { name: 'Close chat', exact: true }).click();
+    await fitsViewport(two.page);
+    await screenshot(two.page, info, 'renk-aftergame-mobile-dark');
+
+    await Promise.all(players.map(({ page }) => page.getByRole('button', { name: 'Play again', exact: true }).click()));
+    await Promise.all(players.map(({ wire, page }) => Promise.all([
+      wire.wait((view) => view.room?.status === 'playing' &&
+        (view.room.board?.version ?? 0) > finishedVersion),
+      expect(page.locator('.card-hand')).toBeVisible(),
+    ])));
+    expect(new Set(players.map(({ wire }) => room(wire.view).id)).size).toBe(1);
+    await expect(one.page.getByText('That was a close hand.', { exact: true })).toBeVisible();
+  } finally {
+    for (const { wire, context } of players) {
+      wire.close();
+      await context.close();
+    }
+  }
+});
+
+test('mobile Okey practice keeps rack edits local and commits a legal discard', async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await english(page);
+  await page.getByRole('button', { name: /^Practice\b/ }).click();
+  await page.getByRole('dialog', { name: 'Choose a game' }).getByRole('button', { name: /^Okey\b/ }).click();
+  await confirmAge(page);
+  await setup(page).getByRole('button', { name: 'Practice', exact: true }).click();
+  await expect(page.locator('.okey-table')).toBeVisible();
+  const wire = await WireSession.connect(page);
+  try {
+    const ready = await wire.wait((view) => view.room?.board?.kind === 'okey' &&
+      view.room.board.turn === view.profile.id);
+    const active = room(ready).board!;
+    expect(room(ready).players.filter((player) => player.bot)).toHaveLength(3);
+    const rack = page.locator('.okey-rack');
+    const rows = rack.locator('.rack-row');
+    await expect(rows).toHaveCount(2);
+    await expect(rack.locator('.rack-tile')).toHaveCount(active.hand.length);
+    await fitsViewport(page);
+    await screenshot(page, info, 'okey-rack-mobile-dark');
+    await page.getByRole('button', { name: 'Switch to light theme' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await screenshot(page, info, 'okey-rack-mobile-light');
+
+    const firstRow = rows.first();
+    const initialRowSize = await firstRow.locator('.rack-tile').count();
+    await firstRow.locator('.rack-tile').first().press('Enter');
+    await page.getByRole('button', { name: 'Change row', exact: true }).click();
+    await expect(firstRow.locator('.rack-tile')).toHaveCount(initialRowSize - 1);
+    expect(room(wire.view).board?.version).toBe(active.version);
+
+    if (active.legal.includes('draw')) {
+      await page.locator('.play-controls').getByRole('button', { name: 'Draw a tile', exact: true }).click();
+      await expect(rack.locator('.rack-tile')).toHaveCount(15);
+    }
+    await rack.locator('.rack-tile').first().click();
+    const beforeDiscard = room(wire.view).board!.version;
+    await page.getByRole('button', { name: 'Discard tile', exact: true }).click();
+    await wire.wait((view) => view.room?.board?.kind === 'okey' &&
+      view.room.board.version > beforeDiscard && view.room.board.hand.length === 14);
+    await expect(rack.locator('.rack-tile')).toHaveCount(14);
+    await fitsViewport(page);
+    await page.setViewportSize({ width: 320, height: 700 });
+    await fitsViewport(page);
+    await expect.poll(() => rows.evaluateAll((elements) => elements.every((row) => {
+      const edge = row.getBoundingClientRect();
+      return [...row.querySelectorAll('.rack-tile')].some((tile) => {
+        const face = tile.getBoundingClientRect();
+        return face.left >= edge.left && face.right <= edge.right;
+      });
+    })), { message: 'both Okey rack rows keep tiles visible at 320px' }).toBe(true);
+    await screenshot(page, info, 'okey-rack-320-portrait-light');
+    await page.setViewportSize({ width: 844, height: 390 });
+    await fitsViewport(page);
+    await screenshot(page, info, 'okey-rack-844-landscape-light');
+  } finally {
+    wire.close();
+  }
+});

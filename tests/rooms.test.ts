@@ -1,0 +1,416 @@
+import {createModeratorCredential} from '../apps/server/src/moderation';
+import { afterEach, describe, expect, it } from 'vitest';
+import { io } from 'socket.io-client';
+import { createServer, type ServerOptions } from '../apps/server/src/server';
+import type { Ack, Command, SessionView } from '../packages/shared/src';
+
+const cleanup: Array<() => void | Promise<void>> = [];
+afterEach(async () => {
+  for (const dispose of cleanup.splice(0).reverse()) await dispose();
+});
+
+async function fixture(options: Partial<ServerOptions> = {}) {
+  const app = await createServer({ secret: 'test-only-secret-with-at-least-32-characters', ...options });
+  cleanup.push(() => app.close());
+  const url = await app.listen({ port: 0, host: '127.0.0.1' });
+  async function guest(cookie?: string) {
+    const response = await app.inject({method: 'POST', url: '/api/guest', headers: cookie ? {cookie} : {}, payload: {adult: true}});
+    expect(response.statusCode).toBe(200);
+    return { cookie: response.cookies[0] ? `bimasa_session=${response.cookies[0].value}` : cookie!, profile: response.json().profile };
+  }
+  async function connect(cookie?: string) {
+    const client = io(url, {transports: ['websocket'], extraHeaders: cookie ? {cookie} : {}, forceNew: true});
+    cleanup.push(() => { client.disconnect(); });
+    let state: SessionView | undefined;
+    const initialized = new Promise<void>((resolve, reject) => {
+      client.on('session', (view: SessionView) => {state = view; resolve();});
+      client.on('connect_error', reject);
+    });
+    await initialized;
+    return {
+      send: (command: Command): Promise<Ack> => new Promise(resolve => client.emit('command', command, resolve)),
+      view: () => state!,
+      client,
+    };
+  }
+  return { app, guest, connect };
+}
+
+describe('guest identity and table membership', () => {
+  it('records a landing visit without creating an identity and rejects cross-origin writes', async () => {
+    const {app} = await fixture();
+    const result = await app.inject({method:'POST', url:'/api/visit', payload:{returning:false}});
+    expect(result.statusCode).toBe(204);
+    expect(result.cookies).toHaveLength(0);
+    expect((await app.inject({method:'POST',url:'/api/visit',headers:{origin:'https://example.com'},payload:{returning:true}})).statusCode).toBe(403);
+  });
+
+  it('requires adult confirmation and rejects unauthenticated sockets', async () => {
+    const {app, connect} = await fixture();
+    expect((await app.inject({method:'POST',url:'/api/guest',payload:{adult:false}})).statusCode).toBe(400);
+    await expect(connect()).rejects.toThrow();
+  });
+
+  it('deduplicates presence across tabs, and reload restores identity', async () => {
+    const {guest, connect} = await fixture();
+    const first = await guest();
+    const refreshed = await guest(first.cookie);
+    expect(refreshed.profile.id).toBe(first.profile.id);
+    const one = await connect(first.cookie);
+    await connect(first.cookie);
+    expect(one.view().online).toBe(1);
+  });
+
+  it('forms a single ready table for repeated queue requests and restores it on reconnect', async () => {
+    const {guest, connect} = await fixture();
+    const first = await guest();
+    const a = await connect(first.cookie);
+    const b = await connect((await guest()).cookie);
+    const command = {type:'queue.join',game:'renk',mode:'duel',chat:true,language:'tr'} as const;
+    expect(await a.send(command)).toEqual({ok:true});
+    expect(await a.send(command)).toEqual({ok:true});
+    expect(await b.send(command)).toEqual({ok:true});
+    await expect.poll(() => a.view().room?.status).toBe('ready');
+    expect(a.view().room?.players).toHaveLength(2);
+    a.client.disconnect();
+    const rejoined = await connect(first.cookie);
+    expect(rejoined.view().room?.id).toBe(a.view().room?.id);
+  });
+
+  it('joins private rooms by code and transfers ownership when the host leaves', async () => {
+    const {guest, connect} = await fixture();
+    const a = await connect((await guest()).cookie);
+    const b = await connect((await guest()).cookie);
+    await a.send({type:'room.create',game:'okey',mode:'classic',chat:false,language:'az'});
+    const room = a.view().room!;
+    expect(room.code).toMatch(/^[A-Z2-9]{6}$/);
+    await b.send({type:'room.join',code:room.code!});
+    await a.send({type:'room.leave'});
+    await expect.poll(() => b.view().room?.host).toBe(b.view().profile.id);
+  });
+});
+
+describe('multiplayer privacy and social consent', () => {
+  it('authenticates all four participants and sends each only their own Renk hand', async () => {
+    const { guest, connect } = await fixture();
+    const clients: Awaited<ReturnType<typeof connect>>[] = [];
+    for (let index = 0; index < 4; index++) clients.push(await connect((await guest()).cookie));
+    const [a, b, c, d] = clients;
+    for (const player of clients) {
+      expect(await player.send({ type: 'queue.join', game: 'renk', mode: 'classic', chat: true, language: 'tr' })).toEqual({ ok: true });
+    }
+    for (const player of clients) expect(await player.send({ type: 'room.ready' })).toEqual({ ok: true });
+    await expect.poll(() => clients.map(client => client.view().room?.board?.kind)).toEqual(['renk','renk','renk','renk']);
+    await expect.poll(() => new Set(clients.map(client => client.view().room?.board?.version)).size).toBe(1);
+    const cards = clients.flatMap(player => player.view().room!.board!.hand.map(item => item.id));
+    expect(new Set(cards).size).toBe(cards.length);
+    expect(cards.length).toBeGreaterThanOrEqual(28);
+    for (const player of [a, b, c, d]) {
+      expect(player.view().room?.board).not.toHaveProperty('hands');
+      expect(Array.isArray(player.view().room?.board?.stock)).toBe(false);
+    }
+    const board = a.view().room!.board!;
+    const turn = clients.find(player => player.view().profile.id === board.turn)!;
+    const outsider = await connect((await guest()).cookie);
+    const actionId = '00000000-0000-4000-8000-000000000001';
+    expect(await outsider.send({ type:'game.action', roomId:a.view().room!.id, actionId, version:board.version, action:{type:'draw'} })).toEqual({ok:false,error:'no_room'});
+    await expect.poll(() => turn.view().room?.board?.version).toBe(board.version);
+    const action = turn.view().room?.board?.legal.includes('chooseColor') ? {type: 'chooseColor', color: 'green'} as const : {type:'draw'} as const;
+    const command = {type:'game.action', roomId:a.view().room!.id, actionId, version:board.version, action} as const;
+    turn.client.emit('command', command, () => { /* Drop the first receipt at the caller. */ });
+    await expect.poll(() => turn.view().room?.board?.version).toBeGreaterThan(command.version);
+    const version = turn.view().room!.board!.version;
+    expect(await turn.send(command)).toEqual({ok:true});
+    expect(turn.view().room!.board!.version).toBe(version);
+    expect(await turn.send({...command, roomId:'00000000-0000-4000-8000-000000000099'})).toEqual({ok:false,error:'stale_state'});
+  });
+
+  it('delivers room text, requires mutual friend consent and prevents communication after a block', async () => {
+    const { guest, connect } = await fixture();
+    const a = await connect((await guest()).cookie);
+    const b = await connect((await guest()).cookie);
+    const alice = a.view().profile.id;
+    const bob = b.view().profile.id;
+    await a.send({type:'room.create',game:'renk',mode:'duel',chat:true,language:'tr'});
+    await b.send({type:'room.join',code:a.view().room!.code!});
+    expect(await b.send({type:'chat.send',text:'https://example.com'})).toEqual({ok:false,error:'message_links'});
+    expect(await b.send({type:'chat.send',text:'Herkese selam!'})).toEqual({ok:true});
+    await expect.poll(() => a.view().room?.messages[0]?.text).toBe('Herkese selam!');
+    expect(await a.send({type:'dm.send',player:bob,text:'Merhaba!'})).toEqual({ok:false,error:'friend_required'});
+    expect(await b.send({type:'friend.accept',player:alice})).toEqual({ok:false,error:'request_not_found'});
+    expect(await a.send({type:'friend.request',player:bob})).toEqual({ok:true});
+    expect(await b.send({type:'friend.accept',player:alice})).toEqual({ok:true});
+    await expect.poll(() => a.view().friends[0]?.id).toBe(bob);
+    expect(await a.send({type:'dm.send',player:bob,text:'Merhaba!'})).toEqual({ok:true});
+    expect(await a.send({type:'social.report',player:bob,reason:'other',message:a.view().room!.messages[0].id})).toEqual({ok:true});
+    expect(await a.send({type:'social.block',player:bob})).toEqual({ok:true});
+    expect(await b.send({type:'dm.send',player:alice,text:'Merhaba!'})).toEqual({ok:false,error:'friend_required'});
+    expect(a.view().room?.messages).toHaveLength(0);
+  });
+});
+
+describe('recovery and moderation', () => {
+  it('protects report evidence and removes suspended players from their current table', async () => {
+    const password = 'synthetic-room-moderator-password';
+    const credential = await createModeratorCredential(password);
+    const {app, guest, connect} = await fixture({moderatorAccounts:[{id:'reviewer',name:'Reviewer',role:'reviewer',credential}]});
+    const a = await connect((await guest()).cookie);
+    const b = await connect((await guest()).cookie);
+    const bob = b.view().profile.id;
+    await a.send({type:'room.create',game:'renk',mode:'duel',chat:true,language:'tr'});
+    await b.send({type:'room.join',code:a.view().room!.code!});
+    await b.send({type:'chat.send',text:'Bildirilen mesaj'});
+    await expect.poll(() => a.view().room?.messages[0]?.text).toBe('Bildirilen mesaj');
+    await a.send({type:'social.report',player:bob,reason:'harassment',message:a.view().room!.messages[0].id});
+    expect((await app.inject({method:'GET',url:'/api/mod/reports'})).statusCode).toBe(401);
+    const login = await app.inject({method:'POST',url:'/api/mod/login',payload:{id:'reviewer',password}});
+    expect(login.statusCode).toBe(200);
+    const headers = {cookie:login.cookies[0].name + '=' + login.cookies[0].value};
+    const result = await app.inject({method:'GET',url:'/api/mod/reports',headers});
+    expect(result.statusCode).toBe(200);
+    const [report] = result.json().reports;
+    expect(report.evidence).toBeUndefined();
+    const evidence = await app.inject({url:'/api/mod/reports/' + report.id,headers});
+    expect(evidence.json().evidence.text).toBe('Bildirilen mesaj');
+    await app.inject({method:'POST',url:'/api/mod/action',headers,payload:{report:report.id,action:'suspend',hours:24,note:'Verified synthetic report'}});
+    await expect.poll(() => a.view().room?.players).toHaveLength(1);
+    expect(await b.send({type:'queue.join',game:'renk',mode:'duel',chat:true,language:'tr'})).toEqual({ok:false,error:'suspended'});
+  });
+
+  it('lets a current member report a retained message after the sender leaves', async () => {
+    const {guest, connect} = await fixture();
+    const a = await connect((await guest()).cookie);
+    const b = await connect((await guest()).cookie);
+    const bob = b.view().profile.id;
+    await a.send({type:'room.create',game:'renk',mode:'duel',chat:true,language:'tr'});
+    await b.send({type:'room.join',code:a.view().room!.code!});
+    await b.send({type:'chat.send',text:'Masada kalan mesaj'});
+    await b.send({type:'room.leave'});
+    await expect.poll(() => a.view().room?.players).toHaveLength(1);
+    const [message] = a.view().room!.messages;
+    expect(await a.send({type:'social.report',player:bob,reason:'other',message:message.id})).toEqual({ok:true});
+  });
+
+  it('restores an Okey seat and physical rack from the durable snapshot', async () => {
+    const {mkdtemp, rm} = await import('node:fs/promises');
+    const {tmpdir} = await import('node:os');
+    const {join} = await import('node:path');
+    const directory = await mkdtemp(join(tmpdir(), 'bimasa-recovery-'));
+    cleanup.push(() => rm(directory,{recursive:true,force:true}));
+    const storePath = join(directory, 'state.json');
+    const original = await fixture({storePath});
+    const guest = await original.guest();
+    const person = await original.connect(guest.cookie);
+    expect(await person.send({type:'room.practice',game:'okey',mode:'classic',chat:false,language:'tr'})).toEqual({ok:true});
+    const previous = person.view().room!;
+    const hand = previous.board!.hand.map(tile => tile.id);
+    person.client.disconnect();
+    await original.app.close();
+    const restarted = await fixture({storePath});
+    const restored = await restarted.connect(guest.cookie);
+    expect(restored.view().room?.id).toBe(previous.id);
+    expect(restored.view().room?.board?.hand.map(tile => tile.id)).toEqual(hand);
+    expect(restored.view().room?.board?.version).toBe(previous.board?.version);
+    expect(restored.view().room?.players.filter(player => player.bot)).toHaveLength(3);
+  });
+});
+
+describe('four-player Okey', () => {
+  it('deals distinct private racks and lets the next player take only the live preceding discard', async () => {
+    const {guest, connect} = await fixture();
+    const clients: Awaited<ReturnType<typeof connect>>[] = [];
+    for (let index = 0; index < 4; index++) clients.push(await connect((await guest()).cookie));
+    for (const player of clients) {
+      expect(await player.send({type:'queue.join',game:'okey',mode:'classic',chat:false,language:'tr'})).toEqual({ok:true});
+    }
+    for (const player of clients) expect(await player.send({type:'room.ready'})).toEqual({ok:true});
+    await expect.poll(() => clients.map(client => client.view().room?.board?.kind)).toEqual(['okey','okey','okey','okey']);
+    await expect.poll(() => new Set(clients.map(client => client.view().room?.board?.version)).size).toBe(1);
+    const tiles = clients.flatMap(player => player.view().room!.board!.hand.map(tile => tile.id));
+    expect(tiles).toHaveLength(57);
+    expect(new Set(tiles).size).toBe(57);
+    const initial = clients[0].view().room!.board!;
+    const active = clients.find(player => player.view().profile.id === initial.turn)!;
+    const actionId = '00000000-0000-4000-8000-000000000011';
+    const discard = active.view().room!.board!.hand[0];
+    expect(await active.send({type:'game.action',roomId:active.view().room!.id,actionId,version:initial.version,action:{type:'discard',id:discard.id}})).toEqual({ok:true});
+    const after = active.view().room!.board!;
+    const next = clients.find(player => player.view().profile.id === after.turn)!;
+    const activeId = active.view().profile.id;
+    await expect.poll(() => next.view().room?.board?.version).toBe(after.version);
+    const nextBoard = next.view().room!.board!;
+    expect(nextBoard.kind === 'okey' && nextBoard.takingFrom).toBe(activeId);
+    expect(await next.send({type:'game.action',roomId:next.view().room!.id,actionId,version:nextBoard.version,action:{type:'take'}})).toEqual({ok:true});
+    expect(next.view().room!.board!.hand.some(tile => tile.id === discard.id)).toBe(true);
+    expect(next.view().room!.board!.stock).toBe(48);
+    expect(await active.send({type:'chat.send',text:'Merhaba'})).toEqual({ok:false,error:'chat_disabled'});
+  });
+});
+
+describe('interrupted table consent', () => {
+  it('keeps the interrupted result and starts a fresh labeled casual deal only after a survivor votes', async () => {
+    const {guest, connect} = await fixture();
+    const a = await connect((await guest()).cookie);
+    const b = await connect((await guest()).cookie);
+    const config = {type:'queue.join',game:'renk',mode:'duel',chat:true,language:'tr'} as const;
+    await a.send(config);
+    await b.send(config);
+    await expect.poll(() => a.view().room?.status).toBe('ready');
+    await a.send({type:'room.ready'});
+    await b.send({type:'room.ready'});
+    await expect.poll(() => a.view().room?.status).toBe('playing');
+    const roomId = a.view().room!.id;
+    const version = a.view().room!.board!.version;
+    await b.send({type:'room.leave'});
+    await expect.poll(() => a.view().room?.board?.result?.reason).toBe('abandoned');
+    expect(a.view().room?.players.some(player => player.bot)).toBe(false);
+    expect(await a.send({type:'room.continue'})).toEqual({ok:true});
+    expect(a.view().room).toMatchObject({id:roomId,status:'playing',casualRestart:true});
+    expect(a.view().room?.players.filter(player => player.bot)).toHaveLength(1);
+    expect(a.view().room!.board!.version).toBeGreaterThan(version);
+  });
+});
+
+describe('closed beta access', () => {
+  it('requires the invite grant before creating a guest and does not expose the invite', async () => {
+    const invite = 'a-long-test-invite-for-the-closed-beta';
+    const {app} = await fixture({betaInvite:invite, betaFeedback:true});
+    const config = await app.inject('/api/config');
+    expect(config.json().beta).toEqual({enabled:true,admitted:false,feedback:true});
+    expect(config.body).not.toContain(invite);
+    const guest = {method:'POST',url:'/api/guest',payload:{adult:true}} as const;
+    expect((await app.inject(guest)).statusCode).toBe(403);
+    const denied = await app.inject({method:'POST',url:'/api/beta/access',payload:{invite:'incorrect'}});
+    expect(denied.statusCode).toBe(403);
+    const grant = await app.inject({method:'POST',url:'/api/beta/access',payload:{invite}});
+    expect(grant.statusCode).toBe(200);
+    expect(grant.cookies[0].httpOnly).toBe(true);
+    const cookie = `${grant.cookies[0].name}=${grant.cookies[0].value}`;
+    expect((await app.inject({...guest,headers:{cookie}})).statusCode).toBe(200);
+  });
+});
+
+describe('shared question consent', () => {
+  it('keeps a personal dismissal private and requires the host to clear the room prompt', async () => {
+    const {guest, connect} = await fixture();
+    const host = await connect((await guest()).cookie);
+    const peer = await connect((await guest()).cookie);
+    await host.send({type:'room.create',game:'renk',mode:'duel',chat:true,language:'tr'});
+    await peer.send({type:'room.join',code:host.view().room!.code!});
+    expect(await host.send({type:'prompt.choose',kind:'icebreaker',prompt:1})).toEqual({ok:true});
+    await expect.poll(() => peer.view().room?.prompt).toBe(1);
+    expect(await peer.send({type:'prompt.dismiss'})).toEqual({ok:true});
+    expect(peer.view().room?.promptHidden).toBe(true);
+    expect(host.view().room?.promptHidden).toBe(false);
+    expect(await peer.send({type:'prompt.clear'})).toEqual({ok:false,error:'forbidden'});
+    expect(await peer.send({type:'chat.send',text:'Güzel bir soru',prompt:1})).toEqual({ok:true});
+    await expect.poll(() => host.view().room?.messages[0]?.prompt).toBe(1);
+    expect(await host.send({type:'prompt.clear'})).toEqual({ok:true});
+    await expect.poll(() => peer.view().room?.prompt).toBeNull();
+  });
+});
+
+describe('authoritative reconnect clock', () => {
+  it('projects a reservation deadline and keeps the current private hand while the seat is reserved', async () => {
+    let time = Date.now();
+    const {guest, connect} = await fixture({now:()=>time, grace:60_000, turnMs:5_000});
+    const identities = [await guest(), await guest()];
+    const clients = await Promise.all(identities.map(item => connect(item.cookie)));
+    for (const client of clients) await client.send({type:'queue.join',game:'renk',mode:'duel',chat:false,language:'tr'});
+    for (const client of clients) await client.send({type:'room.ready'});
+    await expect.poll(() => clients.every(client=>client.view().room?.board?.kind==='renk')).toBe(true);
+    const active = clients.findIndex(client => client.view().profile.id === client.view().room?.board?.turn);
+    const previous = clients[active].view().room!.board!;
+    const other = clients[1-active];
+    clients[active].client.disconnect();
+    await expect.poll(() => other.view().room?.players.find(seat=>seat.id===previous.turn)?.reconnectUntil).toBe(time+60_000);
+    expect(other.view().room?.deadline).toBeNull();
+    time += 5_100;
+    await new Promise(resolve => setTimeout(resolve, 550));
+    const resumed = await connect(identities[active].cookie);
+    expect(resumed.view().room?.board?.hand).toEqual(previous.hand);
+    expect(resumed.view().room?.board?.version).toBe(previous.version);
+    expect(resumed.view().serverNow).toBe(time);
+  });
+});
+
+describe('continuation roster changes', () => {
+  it('requires new consent after a second departure changes the agreed roster', async () => {
+    const {guest,connect} = await fixture();
+    const clients: Awaited<ReturnType<typeof connect>>[] = [];
+    for (let index = 0; index < 4; index++) clients.push(await connect((await guest()).cookie));
+    for (const client of clients) await client.send({type:'queue.join',game:'renk',mode:'classic',chat:true,language:'tr'});
+    for (const client of clients) await client.send({type:'room.ready'});
+    await expect.poll(() => clients.every(client=>client.view().room?.status==='playing')).toBe(true);
+    const [first, second, third, fourth] = clients;
+    await fourth.send({type:'room.leave'});
+    await expect.poll(() => first.view().room?.canContinue).toBe(true);
+    expect(await first.send({type:'room.continue'})).toEqual({ok:true});
+    await third.send({type:'room.leave'});
+    await expect.poll(() => first.view().room?.players.length).toBe(2);
+    expect(first.view().room?.rematch).toEqual([]);
+    expect(await second.send({type:'room.continue'})).toEqual({ok:true});
+    await expect.poll(() => first.view().room?.rematch.length).toBe(1);
+    expect(first.view().room?.status).toBe('aftergame');
+    expect(await first.send({type:'room.continue'})).toEqual({ok:true});
+    expect(first.view().room?.players.filter(player=>player.bot)).toHaveLength(2);
+  });
+});
+
+describe('durable game batches', () => {
+  it('keeps adjacent rooms private until their shared durable write succeeds', async () => {
+    let blockNext = false;
+    let release = () => {};
+    let observeCommit = () => {};
+    let savedPositions: Array<{id: string; version?: number}> = [];
+    const {app, guest, connect} = await fixture({database:{
+      async load() { return undefined; },
+      async close() {},
+      async save(data) {
+        if (blockNext) {
+          blockNext = false;
+          await new Promise<void>(resolve => {
+            release = resolve;
+            observeCommit();
+          });
+        }
+        savedPositions = data.rooms.map(room => ({id:room.id,version:room.match?.version}));
+      },
+    }});
+    const identities = [await guest(), await guest(), await guest(), await guest()];
+    const clients: Awaited<ReturnType<typeof connect>>[] = [];
+    for (const identity of identities) clients.push(await connect(identity.cookie));
+    for (const client of clients) await client.send({type:'queue.join',game:'renk',mode:'duel',chat:false,language:'tr'});
+    for (const client of clients) await client.send({type:'room.ready'});
+    await expect.poll(() => clients.every(client=>client.view().room?.board?.kind==='renk')).toBe(true);
+    const active = clients.filter(client=>client.view().room?.board?.turn===client.view().profile.id);
+    expect(active).toHaveLength(2);
+    const moves = active.map((client,index): Extract<Command,{type:'game.action'}> => {
+      const room = client.view().room!;
+      return {type:'game.action',roomId:room.id,version:room.board!.version,
+        actionId:`00000000-0000-4000-8000-00000000009${index}`,
+        action:room.board!.legal.includes('chooseColor') ? {type:'chooseColor',color:'green'} : {type:'draw'},
+      } as const;
+    });
+
+    const committing = new Promise<void>(resolve => {observeCommit = resolve;});
+    blockNext = true;
+    const profile = app.inject({method:'POST',url:'/api/profile',headers:{cookie:identities[0].cookie},
+      payload:{nickname:'Test Oyuncu',avatar:'owl',language:'tr'}});
+    await committing;
+    let completed = 0;
+    const acknowledgments = active.map((client,index) => client.send(moves[index]).then(result => { completed++; return result; }));
+    try {
+      await new Promise(resolve => setTimeout(resolve, 25));
+      expect(completed).toBe(0);
+      for (const [index,client] of active.entries()) expect(client.view().room?.board?.version).toBe(moves[index].version);
+    } finally {
+      release();
+    }
+    expect((await profile).statusCode).toBe(200);
+    expect(await Promise.all(acknowledgments)).toEqual([{ok:true},{ok:true}]);
+    for (const move of moves) expect(savedPositions.find(item=>item.id===move.roomId)?.version).toBe(move.version+1);
+    expect(await active[0].send(moves[0])).toEqual({ok:true});
+    expect(savedPositions.find(item=>item.id===moves[0].roomId)?.version).toBe(moves[0].version+1);
+  });
+});

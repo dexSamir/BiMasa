@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>BiMasa · Moderasyon</title>
+  <link rel="stylesheet" href="/moderation.css">
+  <script src="/moderation.js" type="module"></script>
+</head>
+<body>
+  <main>
+    <header><a href="/">BiMasa</a><button id="logout" hidden>Çıkış yap</button></header>
+    <h1>Moderasyon</h1>
+    <form id="access">
+      <label for="identity">Moderatör kimliği</label>
+      <input id="identity" required autocomplete="username">
+      <label for="password">Parola</label>
+      <input type="password" id="password" required autocomplete="current-password">
+      <button>Oturum aç</button>
+    </form>
+    <p id="status" role="status"></p>
+    <section id="results" aria-label="Bildirimler"></section>
+    <button id="more" hidden>Daha fazla bildirim</button>
+    <details id="sessions" hidden><summary>Moderatör oturumları</summary><div id="session-list"></div></details>
+  </main>
+</body>
+</html>

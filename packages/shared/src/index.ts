@@ -1,0 +1,159 @@
+export const languages = ['tr', 'az', 'en'] as const;
+export type Language = typeof languages[number];
+export const avatars = ['fox', 'panda', 'owl', 'cat', 'bear', 'rabbit'] as const;
+export type Avatar = typeof avatars[number];
+export type GameId = 'renk' | 'okey';
+export type ModeId = 'duel' | 'trio' | 'classic' | 'teams';
+export type MatchLength = 'quick' | 'standard';
+export type QueueOptions = {
+  game: GameId;
+  mode: ModeId;
+  chat: boolean;
+  language: Language;
+  length?: MatchLength;
+};
+export type Profile = { id: string; nickname: string; avatar: Avatar; language: Language; recentAllowed?: boolean };
+export type SessionResponse = {profile: Profile | null; authMode: 'local' | 'supabase'};
+export type Seat = Pick<Profile, 'id' | 'nickname' | 'avatar'> & { bot: boolean; connected: boolean; ready: boolean; reconnectUntil?: number };
+export type Message = {
+  id: string;
+  author: Pick<Profile, 'id' | 'nickname' | 'avatar'>;
+  text: string;
+  time: number;
+  replyTo?: string;
+  prompt?: number;
+  reactions: Record<string, string[]>;
+};
+export type Friend = Pick<Profile, 'id' | 'nickname' | 'avatar'> & { connected: boolean };
+export type FriendRequest = { player: Friend; incoming: boolean };
+export type Color = 'red' | 'yellow' | 'green' | 'blue';
+export type TileColor = 'red' | 'yellow' | 'blue' | 'black';
+export type Card = { id: string; color: Color | null; kind: 'number' | 'skip' | 'reverse' | 'draw2' | 'wild' | 'wild4'; number?: number };
+export type Tile = { id: string; color: TileColor | null; number: number | null; joker?: boolean };
+export type GameResult = { winners: string[]; scores: Record<string, number>; reason: 'finish' | 'draw' | 'abandoned'; roundWinner?: string };
+export type CardAction =
+  | {type:'play'; id:string; color?:Color; declare?:boolean}
+  | {type:'chooseColor'; color:Color}
+  | {type:'draw'|'pass'|'declare'|'catch'|'accept'|'challenge'};
+export type TileAction = {type:'draw'|'take'} | {type:'discard'|'finish'; id:string} | {type:'indicator'};
+export type GameAction = CardAction | TileAction;
+export type TableMove = {
+  version: number;
+  action: GameAction['type'] | 'deal';
+  actor?: string;
+  draws?: Array<{player: string; count: number}>;
+  fromDiscard?: string;
+  skipped?: string;
+  card?: Pick<Card, 'kind' | 'color' | 'number'>;
+  declared?: boolean;
+  completed?: boolean;
+};
+
+type GameBase = {
+  move?: TableMove;
+  version: number;
+  rule: string;
+  turn: string;
+  counts: Record<string, number>;
+  stock: number;
+  round: number;
+  result: GameResult | null;
+  scores: Record<string, number>;
+  roundResult: GameResult | null;
+  legal: string[];
+};
+export type RenkView = GameBase & {
+  kind: 'renk';
+  hand: Card[];
+  top: Card;
+  color: Color | null;
+  direction: 1 | -1;
+  drawn: string | null;
+  penalty: boolean;
+  vulnerable: string | null;
+  catchOpensAt?: number;
+  declarationUntil?: number;
+  playable: string[];
+  lastChallenge?: {by:string; against:string; succeeded:boolean} | null;
+};
+export type OkeyWinningHand = {
+  player: string;
+  kind: 'melds' | 'pairs';
+  groups: Array<{
+    kind: 'set' | 'run' | 'pair';
+    tiles: Array<{ tile: Tile; as: { color: TileColor; number: number } }>;
+  }>;
+  discard: Tile;
+  jokerDiscard: boolean;
+  debit: number;
+  charged: string[];
+  before: Record<string, number>;
+};
+export type OkeyView = GameBase & {
+  kind: 'okey';
+  hand: Tile[];
+  indicator: Tile;
+  joker: Pick<Tile, 'number' | 'color'>;
+  discards: Record<string, Tile[]>;
+  takingFrom: string;
+  revealed?: Record<string, Tile[]>;
+  winningHand?: OkeyWinningHand;
+  drawCause?: 'empty_stock' | 'no_stock_progress';
+};
+export type GameView = RenkView | OkeyView;
+export type RoomView = QueueOptions & {
+  id: string;
+  code: string | null;
+  capacity: number;
+  host: string;
+  practice: boolean;
+  casualRestart?: boolean;
+  canContinue?: boolean;
+  groupRequeueVotes?: string[];
+  switchVotes?: Record<string, GameId>;
+  previousInterruption?: {game: GameId; scores: Record<string, number>};
+  promptHidden?: boolean;
+  status: 'waiting' | 'ready' | 'playing' | 'aftergame';
+  players: Seat[];
+  board: GameView | null;
+  messages: Message[];
+  typing: string[];
+  deadline: number | null;
+  rematch: string[];
+  prompt: number | null;
+  promptKind: 'icebreaker' | 'winner' | 'revenge' | null;
+  liked: string[];
+  revengeRepresentative?: string;
+  revengeVote?: string;
+  awards: Record<string, number>;
+};
+export type SessionView = {
+  serverNow: number;
+  profile: Profile;
+  online: number;
+  queue: (QueueOptions & { since: number }) | null;
+  room: RoomView | null;
+  friends: Friend[];
+  requests: FriendRequest[];
+  recent: Friend[];
+  unread: Record<string, number>;
+};
+export type Command =
+  | ({ type: 'queue.join' | 'room.create' | 'room.practice' } & QueueOptions)
+  | { type: 'queue.cancel' | 'room.leave' | 'room.ready' | 'room.start' | 'room.rematch' | 'room.next' | 'chat.typing' | 'prompt.dismiss' | 'prompt.clear' | 'room.continue' | 'room.requeue' | 'room.stay' }
+  | { type: 'room.join'; code: string; viaLink?: boolean }
+  | { type: 'room.switch'; game: GameId }
+  | { type: 'game.action'; roomId: string; version: number; actionId: string; action: GameAction }
+  | { type: 'chat.send'; text: string; replyTo?: string; prompt?: number }
+  | { type: 'chat.react'; message: string; reaction: string }
+  | { type: 'social.like' | 'friend.request' | 'friend.accept' | 'friend.remove' | 'social.block' | 'social.mute' | 'dm.read' | 'dm.hide' | 'friend.invite'; player: string }
+  | { type: 'social.report'; player: string; reason: string; message?: string }
+  | { type: 'prompt.choose'; prompt: number; kind: 'icebreaker' | 'winner' | 'revenge' }
+  | { type: 'revenge.nominate'; player: string }
+  | { type: 'award.send'; player: string; award: number }
+  | { type: 'dm.send'; player: string; text: string; replyTo?: string }
+  | { type: 'analytics'; name: 'landing_visit' | 'game_selected' };
+export type Ack = { ok: true } | { ok: false; error: string };
+export type DirectView = { player: string; messages: Message[] };
+export type Invite = { by: string; nickname: string; code: string };
+export const seatCount: Record<ModeId, number> = {duel: 2, trio: 3, classic: 4, teams: 4};

@@ -1,0 +1,30 @@
+renk four human seats and opponent hands hidden { sizes: [ 7, 7, 7, 7 ] }
+refresh and duplicate tab preserve private hand; distinct presence remains four 
+real UI chat toggle, send and delivery passed 
+renk invalid action unchanged; concurrent distinct commands serialize [ { ok: true }, { ok: false, error: 'stale_state' } ]
+renk completed {
+  round: 1,
+  moves: 32,
+  reason: 'finish',
+  scores: [ 70, 0, 0, 0 ],
+  roundReasons: []
+}
+Renk unanimous rematch returned to playing 
+server restart recovered exact Renk room, version and private hand 
+okey four human seats and opponent hands hidden { sizes: [ 14, 14, 14, 15 ] }
+okey invalid action unchanged; concurrent distinct commands serialize [ { ok: true }, { ok: false, error: 'stale_state' } ]
+okey completed {
+  round: 10,
+  moves: 824,
+  reason: 'finish',
+  scores: [ 3, -1, 4, 2 ],
+  roundReasons: [
+    'finish', 'draw',
+    'finish', 'finish',
+    'finish', 'finish',
+    'finish', 'finish',
+    'finish'
+  ]
+}
+Okey unanimous rematch returned to playing 
+client offline beyond grace abandons Okey without winner 

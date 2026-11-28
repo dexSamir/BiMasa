@@ -1,0 +1,147 @@
+import type {GameView, TableMove} from '@bimasa/shared';
+
+type Point = HTMLElement | DOMRect | null;
+export type TableMotionFrame = {
+  board: GameView;
+  bounds: DOMRect;
+  pieces: Map<string, DOMRect>;
+  discard: Map<string, DOMRect>;
+  stock?: DOMRect;
+  central?: DOMRect;
+};
+
+export function readTableMotion(frame: HTMLElement, board: GameView): TableMotionFrame {
+  const boxes = (attribute: 'data-piece-id' | 'data-discard-owner') => new Map(
+    [...frame.querySelectorAll<HTMLElement>(`[${attribute}]`)].map(node =>
+      [node.getAttribute(attribute)!, node.getBoundingClientRect()]),
+  );
+  return {
+    board,
+    bounds: frame.getBoundingClientRect(),
+    pieces: boxes('data-piece-id'),
+    discard: boxes('data-discard-owner'),
+    stock: frame.querySelector('.stock-card, .stock-tile')?.getBoundingClientRect(),
+    central: frame.querySelector('.target-pile')?.getBoundingClientRect(),
+  };
+}
+
+function rect(point: Point) {
+  return point instanceof HTMLElement ? point.getBoundingClientRect() : point;
+}
+
+export function animateTableMove(
+  frame: HTMLElement,
+  before: TableMotionFrame | null,
+  board: GameView,
+  move: TableMove,
+  local: string,
+) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const animations: Animation[] = [];
+  const ghosts: HTMLElement[] = [];
+  const find = (selector: string) => frame.querySelector<HTMLElement>(selector);
+  const seat = (id: string) => find(`[data-seat-id="${CSS.escape(id)}"]`);
+  const discard = (id: string) => find(`[data-discard-owner="${CSS.escape(id)}"]`);
+  const stock = find('.stock-card, .stock-tile');
+  const pile = find('.target-pile');
+  const row = find(board.kind === 'renk' ? '.card-hand' : '.okey-rack');
+  const bounds = frame.getBoundingClientRect();
+  const piece = (id: string) => find(`[data-piece-id="${CSS.escape(id)}"]`);
+  const previous = (box?: DOMRect) => box && before ? new DOMRect(
+    box.x + bounds.x - before.bounds.x, box.y + bounds.y - before.bounds.y, box.width, box.height,
+  ) : null;
+  const localAdditions = board.hand.filter(({id}) => !before?.pieces.has(id));
+  const localRemovals = before?.board.hand.filter(({id}) => !board.hand.some(item => item.id === id)) ?? [];
+
+  function fly(source: Point, destination: Point, delay = 0, face?: string, color?: string) {
+    const from = rect(source);
+    const to = rect(destination);
+    if (!from?.width || !from.height || !to?.width || !to.height) return;
+    const ghost = document.createElement('span');
+    ghost.className = `table-flight table-flight-${board.kind}${face ? ' table-flight-face' : ''}`;
+    ghost.dataset.flightKind = move.action;
+    ghost.setAttribute('aria-hidden', 'true');
+    if (color && /^[a-z]+$/.test(color)) ghost.dataset.color = color;
+    if (face) ghost.textContent = face;
+    const width = board.kind === 'renk' ? 42 : 33;
+    const height = board.kind === 'renk' ? 59 : 43;
+    const x = from.left + (from.width - width) / 2;
+    const y = from.top + (from.height - height) / 2;
+    const dx = to.left + (to.width - width) / 2 - x;
+    const dy = to.top + (to.height - height) / 2 - y;
+    Object.assign(ghost.style, {left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px`});
+    document.body.append(ghost);
+    ghosts.push(ghost);
+    const pace = move.action === 'deal' ? 330 : 270;
+    const animation = ghost.animate([
+      {transform: 'translate3d(0, 0, 0) rotate(-8deg) scale(.8)', opacity: 0},
+      {transform: `translate3d(${dx * .32}px, ${dy * .32 - 15}px, 0) rotate(3deg) scale(1.03)`, opacity: 1, offset: .35},
+      {transform: `translate3d(${dx}px, ${dy}px, 0) scale(.78)`, opacity: 0},
+    ], {duration: pace, delay, easing: 'cubic-bezier(.16,.65,.27,1)', fill: 'both'});
+    animations.push(animation);
+    animation.finished.then(() => ghost.remove(), () => ghost.remove());
+  }
+
+  function highlight(node: HTMLElement | null, emphasized = false) {
+    if (!node) return;
+    animations.push(node.animate([
+      {filter: 'brightness(1)', scale: '1'},
+      {filter: `brightness(${emphasized ? 1.45 : 1.25})`, scale: emphasized ? '1.055' : '1.02'},
+      {filter: 'brightness(1)', scale: '1'},
+    ], {duration: 350, easing: 'ease-out'}));
+  }
+
+  if (move.action === 'deal') {
+    const players = Object.keys(board.counts);
+    const largestHand = Math.max(0, ...Object.values(board.counts));
+    for (let step = 0; step < largestHand; step++) {
+      players.forEach((id, index) => {
+        if (step >= board.counts[id]) return;
+        fly(stock, id === local ? piece(board.hand[step]?.id ?? '') ?? row : seat(id), step * 22 + index * 8);
+      });
+    }
+  }
+  const actor = move.actor;
+  if (actor && (move.action === 'play' || move.action === 'discard' || move.action === 'finish')) {
+    const from = actor === local ? previous(before?.pieces.get(localRemovals[0]?.id ?? '')) ?? seat(actor) : seat(actor);
+    const to = (board.kind === 'okey' ? discard(actor) : pile) ?? pile ?? previous(before?.central) ?? seat(actor);
+    const card = move.card;
+    const tile = board.kind === 'okey' ? board.discards[actor]?.at(-1) ?? board.winningHand?.discard : undefined;
+    const symbols = {skip: '⊘', reverse: '↔', draw2: '+2', wild: '✦', wild4: '+4', number: ''};
+    const face = card ? card.kind === 'number' ? String(card.number ?? '') : symbols[card.kind] : tile ? String(tile.number ?? '✦') : undefined;
+    fly(from, to, 0, face, card?.color ?? tile?.color ?? undefined);
+    if (move.skipped) highlight(seat(move.skipped), true);
+    if (card?.kind === 'reverse') {
+      const arrow = find('.table-direction svg');
+      if (arrow) animations.push(arrow.animate([
+        {rotate: board.kind === 'renk' && board.direction === 1 ? '-115deg' : '115deg', opacity: .4},
+        {rotate: '0deg', opacity: 1},
+      ], {duration: 330, easing: 'cubic-bezier(.2,.7,.3,1)'}));
+      highlight(find('.table-direction'), true);
+    }
+    if (card?.kind === 'wild' || card?.kind === 'wild4') highlight(find('.active-color'), true);
+  }
+  if (move.action === 'chooseColor') highlight(find('.active-color'), true);
+  for (const draw of move.draws ?? []) {
+    const from = move.fromDiscard && draw.player === actor
+      ? previous(before?.discard.get(move.fromDiscard)) ?? discard(move.fromDiscard) ?? previous(before?.central)
+      : stock ?? previous(before?.stock);
+    const count = Math.min(draw.count, 6);
+    const pickedTile = move.fromDiscard && before?.board.kind === 'okey' && draw.player === actor
+      ? before.board.discards[move.fromDiscard]?.at(-1)
+      : undefined;
+    for (let item = 0; item < count; item++) {
+      const destination = draw.player === local ? piece(localAdditions[item]?.id ?? '') ?? row ?? seat(local) : seat(draw.player);
+      fly(from, destination, item * 35 + (move.action === 'play' ? 95 : 0),
+        pickedTile ? String(pickedTile.number ?? '★') : undefined, pickedTile?.color ?? undefined);
+    }
+    if (draw.count > 1) highlight(seat(draw.player), true);
+  }
+  if (move.declared && actor) highlight(seat(actor), true);
+  if (move.completed) highlight(find('.result-emblem, .round-summary'), true);
+
+  return () => {
+    for (const animation of animations) animation.cancel();
+    for (const ghost of ghosts) ghost.remove();
+  };
+}

@@ -1,0 +1,80 @@
+import {randomBytes} from 'node:crypto';
+import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {createServer} from './server';
+import {parseModeratorAccounts} from './moderation';
+import {openPostgres} from './postgres';
+import {deploymentOrigin, validateProduction} from './staging-policy';
+
+if (existsSync('.env')) process.loadEnvFile('.env');
+
+const production = process.env.NODE_ENV === 'production';
+const dataDir = resolve(process.env.BIMASA_DATA_DIR ?? '.bimasa');
+const localKey = resolve(dataDir, 'session-key');
+
+function developmentSecret() {
+  mkdirSync(dataDir, {recursive: true, mode: 0o700});
+  if (!existsSync(localKey)) {
+    try {
+      writeFileSync(localKey, randomBytes(48).toString('hex'), {mode: 0o600, flag: 'wx'});
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
+  return readFileSync(localKey, 'utf8');
+}
+
+const secret = process.env.SESSION_SECRET ?? (production ? '' : developmentSecret());
+if (secret.length < 32) throw new Error('SESSION_SECRET must be at least 32 characters.');
+const address = process.env.SUPABASE_URL;
+const publicKey = process.env.SUPABASE_PUBLISHABLE_KEY;
+const moderatorAccounts = parseModeratorAccounts(process.env.MODERATOR_ACCOUNTS);
+validateProduction(process.env, moderatorAccounts);
+if (Boolean(address) !== Boolean(publicKey)) throw new Error('Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY together.');
+if (publicKey && !publicKey.startsWith('sb_publishable_')) {
+  let role: string | undefined;
+  try {
+    role = JSON.parse(Buffer.from(publicKey.split('.')[1] ?? '', 'base64url').toString()).role;
+  } catch {
+    // Reject malformed and secret keys before making a public config response.
+  }
+  if (role !== 'anon') throw new Error('SUPABASE_PUBLISHABLE_KEY must be a publishable or legacy anon key.');
+}
+
+function numberSetting(name: string, fallback: number, minimum: number, maximum: number) {
+  const value = Number(process.env[name] ?? fallback);
+  if (!Number.isInteger(value) || value < minimum || value > maximum) throw new Error(`${name} must be between ${minimum} and ${maximum}.`);
+  return value;
+}
+
+const port = numberSetting('PORT', 3001, 1, 65_535);
+const database = process.env.DATABASE_URL
+  ? await openPostgres(process.env.DATABASE_URL, process.env.DATABASE_CA_CERT)
+  : undefined;
+const server = await createServer({
+  secret,
+  secure: production,
+  publicOrigin: deploymentOrigin(process.env),
+  storePath: resolve(dataDir, 'social.json'),
+  webRoot: resolve(process.env.WEB_ROOT ?? 'dist/web'),
+  trustProxy: process.env.TRUST_PROXY,
+  moderatorAccounts,
+  betaInvite: process.env.BETA_INVITE?.trim(),
+  betaFeedback: process.env.BETA_FEEDBACK === 'true',
+  riskVerification: process.env.BETA_RISK_VERIFY === 'true',
+  database,
+  supabase: address && publicKey ? {url: address, key: publicKey, google: process.env.SUPABASE_GOOGLE === 'true'} : undefined,
+  grace: numberSetting('RECONNECT_GRACE_MS', 60_000, 10_000, 600_000),
+  turnMs: numberSetting('TURN_MS', 45_000, 5_000, 300_000),
+});
+await server.listen({host: process.env.HOST ?? (production ? '127.0.0.1' : '0.0.0.0'), port});
+console.info(`BiMasa listening on port ${port}`);
+let shuttingDown = false;
+for (const signal of ['SIGINT','SIGTERM'] as const) process.once(signal, () => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  void server.close().catch(() => {
+    console.error('BiMasa could not finish a graceful shutdown.');
+    process.exitCode = 1;
+  });
+});

@@ -1,0 +1,13 @@
+{
+  "name": "@bimasa/i18n",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/prompts.ts",
+    "./prompts": "./src/prompts.ts"
+  },
+  "dependencies": {
+    "@bimasa/shared": "0.1.0"
+  }
+}

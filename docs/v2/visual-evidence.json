@@ -1,0 +1,863 @@
+[
+  {
+    "screen": "landing",
+    "device": "desktop",
+    "theme": "dark",
+    "name": "landing-desktop-dark.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:32.443Z"
+  },
+  {
+    "screen": "guest-onboarding",
+    "device": "desktop",
+    "theme": "dark",
+    "name": "guest-onboarding-desktop-dark.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:32.751Z"
+  },
+  {
+    "screen": "profile-settings",
+    "device": "desktop",
+    "theme": "dark",
+    "name": "profile-settings-desktop-dark.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:33.108Z"
+  },
+  {
+    "screen": "lobby",
+    "device": "desktop",
+    "theme": "dark",
+    "name": "lobby-desktop-dark.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:33.472Z"
+  },
+  {
+    "screen": "matchmaking",
+    "device": "desktop",
+    "theme": "dark",
+    "name": "matchmaking-desktop-dark.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:33.597Z"
+  },
+  {
+    "screen": "private-room",
+    "device": "desktop",
+    "theme": "dark",
+    "name": "private-room-desktop-dark.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [
+      {
+        "name": "Copy invite link",
+        "w": 33,
+        "h": 44
+      }
+    ],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:33.715Z"
+  },
+  {
+    "screen": "renk-table",
+    "device": "desktop",
+    "theme": "dark",
+    "name": "renk-table-desktop-dark.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:34.460Z"
+  },
+  {
+    "screen": "in-game-chat",
+    "device": "desktop",
+    "theme": "dark",
+    "name": "in-game-chat-desktop-dark.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:34.669Z"
+  },
+  {
+    "screen": "aftergame",
+    "device": "desktop",
+    "theme": "dark",
+    "name": "aftergame-desktop-dark.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [
+      {
+        "name": "Skip",
+        "w": 42,
+        "h": 44
+      }
+    ],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:35.573Z"
+  },
+  {
+    "screen": "friends",
+    "device": "desktop",
+    "theme": "dark",
+    "name": "friends-desktop-dark.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [
+      {
+        "name": "Skip",
+        "w": 42,
+        "h": 44
+      }
+    ],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:37.124Z"
+  },
+  {
+    "screen": "direct-messages",
+    "device": "desktop",
+    "theme": "dark",
+    "name": "direct-messages-desktop-dark.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [
+      {
+        "name": "Skip",
+        "w": 42,
+        "h": 44
+      }
+    ],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:37.569Z"
+  },
+  {
+    "screen": "okey-table",
+    "device": "desktop",
+    "theme": "dark",
+    "name": "okey-table-desktop-dark.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:37.783Z"
+  },
+  {
+    "screen": "landing",
+    "device": "desktop",
+    "theme": "light",
+    "name": "landing-desktop-light.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:38.449Z"
+  },
+  {
+    "screen": "guest-onboarding",
+    "device": "desktop",
+    "theme": "light",
+    "name": "guest-onboarding-desktop-light.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:38.619Z"
+  },
+  {
+    "screen": "profile-settings",
+    "device": "desktop",
+    "theme": "light",
+    "name": "profile-settings-desktop-light.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:38.877Z"
+  },
+  {
+    "screen": "lobby",
+    "device": "desktop",
+    "theme": "light",
+    "name": "lobby-desktop-light.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:39.086Z"
+  },
+  {
+    "screen": "matchmaking",
+    "device": "desktop",
+    "theme": "light",
+    "name": "matchmaking-desktop-light.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:39.207Z"
+  },
+  {
+    "screen": "private-room",
+    "device": "desktop",
+    "theme": "light",
+    "name": "private-room-desktop-light.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [
+      {
+        "name": "Copy invite link",
+        "w": 33,
+        "h": 44
+      }
+    ],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:39.322Z"
+  },
+  {
+    "screen": "renk-table",
+    "device": "desktop",
+    "theme": "light",
+    "name": "renk-table-desktop-light.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:39.813Z"
+  },
+  {
+    "screen": "in-game-chat",
+    "device": "desktop",
+    "theme": "light",
+    "name": "in-game-chat-desktop-light.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:39.918Z"
+  },
+  {
+    "screen": "aftergame",
+    "device": "desktop",
+    "theme": "light",
+    "name": "aftergame-desktop-light.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:40.117Z"
+  },
+  {
+    "screen": "friends",
+    "device": "desktop",
+    "theme": "light",
+    "name": "friends-desktop-light.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:41.592Z"
+  },
+  {
+    "screen": "direct-messages",
+    "device": "desktop",
+    "theme": "light",
+    "name": "direct-messages-desktop-light.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:42.041Z"
+  },
+  {
+    "screen": "okey-table",
+    "device": "desktop",
+    "theme": "light",
+    "name": "okey-table-desktop-light.png",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "dpr": 1,
+    "pageWidth": 1440,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:42.192Z"
+  },
+  {
+    "screen": "landing",
+    "device": "mobile",
+    "theme": "dark",
+    "name": "landing-mobile-dark.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:42.624Z"
+  },
+  {
+    "screen": "guest-onboarding",
+    "device": "mobile",
+    "theme": "dark",
+    "name": "guest-onboarding-mobile-dark.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:42.736Z"
+  },
+  {
+    "screen": "profile-settings",
+    "device": "mobile",
+    "theme": "dark",
+    "name": "profile-settings-mobile-dark.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:42.901Z"
+  },
+  {
+    "screen": "lobby",
+    "device": "mobile",
+    "theme": "dark",
+    "name": "lobby-mobile-dark.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:43.037Z"
+  },
+  {
+    "screen": "matchmaking",
+    "device": "mobile",
+    "theme": "dark",
+    "name": "matchmaking-mobile-dark.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:43.118Z"
+  },
+  {
+    "screen": "private-room",
+    "device": "mobile",
+    "theme": "dark",
+    "name": "private-room-mobile-dark.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [
+      {
+        "name": "Copy invite link",
+        "w": 33,
+        "h": 44
+      }
+    ],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:43.249Z"
+  },
+  {
+    "screen": "renk-table",
+    "device": "mobile",
+    "theme": "dark",
+    "name": "renk-table-mobile-dark.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:43.783Z"
+  },
+  {
+    "screen": "in-game-chat",
+    "device": "mobile",
+    "theme": "dark",
+    "name": "in-game-chat-mobile-dark.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:43.917Z"
+  },
+  {
+    "screen": "aftergame",
+    "device": "mobile",
+    "theme": "dark",
+    "name": "aftergame-mobile-dark.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [
+      {
+        "name": "Player options · Gizemli Tavşan",
+        "w": 40,
+        "h": 44
+      },
+      {
+        "name": "Skip",
+        "w": 42,
+        "h": 44
+      }
+    ],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:44.081Z"
+  },
+  {
+    "screen": "friends",
+    "device": "mobile",
+    "theme": "dark",
+    "name": "friends-mobile-dark.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [
+      {
+        "name": "Player options · Gizemli Tavşan",
+        "w": 40,
+        "h": 44
+      },
+      {
+        "name": "Skip",
+        "w": 42,
+        "h": 44
+      }
+    ],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:45.492Z"
+  },
+  {
+    "screen": "direct-messages",
+    "device": "mobile",
+    "theme": "dark",
+    "name": "direct-messages-mobile-dark.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [
+      {
+        "name": "Player options · Gizemli Tavşan",
+        "w": 40,
+        "h": 44
+      },
+      {
+        "name": "Skip",
+        "w": 42,
+        "h": 44
+      }
+    ],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:46.409Z"
+  },
+  {
+    "screen": "okey-table",
+    "device": "mobile",
+    "theme": "dark",
+    "name": "okey-table-mobile-dark.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:46.629Z"
+  },
+  {
+    "screen": "landing",
+    "device": "mobile",
+    "theme": "light",
+    "name": "landing-mobile-light.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:47.153Z"
+  },
+  {
+    "screen": "guest-onboarding",
+    "device": "mobile",
+    "theme": "light",
+    "name": "guest-onboarding-mobile-light.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:47.255Z"
+  },
+  {
+    "screen": "profile-settings",
+    "device": "mobile",
+    "theme": "light",
+    "name": "profile-settings-mobile-light.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:47.425Z"
+  },
+  {
+    "screen": "lobby",
+    "device": "mobile",
+    "theme": "light",
+    "name": "lobby-mobile-light.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:47.569Z"
+  },
+  {
+    "screen": "matchmaking",
+    "device": "mobile",
+    "theme": "light",
+    "name": "matchmaking-mobile-light.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:47.650Z"
+  },
+  {
+    "screen": "private-room",
+    "device": "mobile",
+    "theme": "light",
+    "name": "private-room-mobile-light.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [
+      {
+        "name": "Copy invite link",
+        "w": 33,
+        "h": 44
+      }
+    ],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:47.774Z"
+  },
+  {
+    "screen": "renk-table",
+    "device": "mobile",
+    "theme": "light",
+    "name": "renk-table-mobile-light.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:48.223Z"
+  },
+  {
+    "screen": "in-game-chat",
+    "device": "mobile",
+    "theme": "light",
+    "name": "in-game-chat-mobile-light.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:48.325Z"
+  },
+  {
+    "screen": "aftergame",
+    "device": "mobile",
+    "theme": "light",
+    "name": "aftergame-mobile-light.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [
+      {
+        "name": "Player options · Şanslı Kuş",
+        "w": 40,
+        "h": 44
+      }
+    ],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:48.474Z"
+  },
+  {
+    "screen": "friends",
+    "device": "mobile",
+    "theme": "light",
+    "name": "friends-mobile-light.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [
+      {
+        "name": "Player options · Şanslı Kuş",
+        "w": 40,
+        "h": 44
+      }
+    ],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:49.920Z"
+  },
+  {
+    "screen": "direct-messages",
+    "device": "mobile",
+    "theme": "light",
+    "name": "direct-messages-mobile-light.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [
+      {
+        "name": "Player options · Şanslı Kuş",
+        "w": 40,
+        "h": 44
+      }
+    ],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:50.823Z"
+  },
+  {
+    "screen": "okey-table",
+    "device": "mobile",
+    "theme": "light",
+    "name": "okey-table-mobile-light.png",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "dpr": 1,
+    "pageWidth": 390,
+    "lang": "en",
+    "smallTargets": [],
+    "pageErrors": [],
+    "captured": "2026-11-28T13:44:51.130Z"
+  }
+]

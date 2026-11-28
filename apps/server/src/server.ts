@@ -1,0 +1,640 @@
+import {createHash, randomInt, randomUUID, timingSafeEqual} from 'node:crypto';
+import {z} from 'zod';
+import {existsSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {setImmediate as nextTurn} from 'node:timers/promises';
+import Fastify, {LogController} from 'fastify';
+import cookie from '@fastify/cookie';
+import fastifyStatic from '@fastify/static';
+import {Server as SocketServer} from 'socket.io';
+import {createClient} from '@supabase/supabase-js';
+import {avatars, type Ack} from '../../../packages/shared/src/index';
+import {RuleError} from '../../../packages/game-core/src/index';
+import {commandSchema, guestSchema, profileSchema, visitSchema} from './protocol';
+import {gameDriver} from './game-room';
+import {SocialRooms} from './social';
+import type {Room} from './rooms';
+import {renk} from '../../../packages/game-renk/src/index';
+import {okey} from '../../../packages/game-okey/src/index';
+import {Store, type SocialData} from './store';
+import {playerSessions, providerMarker, registerAccounts, sessionCookie} from './accounts';
+import {registerModeration, type ModeratorAccount} from './moderation';
+import {betaFeedbackInput, surveyReceipt} from './beta-feedback';
+
+const animals = ['Tilki', 'Panda', 'Kuş', 'Kedi', 'Ayı', 'Tavşan'];
+const descriptors = ['Gizemli', 'Sakin', 'Neşeli', 'Uykucu', 'Kahveli', 'Meraklı', 'Gezgin', 'Nazik', 'Şanslı'];
+
+export type ServerOptions = {
+  secret: string;
+  publicOrigin?: string;
+  storePath?: string;
+  webRoot?: string;
+  secure?: boolean;
+  trustProxy?: string;
+  grace?: number;
+  now?: () => number;
+  turnMs?: number;
+  betaInvite?: string;
+  betaFeedback?: boolean;
+  riskVerification?: boolean;
+  observe?: (sample: {kind: 'queue' | 'persist'; ms: number; depth: number}) => void;
+  supabase?: {url: string; key: string; google: boolean};
+  moderatorAccounts?: ModeratorAccount[];
+  database?: {load: () => Promise<Partial<SocialData> | undefined>; save: (data: SocialData) => Promise<void>; close: () => Promise<void>};
+};
+
+export async function createServer(options: ServerOptions) {
+  const app = Fastify({
+    bodyLimit: 16_384,
+    trustProxy: options.trustProxy ?? false,
+    logController: new LogController({disableRequestLogging:true}),
+    logger: options.secure ? {
+      redact: ['req.headers', 'res.headers', 'req.body'],
+      serializers: {err: () => ({type: 'ApplicationError', message:'Application operation failed', stack:''})},
+    } : false,
+  });
+  await app.register(cookie, {secret: options.secret});
+  const store = new Store(options.database ? undefined : options.storePath, await options.database?.load());
+  const authentication = options.supabase && createClient(options.supabase.url, options.supabase.key, {
+    auth: {persistSession: false, autoRefreshToken: false, detectSessionInUrl: false},
+  });
+  const authMode = authentication ? 'supabase' : 'local';
+  const now = options.now ?? Date.now;
+  const betaCookie = 'bimasa_beta';
+  const digest = (value: string) => createHash('sha256').update(value).digest();
+  const betaDigest = options.betaInvite ? digest(options.betaInvite) : undefined;
+  if (options.betaInvite && options.betaInvite.length < 24) throw new Error('BETA_INVITE requires at least 24 characters.');
+  function betaAllowed(cookieValue: string | undefined) {
+    if (!betaDigest) return true;
+    if (!cookieValue) return false;
+    const signed = app.unsignCookie(cookieValue);
+    const [version, expiry] = signed.value?.split('.') ?? [];
+    return signed.valid && version === betaDigest.toString('hex') && Number(expiry) > now();
+  }
+  const rooms = new SocialRooms(store, now, options.grace, {renk: gameDriver(renk), okey: gameDriver(okey)}, options.turnMs);
+  rooms.riskVerification = options.riskVerification === true;
+  const requests = new Map<string, {count: number; expiry: number}>();
+
+  function allowedOrigin(origin: string | undefined, host: string | undefined) {
+    if (!origin) return true;
+    if (options.publicOrigin) return origin === options.publicOrigin;
+    try {
+      const parsed = new URL(origin);
+      return parsed.host === host || (!options.secure && ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname) && parsed.port === '5173');
+    } catch {
+      return false;
+    }
+  }
+
+  const sessions = playerSessions(app,store,now);
+  const sessionFor = sessions.verify;
+  const profileFor = (cookieValue: string | undefined) => sessionFor(cookieValue)?.profile ?? null;
+
+  function limited(key: string, count: number, window: number) {
+    let entry = requests.get(key);
+    if (!entry || entry.expiry <= now()) {
+      entry = {count: 0, expiry: now() + window};
+      requests.set(key, entry);
+    }
+    entry.count++;
+    return entry.count > count;
+  }
+
+  const io = new SocketServer(app.server, {
+    maxHttpBufferSize: 12_288,
+    allowRequest: (request, done) => done(null, allowedOrigin(request.headers.origin, request.headers.host)),
+  });
+  const clients = new Map<string, Set<string>>();
+  let pending = Promise.resolve();
+  let storageFailed = false;
+  let draining = false;
+  let queueDepth = 0;
+  let analyticsDirty = false;
+  let analyticsFlushAt = 0;
+  function recordVisit(name: string) {
+    store.track(name, now());
+    analyticsDirty = true;
+  }
+  type GameWork = {
+    run: (audience: Set<string>) => void;
+    finish: (result: Ack) => void;
+  };
+  let gameBatch: GameWork[] | undefined;
+  function serialize<T>(operation: () => Promise<T>) {
+    // Any other queued operation is an ordering barrier for subsequent moves.
+    gameBatch = undefined;
+    const entered = performance.now();
+    queueDepth++;
+    const next = pending.then(async () => {
+      try {
+        options.observe?.({kind: 'queue', ms: performance.now() - entered, depth: queueDepth});
+        if (storageFailed) throw new RuleError('storage_unavailable');
+        return await operation();
+      } finally {
+        queueDepth--;
+      }
+    });
+    pending = next.then(() => undefined, () => undefined);
+    return next;
+  }
+
+  async function persist() {
+    store.data.rooms = [...rooms.rooms.values()];
+    const started = performance.now();
+    analyticsDirty = false;
+    analyticsFlushAt = now() + 30_000;
+    try {
+      if (options.database) await options.database.save(store.data);
+      else await store.save();
+      options.observe?.({kind: 'persist', ms: performance.now() - started, depth: queueDepth});
+    } catch (error) {
+      storageFailed = true;
+      app.log.error(error);
+      throw new RuleError('storage_unavailable');
+    }
+  }
+  function activeSocket(id: string) {
+    const socket = io.sockets.sockets.get(id);
+    if (socket && (!sessions.active(socket.data.profileId,socket.data.sessionId,socket.data.expires) || !betaAllowed(socket.data.betaCookie))) {
+      socket.emit('session_expired');
+      socket.disconnect(true);
+      return undefined;
+    }
+    return socket;
+  }
+
+  const publish = (audience: Iterable<string> = clients.keys()) => {
+    for (const id of audience) {
+      const sockets = clients.get(id);
+      if (!sockets?.size) continue;
+      const active = [...sockets].map(activeSocket).filter(socket => socket !== undefined);
+      if (!active.length) continue;
+      const view = rooms.session(id);
+      for (const socket of active) socket.emit('session', view);
+    }
+  };
+
+  function queueGame(run: GameWork['run']): Promise<Ack> {
+    let batch = gameBatch;
+    if (!batch || batch.length >= 64) {
+      const work: GameWork[] = [];
+      void serialize(async () => {
+        // Gather neighboring socket packets, then seal before mutating state.
+        await nextTurn();
+        if (gameBatch === work) gameBatch = undefined;
+        const audience = new Set<string>();
+        const accepted: GameWork[] = [];
+        for (const item of work) {
+          try {
+            item.run(audience);
+            accepted.push(item);
+          } catch (error) {
+            if (!(error instanceof RuleError)) app.log.error(error);
+            item.finish({ok: false, error: error instanceof RuleError ? error.code : 'internal_error'});
+          }
+        }
+        if (accepted.length) {
+          await persist();
+          publish(audience);
+          for (const item of accepted) item.finish({ok: true});
+        }
+      }).catch(error => {
+        if (gameBatch === work) gameBatch = undefined;
+        const reason = error instanceof RuleError ? error.code : 'internal_error';
+        if (!(error instanceof RuleError)) app.log.error(error);
+        for (const item of work) item.finish({ok: false, error: reason});
+      });
+      gameBatch = work;
+      batch = work;
+    }
+    const queued = batch;
+    return new Promise(resolve => queued.push({run, finish:resolve}));
+  }
+
+  let presenceTimer: ReturnType<typeof setTimeout> | undefined;
+  function schedulePresence() {
+    presenceTimer ??= setTimeout(() => {
+      presenceTimer = undefined;
+      if (!storageFailed) void serialize(async () => publish()).catch(error => app.log.error(error));
+    }, 150);
+    presenceTimer.unref();
+  }
+
+  io.use((socket, next) => {
+    const session = sessionFor(app.parseCookie(socket.request.headers.cookie ?? '')[sessionCookie]);
+    if (!betaAllowed(app.parseCookie(socket.request.headers.cookie ?? '')[betaCookie])) return next(new Error('beta_required'));
+    if (storageFailed) return next(new Error('storage_unavailable'));
+    if (!session) return next(new Error('unauthorized'));
+    socket.data.profileId = session.profile.id;
+    socket.data.betaCookie = app.parseCookie(socket.request.headers.cookie ?? '')[betaCookie];
+    socket.data.sessionId = session.id;
+    socket.data.expires = session.expires;
+    next();
+  });
+
+  io.on('connection', socket => {
+    const id: string = socket.data.profileId;
+    const initialized = serialize(async () => {
+      if (!socket.connected) return;
+      if (!activeSocket(socket.id)) return;
+      const previous = rooms.roomFor(id);
+      const previousPlayers = previous?.players.map(player => player.id) ?? [];
+      const group = clients.get(id) ?? new Set<string>();
+      group.add(socket.id);
+      clients.set(id, group);
+      rooms.connect(id);
+      const room = rooms.roomFor(id);
+      if (previous || room) await persist();
+      publish(new Set([id, ...previousPlayers, ...(room?.players.map(player => player.id) ?? [])]));
+      schedulePresence();
+    }).catch(error => {
+      app.log.error(error);
+      socket.disconnect(true);
+    });
+    socket.on('command', async (payload: unknown, acknowledgement: unknown) => {
+      if (typeof acknowledgement !== 'function') return;
+      const ack = acknowledgement as (result: Ack) => void;
+      if (!sessions.active(socket.data.profileId,socket.data.sessionId,socket.data.expires) || !betaAllowed(socket.data.betaCookie)) {
+        ack({ok:false,error:'unauthorized'});
+        activeSocket(socket.id);
+        return;
+      }
+      if (limited(`socket:${id}`, 100, 10_000)) return ack({ok: false, error: 'rate_limit'});
+      const parsed = commandSchema.safeParse(payload);
+      if (!parsed.success) return ack({ok: false, error: 'invalid_payload'});
+      if (parsed.data.type === 'room.join' && limited(`code:${id}`, 12, 60_000)) return ack({ok: false, error: 'rate_limit'});
+      try {
+        await initialized;
+        if (parsed.data.type === 'analytics') {
+          if (!activeSocket(socket.id)) return ack({ok:false,error:'unauthorized'});
+          recordVisit(parsed.data.name);
+          return ack({ok: true});
+        }
+        function requireConnection() {
+          if (!socket.connected || !sessions.active(socket.data.profileId,socket.data.sessionId,socket.data.expires) || !clients.get(id)?.has(socket.id)) throw new RuleError('offline');
+          if (!betaAllowed(socket.data.betaCookie)) throw new RuleError('beta_required');
+        }
+        const command = parsed.data;
+        if (command.type === 'game.action') {
+          return ack(await queueGame(audience => {
+            requireConnection();
+            rooms.command(id, command);
+            for (const player of rooms.roomFor(id)?.players ?? []) audience.add(player.id);
+          }));
+        }
+        await serialize(async () => {
+          requireConnection();
+          const cohort = new Set([id, ...((rooms.roomFor(id)?.players ?? []).map(player => player.id))]);
+          if ('player' in command) cohort.add(command.player);
+          rooms.command(id, command);
+          for (const player of rooms.roomFor(id)?.players ?? []) cohort.add(player.id);
+          if (command.type !== 'chat.typing') await persist();
+          publish(command.type === 'queue.join' ? undefined : cohort);
+          for (const {to, invite} of rooms.takeInvites()) {
+            for (const socketId of clients.get(to) ?? []) activeSocket(socketId)?.emit('invite', invite);
+          }
+          if (command.type === 'dm.send' || command.type === 'dm.hide') {
+            const peer = command.player;
+            for (const [viewer, other] of [[id, peer], [peer, id]]) {
+              if (command.type === 'dm.hide' && viewer !== id) continue;
+              const messages = rooms.direct(viewer!, other!).slice(-40);
+              for (const socketId of clients.get(viewer!) ?? []) activeSocket(socketId)?.emit('dm', {player: other, messages});
+            }
+          }
+        });
+        ack({ok: true});
+      } catch (error) {
+        if (!(error instanceof RuleError)) app.log.error(error);
+        ack({ok: false, error: error instanceof RuleError ? error.code : 'internal_error'});
+      }
+    });
+    socket.on('disconnect', () => {
+      if (storageFailed) return;
+      void serialize(async () => {
+        const group = clients.get(id);
+        if (!group?.delete(socket.id)) return;
+        if (!group.size) clients.delete(id);
+        rooms.disconnect(id);
+        const room = rooms.roomFor(id);
+        if (room) {
+          await persist();
+          publish(room.players.map(player => player.id));
+        }
+        schedulePresence();
+      }).catch(error => app.log.error(error));
+    });
+  });
+
+  app.addHook('onSend', async (_request, reply, payload) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('Referrer-Policy', 'same-origin');
+    reply.header('X-Frame-Options', 'DENY');
+    if (options.secure) {
+      const endpoints = [options.publicOrigin?.replace(/^https:/, 'wss:'), options.supabase && new URL(options.supabase.url).origin].filter(Boolean).join(' ');
+      reply.header('Content-Security-Policy', `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ${endpoints}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`);
+    }
+    return payload;
+  });
+
+  app.addHook('preHandler', async (request, reply) => {
+    if (request.method !== 'GET' && !allowedOrigin(request.headers.origin, request.headers.host)) {
+      return reply.code(403).send({error: 'invalid_origin'});
+    }
+    const path = request.url.split('?')[0];
+    const publicApi = path === '/api/health' || path === '/api/ready' || path === '/api/config' || path === '/api/beta/access' || path.startsWith('/api/mod/');
+    if (path.startsWith('/api/') && !publicApi && !betaAllowed(request.cookies[betaCookie])) {
+      return reply.code(403).send({error: 'beta_required'});
+    }
+  });
+
+  app.get('/api/health', async (_request, reply) => reply.code(storageFailed ? 503 : 200).send({ok: !storageFailed}));
+  app.get('/api/ready', async (_request, reply) => {
+    const ready = !storageFailed && !draining;
+    return reply.header('Cache-Control', 'no-store').code(ready ? 200 : 503).send({ready});
+  });
+  app.get('/api/config', async (_request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return {authMode, supabase: options.supabase, beta: {enabled: Boolean(betaDigest), admitted: betaAllowed(_request.cookies[betaCookie]), feedback: options.betaFeedback === true}};
+  });
+  app.post('/api/beta/access', async (request, reply) => {
+    if (!betaDigest) return reply.code(404).send({error: 'not_found'});
+    if (limited(`beta:${request.ip}`, 8, 60_000)) return reply.code(429).send({error: 'rate_limit'});
+    const input = z.object({invite: z.string().trim().min(1).max(256)}).safeParse(request.body);
+    if (!input.success || !timingSafeEqual(digest(input.data.invite), betaDigest)) return reply.code(403).send({error:'beta_required'});
+    const maxAge = 7 * 86_400;
+    return reply.setCookie(betaCookie, `${betaDigest.toString('hex')}.${now() + maxAge * 1000}`, {
+      path: '/', signed: true, httpOnly: true, secure: options.secure, sameSite: 'lax', maxAge,
+    }).header('Cache-Control', 'no-store').send({ok:true});
+  });
+  app.post('/api/beta/feedback', async (request, reply) => {
+    if (!options.betaFeedback) return reply.code(404).send({error:'not_found'});
+    const profile = profileFor(request.cookies[sessionCookie]);
+    if (!profile) return reply.code(401).send({error:'unauthorized'});
+    if (limited(`feedback:${profile.id}`, 5, 3_600_000)) return reply.code(429).send({error:'rate_limit'});
+    const input = betaFeedbackInput.safeParse(request.body);
+    if (!input.success) return reply.code(400).send({error:'invalid_feedback'});
+    return serialize(async () => {
+      if (!betaAllowed(request.cookies[betaCookie]) || profileFor(request.cookies[sessionCookie])?.id !== profile.id) {
+        return reply.code(403).send({error:'unauthorized'});
+      }
+      const time = now();
+      const prior = (store.data.betaFeedback ?? []).filter(item => item.time > time - 30 * 86_400_000);
+      const data = input.data;
+      if (data.kind === 'survey') {
+        const room = rooms.roomFor(profile.id);
+        if (!room || room.id !== data.roomId || !room.matchId || room.status !== 'aftergame' ||
+            room.practice || room.casualRestart || room.interrupted) {
+          return reply.code(403).send({error:'survey_unavailable'});
+        }
+        const board = rooms.view(room, profile.id).board;
+        if (board?.version !== data.resultVersion || !board.result) return reply.code(409).send({error:'survey_stale'});
+        const receipt = surveyReceipt(options.secret, room.matchId, profile.id);
+        if (prior.some(item => item.kind === 'survey' && item.receipt === receipt)) {
+          return reply.code(409).send({error:'survey_submitted'});
+        }
+        store.data.betaFeedback = [...prior.slice(-499), {kind:'survey', answers:data.answers, text:data.text, time, receipt}];
+      } else {
+        store.data.betaFeedback = [...prior.slice(-499), {...data, time}];
+      }
+      await persist();
+      return {ok:true};
+    });
+  });
+  app.get('/api/presence', async () => ({online: rooms.connected.size}));
+  app.post('/api/visit', async (request, reply) => {
+    const parsed = visitSchema.safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({error: 'invalid_payload'});
+    if (!limited(`visit:${request.ip}`, 100, 60_000)) {
+      if ('event' in parsed.data) recordVisit(parsed.data.event);
+      else {
+        recordVisit('landing_visit');
+        recordVisit(parsed.data.returning ? 'return_visit' : 'first_visit');
+      }
+    }
+    return reply.code(204).send();
+  });
+  app.get('/api/session', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return serialize(async () => {
+      const profile = profileFor(request.cookies[sessionCookie]);
+      return {profile: profile ? {...profile} : null, authMode};
+    });
+  });
+  app.post('/api/guest', async (request, reply) => {
+    if (!guestSchema.safeParse(request.body).success) return reply.code(400).send({error:'adult_required'});
+    const cookieValue = request.cookies[sessionCookie];
+    const token = request.headers.authorization?.match(/^Bearer (.{1,8192})$/i)?.[1];
+    if (!authentication && request.headers.authorization) return reply.code(400).send({error:'auth_failed'});
+    if (cookieValue && !token) {
+      return serialize(async () => {
+        const active = profileFor(cookieValue);
+        if (!active) return reply.clearCookie(sessionCookie, {path:'/'}).code(401).send({error:'unauthorized'});
+        return {profile: active, authMode};
+      });
+    }
+    if (limited(`guest:${request.ip}`, 15, 60_000)) return reply.code(429).send({error: 'rate_limit'});
+    let providerId: string | undefined;
+    let providerSession: string | undefined;
+    let providerVerified = false;
+    if (authentication) {
+      if (!token) return reply.code(401).send({error: 'auth_failed'});
+      try {
+        const {data, error} = await authentication.auth.getUser(token);
+        if (error || !data.user) return reply.code(401).send({error: 'auth_failed'});
+        providerId = data.user.id;
+        providerVerified = data.user.is_anonymous === false && (data.user.identities ?? []).some(identity => identity.provider === 'google');
+        const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()) as {session_id?:string};
+        if (typeof claims.session_id !== 'string') return reply.code(401).send({error:'auth_failed'});
+        providerSession = providerMarker(providerId + ':' + claims.session_id);
+      } catch {
+        return reply.code(503).send({error: 'auth_failed'});
+      }
+    }
+    return serialize(async () => {
+      if (providerSession && store.data.revokedProviderSessions[providerSession]) return reply.code(401).send({error:'unauthorized'});
+      if (providerId && store.data.deletedProviderUsers[providerMarker(providerId)]) return reply.code(403).send({error:'account_deleted'});
+      const linkedId = providerId && store.data.authUsers[providerId];
+      const existing = profileFor(cookieValue);
+      if (existing && providerId && linkedId !== existing.id) {
+        return reply.code(409).send({error: 'account_conflict'});
+      }
+      let profile = linkedId ? store.data.profiles[linkedId] : existing;
+      if (!profile) {
+        const choice = randomInt(avatars.length);
+        profile = {id: randomUUID(), nickname: `${descriptors[randomInt(descriptors.length)]} ${animals[choice]}`, avatar: avatars[choice]!, language: 'tr'};
+        store.data.profiles[profile.id] = profile;
+        if (providerId) store.data.authUsers[providerId] = profile.id;
+      }
+      if (providerId) {
+        const verified = store.data.verifiedSocialProfiles ??= {};
+        if (providerVerified) verified[profile.id] = true;
+        else delete verified[profile.id];
+      }
+      const maxAge = authentication ? 12 * 60 * 60 : 60 * 60 * 24 * 365;
+      const signedSession = sessions.create(profile.id,maxAge,providerSession);
+      await persist();
+      reply.setCookie(sessionCookie, signedSession, {
+        path: '/', httpOnly: true, secure: options.secure, signed: true, sameSite: 'lax', maxAge,
+      }).header('Cache-Control', 'no-store');
+      return {profile, authMode};
+    });
+  });
+  app.post('/api/profile', async (request, reply) => {
+    const profile = profileFor(request.cookies[sessionCookie]);
+    if (!profile) return reply.code(401).send({error: 'unauthorized'});
+    const parsed = profileSchema.safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({error: 'invalid_profile'});
+    return serialize(async () => {
+      if (!profileFor(request.cookies[sessionCookie])) return reply.code(401).send({error:'unauthorized'});
+      Object.assign(profile, parsed.data);
+      const room = rooms.roomFor(profile.id);
+      const seat = room && rooms.members(room, profile.id);
+      if (seat) Object.assign(seat, {nickname: profile.nickname, avatar: profile.avatar});
+      await persist();
+      publish();
+      reply.header('Cache-Control', 'no-store');
+      return {profile, authMode};
+    });
+  });
+
+  function page<T extends {id: string}>(items: T[], before: string | undefined) {
+    const end = before ? items.findIndex(item => item.id === before) : items.length;
+    if (end < 0) return {messages: [], before: null};
+    const start = Math.max(0, end - 40);
+    return {messages: items.slice(start, end), before: start > 0 ? items[start]!.id : null};
+  }
+
+  app.get<{Params: {player: string}; Querystring: {before?: string}}>('/api/dm/:player', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const profile = profileFor(request.cookies[sessionCookie]);
+    if (!profile) return reply.code(401).send({error: 'unauthorized'});
+    try {
+      return await serialize(async () => {
+        if (!profileFor(request.cookies[sessionCookie])) return reply.code(401).send({error:'unauthorized'});
+        return page(rooms.direct(profile.id, request.params.player), request.query.before);
+      });
+    } catch {
+      return reply.code(403).send({error: 'friend_required'});
+    }
+  });
+
+  app.get<{Querystring: {before?: string}}>('/api/chat', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const profile = profileFor(request.cookies[sessionCookie]);
+    if (!profile) return reply.code(401).send({error: 'unauthorized'});
+    return serialize(async () => {
+      if (!profileFor(request.cookies[sessionCookie])) return reply.code(401).send({error:'unauthorized'});
+      const room = rooms.roomFor(profile.id);
+      if (!room?.chat) return reply.code(403).send({error: 'chat_disabled'});
+      return page(rooms.tableMessages(room, profile.id), request.query.before);
+    });
+  });
+
+  registerAccounts(app, {
+    store, sessions, now, secure:options.secure,
+    commit: write => serialize(async () => {const result = write(); await persist(); publish(); return result;}),
+    disconnect: player => {for (const id of clients.get(player) ?? []) activeSocket(id);},
+    leave: player => rooms.leave(player),
+    eraseRoomMessages: player => {
+      for (const room of rooms.rooms.values()) {
+        room.messages = room.messages.filter(message => message.author.id !== player).map(message => ({
+          ...message, reactions:Object.fromEntries(Object.entries(message.reactions)
+            .map(([reaction, ids]) => [reaction,ids.filter(id => id !== player)])),
+        }));
+        for (const mapping of [room.likedBy,room.mutedBy]) {
+          delete mapping[player];
+          for (const [owner, ids] of Object.entries(mapping)) mapping[owner] = ids.filter(id => id !== player);
+        }
+        delete room.typingUntil[player];
+        delete room.revengeVotes[player];
+        for (const [owner,id] of Object.entries(room.revengeVotes)) if (id === player) delete room.revengeVotes[owner];
+        if (room.revengeRepresentative === player) delete room.revengeRepresentative;
+      }
+    },
+  });
+
+  if (options.moderatorAccounts?.length) {
+    registerModeration(app, {
+      operators: options.moderatorAccounts,
+      secure: options.secure,
+      store, now,
+      removePlayer: id => rooms.leave(id),
+      commit: write => serialize(async () => {
+        const result = write();
+        await persist();
+        publish();
+        return result;
+      }),
+    });
+  }
+
+  if (options.webRoot && existsSync(options.webRoot)) {
+    const root = resolve(options.webRoot);
+    await app.register(fastifyStatic, {
+      root,
+      preCompressed: true,
+      setHeaders: (reply, file) => {
+        if (file.startsWith(resolve(root, 'assets') + '/')) {
+          reply.header('Cache-Control', 'public, max-age=31536000, immutable');
+        }
+      },
+    });
+    app.setNotFoundHandler((request, reply) => {
+      if (request.method === 'GET' && request.headers.accept?.includes('text/html') && !request.url.startsWith('/api/')) {
+        return reply.sendFile('index.html', {cacheControl: false});
+      }
+      return reply.code(404).send({error: 'not_found'});
+    });
+  }
+
+  const roomStamp = (room: Room) => [
+    room.status, room.match?.version, room.deadline, room.players.length,
+    room.updated, Object.keys(room.typingUntil).length,
+  ].join(':');
+
+  let ticking = false;
+  const timer = setInterval(() => {
+    for (const id of io.sockets.sockets.keys()) activeSocket(id);
+    if (!ticking && !storageFailed) {
+      ticking = true;
+      void serialize(async () => {
+        const before = new Map([...rooms.rooms.values()].map(room => [
+          room.id, {stamp: roomStamp(room), players: room.players.map(player => player.id)},
+        ]));
+        const queued = new Set(rooms.queue.keys());
+        const changed = rooms.tick();
+        if (changed || (analyticsDirty && now() >= analyticsFlushAt)) await persist();
+        if (changed) {
+          const audience = new Set<string>();
+          for (const room of rooms.rooms.values()) {
+            if (before.get(room.id)?.stamp !== roomStamp(room)) {
+              for (const player of room.players) audience.add(player.id);
+              for (const player of before.get(room.id)?.players ?? []) audience.add(player);
+            }
+            before.delete(room.id);
+          }
+          for (const room of before.values()) for (const player of room.players) audience.add(player);
+          for (const player of queued) if (!rooms.queue.has(player)) audience.add(player);
+          for (const player of rooms.queue.keys()) if (!queued.has(player)) audience.add(player);
+          if (audience.size) publish(audience);
+        }
+      }).catch(error => app.log.error(error)).finally(() => { ticking = false; });
+    }
+    for (const [key, value] of requests) {
+      if (value.expiry <= now()) requests.delete(key);
+    }
+  }, 500);
+  timer.unref();
+
+  app.addHook('preClose', async () => {
+    draining = true;
+    clearInterval(timer);
+    if (presenceTimer) clearTimeout(presenceTimer);
+    io.disconnectSockets(true);
+    io.engine.close();
+    await pending;
+    if (analyticsDirty && !storageFailed) await persist();
+    await options.database?.close();
+  });
+  return app;
+}

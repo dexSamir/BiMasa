@@ -1,0 +1,21 @@
+:root{font:17px/1.5 system-ui,sans-serif;color:#183528;background:#eeece2}
+body{margin:0}
+main{width:min(980px,calc(100% - 2rem));margin:2rem auto 5rem}
+header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #abbbac;padding-bottom:.7rem}
+header a{font-family:Georgia,serif;font-size:1.45rem;font-weight:bold;text-decoration:none;color:inherit}
+h1,h2{font-family:Georgia,serif;line-height:1.15}
+h1{font-size:clamp(2rem,5vw,3.2rem);margin-top:1.7rem}
+h2{font-size:1.45rem}
+article,form#access,details{margin:1rem 0;padding:1.1rem;border:1px solid #abbbac;background:#fbf9ef;border-radius:.8rem}
+#access{max-width:32rem}
+form{display:grid;gap:.6rem}
+button,input,select,textarea{font:inherit;color:inherit;padding:.55rem .7rem;border:1px solid #84978b;border-radius:.5rem;min-height:44px;box-sizing:border-box}
+button{cursor:pointer;background:#deebdd;font-weight:600}
+button:hover:not(:disabled){background:#c9dccb}
+button:disabled{opacity:.55}
+[hidden]{display:none!important}
+.controls{display:flex;flex-wrap:wrap;gap:.55rem}
+blockquote{border-left:3px solid #467353;padding:.45rem .8rem;margin:.65rem 0;overflow-wrap:anywhere;background:#edf0e7}
+small{color:#465b4e}
+summary{cursor:pointer;padding:.45rem 0}
+:focus-visible{outline:3px solid #ae592f;outline-offset:2px}

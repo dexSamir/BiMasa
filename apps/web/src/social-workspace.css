@@ -1,0 +1,25 @@
+.dialog.social-workspace { width: min(100% - 2 * var(--gutter), 960px); }
+.social-columns { display: grid; align-items: start; grid-template-columns: minmax(240px,.85fr) minmax(0,1.15fr); }
+.social-front { border-inline-end: 1px solid var(--border); padding-inline-end: 20px; }
+.social-front > h3 { margin-block-end: 14px; }
+.social-thread { min-width: 0; padding-inline-start: 20px; }
+.social-empty-thread { padding-block: 36px; text-align: center; }
+.social-workspace .friend-seat { align-items: flex-start; flex-wrap: wrap; }
+.social-workspace .friend-name { min-width: 0; overflow-wrap: anywhere; }
+.social-workspace .quiet-button { min-height: 44px; }
+.survey-entry { padding-block: 12px; }
+.survey-fields select { min-height: 44px; }
+.survey-fields textarea { resize: vertical; }
+@media (max-width: 680px) {
+  .dialog.social-workspace { max-width: none; width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; border: 0; }
+  .social-workspace > .dialog-inner { padding: max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left)); }
+  .social-columns { display: block; }
+  .social-front,.social-thread { border: 0; padding-inline: 0; }
+  .social-columns:not(.has-thread) .social-thread,.social-columns.has-thread .social-front { display: none; }
+}
+.social-recent-thread { width: 100%; justify-content: flex-start; margin-block-end: 8px; overflow-wrap: anywhere; }
+.icon-button.mobile-social-trigger { display: none; }
+@media (max-width: 959px) {
+  .icon-button.mobile-social-trigger { display: inline-grid; }
+  .header-actions { gap: 2px; }
+}

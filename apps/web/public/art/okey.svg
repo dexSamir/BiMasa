@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 225" fill="none">
+<defs>
+ <linearGradient id="bg" x1="42" x2="432" y1="13" y2="269" gradientUnits="userSpaceOnUse"><stop stop-color="#426044"/><stop offset="1" stop-color="#213b30"/></linearGradient>
+ <linearGradient id="ivory" x1="0" x2="45" y1="0" y2="86" gradientUnits="userSpaceOnUse"><stop stop-color="#fff5d7"/><stop offset=".6" stop-color="#e6d2ab"/><stop offset="1" stop-color="#c5a77d"/></linearGradient>
+ <linearGradient id="wood" x1="0" x2="0" y1="64" y2="110" gradientUnits="userSpaceOnUse"><stop stop-color="#a67950"/><stop offset=".22" stop-color="#6a4a31"/><stop offset=".65" stop-color="#bc8855"/><stop offset="1" stop-color="#775438"/></linearGradient>
+ <pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M0 0h25v25" stroke="#bdcf92" stroke-opacity=".12"/><path d="M0 0h2v2H0z" fill="#abc879" fill-opacity=".2"/></pattern>
+ <filter id="s" x="-.5" y="-.5" width="2" height="2.5" color-interpolation-filters="sRGB"><feDropShadow dy="10" dx="4" stdDeviation="6" flood-color="#0c1c16" flood-opacity=".62"/></filter>
+ <g id="tile"><rect x="1" y="5" width="52" height="73" rx="7" fill="#9f805e"/><rect width="52" height="73" rx="7" fill="url(#ivory)" stroke="#f5dec0" stroke-width="1.4"/><rect x="3.5" y="3.5" width="45" height="66" rx="5" stroke="#fbefcd" stroke-opacity=".8"/></g>
+</defs>
+<path d="M0 0h500v225H0z" fill="url(#bg)"/><path d="M0 0h500v225H0z" fill="url(#grid)"/>
+<g stroke="#bdbf81" stroke-opacity=".30"><ellipse cx="274" cy="119" rx="174" ry="86" transform="rotate(-13 274 119)"/><ellipse cx="274" cy="119" rx="186" ry="97" transform="rotate(-13 274 119)" stroke-dasharray="1 5"/><path d="M73 123h383m-186-82v147" stroke-dasharray="3 5"/></g>
+<g transform="translate(136 88) rotate(-13)" filter="url(#s)">
+ <path d="M-14 66h263l13 13-10 21H-22l-13-18Z" fill="url(#wood)" stroke="#b48a63" stroke-width="1.2"/><path d="M-35 81h297m-285 14h271" stroke="#d9a879" stroke-opacity=".67"/><path d="M-27 86h282m-273 4h267" stroke="#8d603e"/>
+ <g transform="translate(-7 -6) rotate(-4)"><use href="#tile"/><text x="26" y="43" text-anchor="middle" font-family="Georgia" font-weight="bold" font-size="35" fill="#8f4036">6</text><circle cx="26" cy="55" r="3" fill="#8f4036"/></g>
+ <g transform="translate(55 -11)"><use href="#tile"/><text x="26" y="43" text-anchor="middle" font-family="Georgia" font-weight="bold" font-size="35" fill="#8f4036">7</text><circle cx="26" cy="55" r="3" fill="#8f4036"/></g>
+ <g transform="translate(114 -11)"><use href="#tile"/><text x="26" y="43" text-anchor="middle" font-family="Georgia" font-weight="bold" font-size="35" fill="#8f4036">8</text><circle cx="26" cy="55" r="3" fill="#8f4036"/></g>
+ <g transform="translate(183 -10) rotate(4)"><use href="#tile"/><text x="26" y="43" text-anchor="middle" font-family="Georgia" font-weight="bold" font-size="35" fill="#34566b">8</text><path d="m26 51 4 4-4 4-4-4Z" fill="#34566b"/></g>
+</g>
+<g transform="translate(390 43) rotate(14) scale(.68)" filter="url(#s)"><use href="#tile"/><text x="26" y="43" text-anchor="middle" font-family="Georgia" font-weight="bold" font-size="35" fill="#664c2d">2</text><path d="M23 52h6v6h-6Z" fill="#82582c"/></g>
+<g fill="#dbd69c"><path d="M430 130c1 8 4 13 12 15-8 2-11 8-12 16-2-8-5-14-13-16 8-2 11-7 13-15ZM109 50c1 6 3 9 9 11-6 1-8 5-9 11-1-6-3-10-9-11 6-2 8-5 9-11Z"/><circle cx="446" cy="173" r="2.4"/><circle cx="128" cy="38" r="2.1"/></g>
+</svg>
