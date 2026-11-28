@@ -20,6 +20,7 @@ describe('production startup policy', () => {
     expect(deploymentOrigin(render)).toBe(render.RENDER_EXTERNAL_URL);
     expect(() => validateProduction(render, admins)).toThrow('DATABASE_CA_CERT');
     expect(() => validateProduction({...render, DATABASE_CA_CERT:'fixture-ca'}, admins)).not.toThrow();
+    expect(() => validateProduction({...render, DATABASE_CA_CERT_BASE64:'fixture-ca'}, admins)).not.toThrow();
     expect(() => validateProduction({...render, RENDER_EXTERNAL_URL:undefined, DATABASE_CA_CERT:'fixture-ca'}, admins))
       .toThrow('PUBLIC_ORIGIN');
   });

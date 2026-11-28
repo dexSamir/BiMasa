@@ -4,6 +4,7 @@ import {resolve} from 'node:path';
 import {createServer} from './server';
 import {parseModeratorAccounts} from './moderation';
 import {openPostgres} from './postgres';
+import {databaseCaFromEnv} from './database-ca';
 import {deploymentOrigin, validateProduction} from './staging-policy';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
@@ -49,7 +50,7 @@ function numberSetting(name: string, fallback: number, minimum: number, maximum:
 
 const port = numberSetting('PORT', 3001, 1, 65_535);
 const database = process.env.DATABASE_URL
-  ? await openPostgres(process.env.DATABASE_URL, process.env.DATABASE_CA_CERT)
+  ? await openPostgres(process.env.DATABASE_URL, databaseCaFromEnv(process.env))
   : undefined;
 const server = await createServer({
   secret,

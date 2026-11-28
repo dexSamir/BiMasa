@@ -21,7 +21,7 @@ services:
         value: --max-old-space-size=320
       - key: DATABASE_URL
         sync: false
-      - key: DATABASE_CA_CERT
+      - key: DATABASE_CA_CERT_BASE64
         sync: false
       - key: SESSION_SECRET
         sync: false

@@ -42,7 +42,7 @@ Generate a different strong password for that login and enter it at the prompt. 
 
 1. Sign in to GitHub and open the configured [BiMasa repository](https://github.com/dexSamir/BiMasa). Verify its visibility is **Private**. Create an empty private repository if it does not exist. If the remote already has commits, fetch and integrate them before pushing. From the project root, review `git status --short --ignored`, run `git add --all` after reviewing the changes, and inspect `git diff --cached --stat` and `git ls-files`. Confirm the index excludes local state, credential outputs, backups and environment files other than the template. Run `git commit -m "Prepare BiMasa for invite-only staging"` and `git push -u origin HEAD`.
 2. Generate a random session signing secret of at least 32 characters and a separate random invitation of 24–256 characters in your password manager. Generate a named moderator admin entry locally by piping its password from your password manager into `npm exec -- tsx scripts/moderator-credential.ts operator-id "Display name" admin`. Store the resulting entry in the `MODERATOR_ACCOUNTS` JSON array. [Moderator provisioning](../v2/MODERATION_OPERATIONS.md#provision-and-rotate-moderator-access)
-3. In [Render](https://dashboard.render.com/) choose **New → Blueprint**, authorize the GitHub integration for this private repository, select the reviewed branch, and use `render.yaml`. Confirm the preview shows exactly one **Free** web service. Enter the environment values below and deploy. If the Blueprint input cannot preserve multiline PEM, paste the full CA in the service's Environment editor and redeploy before sharing the URL. The assigned URL supplies the exact allowed origin. [Render Blueprint spec](https://render.com/docs/blueprint-spec) · [Environment variables](https://render.com/docs/environment-variables)
+3. In [Render](https://dashboard.render.com/) choose **New → Blueprint**, authorize the GitHub integration for this private repository, select the reviewed branch, and use `render.yaml`. Confirm the preview shows exactly one **Free** web service. Enter the environment values below and deploy. Use the single-line Base64 CA value below to avoid dashboard newline conversion. The assigned URL supplies the exact allowed origin. [Render Blueprint spec](https://render.com/docs/blueprint-spec) · [Environment variables](https://render.com/docs/environment-variables)
 4. Keep automatic deployment off and keep one writer. Render's ordinary redeploy can overlap old and new processes. Schedule downtime, finish active games and stop the old writer before starting a replacement. For Free, use the dashboard suspend/resume controls where available and confirm the old process is stopped before an update. The database revision check rejects stale saves if a replacement overlaps. Keep the signing secret stable across ordinary restarts. [Render deploy lifecycle](https://render.com/docs/deploys)
 
 ### Environment values
@@ -50,7 +50,7 @@ Generate a different strong password for that login and enter it at the prompt. 
 | Set by | Variable | Value |
 |---|---|---|
 | You in Render | `DATABASE_URL` | `postgresql://bimasa_app.<PROJECT_REF>:<URL_ENCODED_RUNTIME_PASSWORD>@<SESSION_POOLER_HOST>:5432/postgres?sslmode=verify-full` |
-| You in Render | `DATABASE_CA_CERT` | Entire downloaded Supabase CA PEM with its header, footer and line breaks |
+| You in Render | `DATABASE_CA_CERT_BASE64` | Single-line Base64 encoding of the entire downloaded Supabase CA PEM |
 | You in Render | `SESSION_SECRET` | Stable random signing secret |
 | You in Render | `BETA_INVITE` | Separate random invite |
 | You in Render | `MODERATOR_ACCOUNTS` | JSON array containing at least one named admin |
@@ -60,6 +60,14 @@ Generate a different strong password for that login and enter it at the prompt. 
 | Blueprint | `BETA_FEEDBACK`, `SUPABASE_GOOGLE`, `BETA_RISK_VERIFY` | `true`, `false`, `false` |
 | Render | `PORT`, `RENDER`, `RENDER_EXTERNAL_URL` | Platform port, platform marker and assigned HTTPS origin |
 | Your local terminal | `BIMASA_MIGRATION_DATABASE_URL` | Admin URI for SQL and backup operations only |
+
+On macOS, copy the encoded CA to your clipboard and paste it into `DATABASE_CA_CERT_BASE64`:
+
+```zsh
+base64 < "$HOME/Downloads/Bimasa_certificate.crt" | tr -d '\r\n' | pbcopy
+```
+
+For an existing Render service, remove the old `DATABASE_CA_CERT` entry when setting `DATABASE_CA_CERT_BASE64`. Use either variable exclusively. Raw PEM with real or literal escaped line breaks still works in `DATABASE_CA_CERT`. The `DATABASE_URL` can retain `?sslmode=verify-full`. Leave any local `sslrootcert` file path out of that URL. Use the exact DNS hostname shown in the Supabase Session pooler panel. The driver uses the validated CA and checks the hostname.
 
 Leave `PUBLIC_ORIGIN` unset to use the Render URL. Leave `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `GOOGLE_OAUTH_VERIFIED` unset for guest-only staging. Leave `TRUST_PROXY` unset to keep the conservative proxy default. Verify invite and guest throttling through the hosted proxy before opening the cohort, since anonymous requests can share the proxy IP bucket. Leave `BIMASA_DATA_DIR`, `WEB_ROOT`, `TURN_MS` and `RECONNECT_GRACE_MS` unset to use the existing defaults. Production startup requires PostgreSQL and renders the static build, API and Socket.IO from the same origin. The database adapter uses one connection and authenticated TLS. No durable data is written to Render's filesystem.
 

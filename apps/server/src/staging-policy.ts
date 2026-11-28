@@ -29,8 +29,8 @@ export function validateProduction(
     throw new Error('Production requires a named moderator admin.');
   }
   if (!env.DATABASE_URL) throw new Error('Production requires DATABASE_URL.');
-  if (env.RENDER === 'true' && !env.DATABASE_CA_CERT?.trim()) {
-    throw new Error('Render requires DATABASE_CA_CERT for verified database TLS.');
+  if (env.RENDER === 'true' && !env.DATABASE_CA_CERT?.trim() && !env.DATABASE_CA_CERT_BASE64?.trim()) {
+    throw new Error('Render requires DATABASE_CA_CERT or DATABASE_CA_CERT_BASE64 for verified database TLS.');
   }
   if (env.SUPABASE_URL && !httpsAddress(env.SUPABASE_URL, true)) {
     throw new Error('Production requires an HTTPS Supabase origin.');

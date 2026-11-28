@@ -1,6 +1,7 @@
 import postgres, { type TransactionSql } from 'postgres';
 import type { Profile } from '../../../packages/shared/src/index';
 import type { SocialData } from './store';
+import { verifiedDatabaseCa } from './database-ca';
 
 const formatVersion = 2;
 
@@ -34,6 +35,13 @@ function startupError(error: unknown): Error {
   }
   if (code === '42501') {
     return new Error('BiMasa database login needs the bimasa_runtime role.');
+  }
+  if (code === 'ERR_TLS_CERT_ALTNAME_INVALID') {
+    return new Error('Database TLS hostname verification failed. Use the exact session pooler hostname from Supabase Connect.');
+  }
+  if (code && ['SELF_SIGNED_CERT_IN_CHAIN', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+    'UNABLE_TO_GET_ISSUER_CERT', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY', 'CERT_HAS_EXPIRED', 'CERT_NOT_YET_VALID'].includes(code)) {
+    return new Error(`Database TLS certificate verification failed (${code}). Check the pooler hostname and use the current CA downloaded from that Supabase project.`);
   }
   const diagnostic = code ? ` (${code})` : '';
   return new Error(`BiMasa could not open its database${diagnostic}. Check DATABASE_URL and database availability.`);
@@ -153,14 +161,20 @@ export async function openPostgres(url: string, ca?: string): Promise<PostgresSt
     throw new Error('DATABASE_URL must be a valid PostgreSQL connection URL.');
   }
 
-  const sql = postgres(url, {
-    ssl: ca ? {ca, rejectUnauthorized: true} : undefined,
-    max: 1,
-    prepare: false,
-    idle_timeout: 30,
-    connect_timeout: 6,
-    query_timeout: 10,
-  });
+  const trustedCas = ca === undefined ? undefined : verifiedDatabaseCa(ca);
+  let sql: ReturnType<typeof postgres>;
+  try {
+    sql = postgres(url, {
+      ssl: trustedCas ? {ca: trustedCas, rejectUnauthorized: true} : undefined,
+      max: 1,
+      prepare: false,
+      idle_timeout: 30,
+      connect_timeout: 6,
+      query_timeout: 10,
+    });
+  } catch {
+    throw new Error('Database connection configuration is invalid. Check DATABASE_URL and remove local certificate file paths from the Render URL.');
+  }
 
   let snapshot: Snapshot | undefined;
   try {
