@@ -27,7 +27,7 @@ function setup(turnMs?:number) {
   const act = (id: string, action: GameAction) => rooms.command(id, {
     type:'game.action',roomId:room.id,version:match.version,actionId:randomUUID(),action,
   });
-  return {act, bot, player, view, room, tick:(elapsed:number) => {now += elapsed; return rooms.tick();}};
+  return {act, bot, player, view, room, rooms, tick:(elapsed:number) => {now += elapsed; return rooms.tick();}};
 }
 
 test('Renk gives the declaring player the first 600 ms before catches and delays the automatic penalty', () => {
@@ -54,7 +54,9 @@ test('Renk permits catches after the declaration head start and resumes automati
   expect(missed.view().hand).toHaveLength(3);
 
   const elapsed = setup();
+  expect(elapsed.rooms.nextUnoBotAt()).toBe(Infinity);
   elapsed.act(elapsed.player,{type:'play',id:'penalty',color:'green'});
+  expect(elapsed.rooms.nextUnoBotAt()).toBe(11_600);
   elapsed.tick(1_599);
   expect(elapsed.view().penalty).toBe(true);
   elapsed.tick(1);

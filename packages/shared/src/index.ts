@@ -12,6 +12,22 @@ export type QueueOptions = {
   language: Language;
   length?: MatchLength;
 };
+export const profileTones = ['forest', 'clay', 'slate'] as const;
+export const playStyles = ['casual', 'competitive', 'social'] as const;
+export type ProfileDetails = {
+  bio: string;
+  interests: string[];
+  preferredLanguages: Language[];
+  favorites: GameId[];
+  playStyle?: typeof playStyles[number];
+  tone: typeof profileTones[number];
+  share: boolean;
+};
+export type PlayerStatistics = Partial<Record<GameId, {played: number; wins: number}>>;
+export type SocialProfile = Pick<Profile, 'id' | 'nickname' | 'avatar'> & {
+  details?: ProfileDetails;
+  statistics?: PlayerStatistics;
+};
 export type Profile = { id: string; nickname: string; avatar: Avatar; language: Language; recentAllowed?: boolean };
 export type SessionResponse = {profile: Profile | null; authMode: 'local' | 'supabase'};
 export type Seat = Pick<Profile, 'id' | 'nickname' | 'avatar'> & { bot: boolean; connected: boolean; ready: boolean; reconnectUntil?: number };
@@ -122,6 +138,7 @@ export type RoomView = QueueOptions & {
   typing: string[];
   deadline: number | null;
   turnDurationMs?: number;
+  rackKey?: string;
   rematch: string[];
   prompt: number | null;
   promptKind: 'icebreaker' | 'winner' | 'revenge' | null;

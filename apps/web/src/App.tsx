@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowRight, BookOpen, Check, ChevronDown, CircleHelp, Gamepad2, Globe2, LoaderCircle, LogIn, Mail, Moon, Sun, UsersRound } from 'lucide-react'
+import { ArrowRight, BookOpen, ChevronDown, CircleHelp, Gamepad2, Globe2, LoaderCircle, LogIn, Mail, Moon, Sun, UsersRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { avatars, languages, type Avatar as AvatarId, type Command, type Friend, type GameId, type Language, type Profile, type QueueOptions, type SessionView } from '@bimasa/shared'
+import { languages, type Command, type Friend, type GameId, type Profile, type ProfileDetails, type QueueOptions, type SessionView } from '@bimasa/shared'
 import { useNavigate } from 'react-router-dom'
 import { Avatar } from './Avatar'
 import AccountControls from './AccountControls'
@@ -17,47 +17,31 @@ import type { RunCommand } from './Conversation'
 
 const Table = lazy(() => import('./Table'))
 const DirectConversation = lazy(() => import('./DirectConversation'))
+const ProfilePreferences = lazy(() => import('./PlayerProfile').then(module => ({ default: module.ProfilePreferences })))
+const ContactProfile = lazy(() => import('./PlayerProfile').then(module => ({ default: module.ContactProfile })))
 
 type ActionDialog =
   | { kind: 'chooser'; method: PlayMethod }
   | { kind: 'setup'; method: PlayMethod; game: GameId }
   | { kind: 'profile' | 'friends' }
   | { kind: 'join'; code?: string; viaLink?: boolean }
-  | { kind: 'direct'; player: Friend }
+  | { kind: 'direct' | 'contact'; player: Friend }
 type Modal = ActionDialog | { kind: 'rules' | 'guidelines' | 'feedback' | 'privacy' | 'survey' } | { kind: 'age'; next: ActionDialog }
 
-function ProfileForm({ profile, locale, busy, save, google, link }: {
-  profile: Profile; locale: Language; busy: boolean
-  save: (nickname: string, animal: AvatarId, recentAllowed: boolean) => void
+function ProfileForm({ profile, busy, save, google, link }: {
+  profile: Profile; busy: boolean
+  save: (fields: Pick<Profile, 'nickname' | 'avatar' | 'recentAllowed'> & { details: ProfileDetails }) => void
   google: boolean; link: () => void
 }) {
   const { t } = useTranslation()
-  const [nickname, setNickname] = useState(profile.nickname)
-  const [animal, setAnimal] = useState(profile.avatar)
-  const [recent, setRecent] = useState(Boolean(profile.recentAllowed))
   const [linked, setLinked] = useState(false)
   useEffect(() => { if (google) void hasLinkedGoogle().then(setLinked).catch(() => {}) }, [google])
-  return (
-    <form className="form-stack" onSubmit={(event) => { event.preventDefault(); save(nickname.trim(), animal, recent) }}>
-      <label className="field"><span>{t('nickname')}</span><input value={nickname} onChange={(event) => setNickname(event.target.value)} minLength={2} maxLength={24} autoComplete="off" required /></label>
-      <fieldset>
-        <legend>{t('avatars')}</legend>
-        <div className="avatar-grid">
-          {avatars.map((option) => <label key={option}>
-            <input type="radio" name="avatar" checked={animal === option} onChange={() => setAnimal(option)} />
-            <Avatar animal={option}/><span>{t(option)}</span>
-          </label>)}
-        </div>
-      </fieldset>
-      <label className="checkbox-row"><input type="checkbox" checked={recent} onChange={(event) => setRecent(event.target.checked)}/><span>{t('recentAllowed')}</span></label>
-      <p className="muted" lang={locale}>{t('guestPrivacy')}</p>
-      <button className="button primary full-width" disabled={busy || nickname.trim().length < 2}><Check size={17}/>{t('save')}</button>
-      {google && (linked ? <p className="muted">{t('googleLinked')}</p> : <button type="button" className="button secondary full-width" disabled={busy} onClick={link}><LogIn size={17}/>{t('googleLink')}</button>)}
-    </form>
-  )
+  return <Suspense fallback={<p role="status">{t('loading')}</p>}><ProfilePreferences profile={profile} busy={busy} onSave={save}>
+    {google && (linked ? <p className="muted">{t('googleLinked')}</p> : <button type="button" className="button secondary full-width" disabled={busy} onClick={link}><LogIn size={17}/>{t('googleLink')}</button>)}
+  </ProfilePreferences></Suspense>
 }
 
-function FriendsPanel({ session, command, openDirect }: { session: SessionView | null; command: RunCommand; openDirect: (player: Friend) => void }) {
+function FriendsPanel({ session, command, openDirect, openProfile }: { session: SessionView | null; command: RunCommand; openDirect: (player: Friend) => void; openProfile: (player: Friend) => void }) {
   const { t } = useTranslation()
   const inviting = session?.room?.status === 'waiting' && Boolean(session.room.code)
   const friends = session?.friends ?? []
@@ -69,7 +53,7 @@ function FriendsPanel({ session, command, openDirect }: { session: SessionView |
     </div>)}
     {friends.length ? <ul className="seats">
       {friends.map((player) => <li className="seat friend-seat" key={player.id}>
-        <div className="friend-name"><Avatar animal={player.avatar}/><span className="seat-name"><strong>{player.nickname}</strong><small>{t(player.connected ? 'online' : 'notOnline')}</small></span></div>
+        <button type="button" className="friend-name profile-open" onClick={() => openProfile(player)}><Avatar animal={player.avatar}/><span className="seat-name"><strong>{player.nickname}</strong><small>{t(player.connected ? 'online' : 'notOnline')}</small></span></button>
         <div className="actions">
           <button className="quiet-button" onClick={() => openDirect(player)}><Mail size={16}/>{t('directMessage')}{Boolean(session?.unread[player.id]) && <span className="unread">{session?.unread[player.id]}</span>}</button>
           {inviting && player.connected && <button className="quiet-button" onClick={() => { void command({ type: 'friend.invite', player: player.id }) }}>{t('friendInvite')}</button>}
@@ -79,7 +63,7 @@ function FriendsPanel({ session, command, openDirect }: { session: SessionView |
     <h3>{t('recent')}</h3>
     {session?.recent.length ? <ul className="seats">
       {session.recent.map((player) => <li className="seat" key={player.id}>
-        <Avatar animal={player.avatar}/><strong className="seat-name">{player.nickname}</strong>
+        <button type="button" className="friend-name profile-open" onClick={() => openProfile(player)}><Avatar animal={player.avatar}/><strong className="seat-name">{player.nickname}</strong></button>
         {!outgoing.has(player.id) && !friends.some(({ id }) => id === player.id) && <button className="quiet-button" onClick={() => { void command({ type: 'friend.request', player: player.id }) }}>{t('friendRequest')}</button>}
       </li>)}
     </ul> : <p className="muted">{t('emptyRecent')}</p>}
@@ -286,11 +270,11 @@ export function App() {
     void send({ type, ...options }, true)
   }
 
-  async function save(nickname: string, avatar: AvatarId, recentAllowed: boolean) {
+  async function save(fields: Pick<Profile, 'nickname' | 'avatar' | 'recentAllowed'> & { details: ProfileDetails }) {
     setBusy(true)
     setError('')
     try {
-      const result = await sessionRequest('/api/profile', { nickname, avatar, language, recentAllowed })
+      const result = await sessionRequest('/api/profile', { ...fields, language })
       setProfile(result.profile)
       show(null)
     } catch (failure) {
@@ -330,7 +314,7 @@ export function App() {
   const errorMessage = error ? t(error, { defaultValue: t('error') }) : ''
   const count = connected ? session?.online ?? online : online
   const socialOpen = modal?.kind === 'friends' || modal?.kind === 'direct'
-  const modalTitle = modal?.kind === 'survey' ? 'surveyTitle' : modal?.kind === 'feedback' ? 'betaFeedback' : modal?.kind === 'age' ? 'adultTitle' : modal?.kind === 'rules' ? 'rules' : modal?.kind === 'guidelines' ? 'guidelines' : modal?.kind === 'chooser' ? 'chooseGame' : modal?.kind === 'setup' ? 'goTable' : modal?.kind === 'join' ? 'join' : modal?.kind === 'direct' ? 'directMessage' : modal?.kind
+  const modalTitle = modal?.kind === 'survey' ? 'surveyTitle' : modal?.kind === 'feedback' ? 'betaFeedback' : modal?.kind === 'age' ? 'adultTitle' : modal?.kind === 'rules' ? 'rules' : modal?.kind === 'guidelines' ? 'guidelines' : modal?.kind === 'chooser' ? 'chooseGame' : modal?.kind === 'setup' ? 'goTable' : modal?.kind === 'join' ? 'join' : modal?.kind === 'direct' ? 'directMessage' : modal?.kind === 'contact' ? 'profile' : modal?.kind
   const roomActive = room && current
   const betaBlocked = beta?.enabled && !beta.admitted
   return (
@@ -393,7 +377,7 @@ export function App() {
         </section>
       </main> : roomActive
         ? <Suspense fallback={<main id="main" className="site-main isolated" role="status">{t('loading')}</main>}>
-          <Table key={room.id} room={room} player={current} friends={session.friends} requests={session.requests} language={language} command={send} busy={busy} gameplayBusy={gameplayState === 'sending' || gameplayState === 'synchronizing' || !connected} gameplayState={connected ? gameplayState : 'reconnecting'} clockOffset={clockOffset} findNew={() => { void findNew() }} goHome={() => {
+          <Table key={room.id} room={room} player={current} friends={session.friends} requests={session.requests} language={language} command={send} busy={busy} gameplayBusy={gameplayState === 'sending' || gameplayState === 'synchronizing' || !connected} gameplayState={connected ? gameplayState : 'reconnecting'} clockOffset={clockOffset} findNew={() => { void findNew() }} openDirect={player => show({ kind:'direct', player })} goHome={() => {
             void send({ type: 'room.leave' }).then(ok => {
               if (ok) { navigate('/'); window.scrollTo({ top: 0 }) }
             })
@@ -454,7 +438,9 @@ export function App() {
         </div>}
         {modal.kind === 'setup' && <GameSetup game={modal.game} method={modal.method} language={language} onStart={start} busy={busy || !connected}/>}
         {modal.kind === 'join' && <JoinForm initialCode={modal.code} onJoin={(code) => { void send({ type: 'room.join', code, viaLink: modal.viaLink && code === modal.code }, true) }} busy={busy || !connected}/>}
-        {modal.kind === 'profile' && current && <><ProfileForm profile={current} locale={language} busy={busy} save={(nickname, avatar, recentAllowed) => { void save(nickname, avatar, recentAllowed) }} google={google} link={() => { void useGoogle(true) }}/><AccountControls onSignedOut={() => { setProfile(null); show(null); navigate('/') }}/></>}
+        {modal.kind === 'profile' && current && <><ProfileForm profile={current} busy={busy} save={(fields) => { void save(fields) }} google={google} link={() => { void useGoogle(true) }}/><AccountControls onSignedOut={() => { setProfile(null); show(null); navigate('/') }}/></>}
+        {modal.kind === 'contact' && <Suspense fallback={<p role="status">{t('loading')}</p>}><ContactProfile player={modal.player} session={session}
+          command={send} close={() => show({kind:'friends'})} openDirect={() => show({kind:'direct', player:modal.player})}/></Suspense>}
         {socialOpen && <div className={`social-columns ${modal.kind === 'direct' ? 'has-thread' : ''}`}>
           <aside className="social-front" aria-label={t('friends')} tabIndex={-1} ref={modal.kind === 'friends' ? socialFocus : undefined}>
             {invite && <section aria-label={t('socialInvitations')}>
@@ -467,7 +453,7 @@ export function App() {
             {session?.friends.filter(friend => (session.unread[friend.id] ?? 0) > 0 || direct[friend.id]?.messages.length).map(friend => <button type="button" key={friend.id} className="button secondary social-recent-thread" onClick={() => show({kind:'direct',player:friend})}>
               <Mail size={16}/>{friend.nickname}{(session.unread[friend.id] ?? 0) > 0 && <span className="unread">{session.unread[friend.id]}</span>}
             </button>)}
-            <FriendsPanel session={session} command={send} openDirect={(player) => show({ kind: 'direct', player })}/>
+            <FriendsPanel session={session} command={send} openDirect={(player) => show({ kind: 'direct', player })} openProfile={(player) => show({ kind: 'contact', player })}/>
           </aside>
           <section className="social-thread" aria-label={t('directMessage')} tabIndex={-1} ref={modal.kind === 'direct' ? socialFocus : undefined}>
             {modal.kind === 'direct' && current && directFriend ? <Suspense fallback={<p role="status">{t('loading')}</p>}>

@@ -53,3 +53,70 @@ test('mobile social workspace preserves a direct-message draft and the active ta
     }
   }
 })
+
+test('profile preview randomizes only chosen fields and saves private preferences explicitly', async ({ browser, baseURL }, info) => {
+  const owner = await addRenkPlayer(browser, baseURL!, 'Profile Owner');
+  const peer = await addRenkPlayer(browser, baseURL!, 'Profile Peer');
+  try {
+    for (const { page } of [owner, peer]) await page.getByRole('dialog').getByRole('button', {name:'Close',exact:true}).click();
+    const { page } = owner;
+    await page.setViewportSize({ width: 390, height: 844 });
+    const open = () => page.getByRole('button', { name: /· Profile$/ }).click();
+    const current = () => page.request.get('/api/profile/me').then(response => response.json());
+    const before = await current();
+    await open();
+    const profile = page.getByRole('dialog', { name:'Profile', exact:true });
+    await profile.getByText('Randomize settings', { exact:true }).click();
+    await profile.getByRole('checkbox', { name:'Display name', exact:true }).uncheck();
+    await profile.getByText('About you', { exact:true }).click();
+    await profile.getByLabel('Short bio').fill('I enjoy a calm table.');
+    const checked = profile.locator('.avatar-grid input:checked');
+    const starting = await checked.evaluate(node => node.parentElement!.textContent);
+    await profile.getByRole('button', { name:'Randomize', exact:true }).click();
+    await expect(profile.getByRole('textbox', { name:'Nickname' })).toHaveValue('Profile Owner');
+    await expect(profile.getByLabel('Short bio')).toHaveValue('I enjoy a calm table.');
+    expect(await checked.evaluate(node => node.parentElement!.textContent)).not.toBe(starting);
+    await profile.getByRole('button', { name:'Close', exact:true }).click();
+    expect(await current()).toEqual(before);
+
+    await open();
+    await profile.getByText('About you', { exact:true }).click();
+    await profile.getByLabel('Short bio').fill('I enjoy a calm table.');
+    await profile.getByLabel('Interests (comma separated)').fill('Music, Tea');
+    await profile.getByRole('checkbox', { name:'Okey', exact:true }).check();
+    await profile.getByRole('checkbox', { name:'English', exact:true }).check();
+    await profile.getByLabel('Play style').selectOption('casual');
+    await profile.getByRole('button', { name:'Save', exact:true }).click();
+    await expect(profile).toBeHidden();
+    expect((await current()).details).toMatchObject({
+      bio:'I enjoy a calm table.', interests:['Music','Tea'], favorites:['okey'], preferredLanguages:['en'], playStyle:'casual', share:false,
+    });
+    const ownerId = owner.wire.view.profile.id;
+    expect((await peer.page.request.get(`/api/profile/${ownerId}`)).status()).toBe(404);
+    expect(await owner.wire.command({type:'room.create',game:'renk',mode:'duel',chat:true,language:'en'})).toEqual({ok:true});
+    const code = (await owner.wire.wait(view=>Boolean(view.room?.code))).room!.code!;
+    expect(await peer.wire.command({type:'room.join',code})).toEqual({ok:true});
+    expect((await peer.page.request.get(`/api/profile/${ownerId}`).then(response=>response.json())).details).toBeUndefined();
+
+    await open();
+    await profile.getByRole('checkbox', { name:/Share profile details/ }).check();
+    await profile.getByRole('button', { name:'Randomize', exact:true }).click();
+    const nickname = await profile.getByRole('textbox', { name:'Nickname' }).inputValue();
+    const tone = await profile.locator('.profile-identity').getAttribute('data-tone');
+    expect(nickname).not.toBe('Profile Owner');
+    await screenshot(page, info, 'profile-editor-mobile');
+    await profile.getByRole('button', { name:'Save', exact:true }).click();
+    await expect(profile).toBeHidden();
+    expect((await peer.page.request.get(`/api/profile/${ownerId}`).then(response=>response.json())).details.bio).toBe('I enjoy a calm table.');
+    const me = await current();
+    expect(me.nickname).toBe(nickname);
+    expect(me.details.tone).toBe(tone);
+    const rejected = await page.request.post('/api/profile', {data:{ nickname:me.nickname, avatar:me.avatar, language:'en', details:{...me.details,bio:'https://example.com'} }});
+    expect(rejected.status()).toBe(400);
+    expect((await current()).details.bio).toBe('I enjoy a calm table.');
+    expect(await owner.wire.command({type:'social.block',player:peer.wire.view.profile.id})).toEqual({ok:true});
+    expect((await peer.page.request.get(`/api/profile/${ownerId}`)).status()).toBe(404);
+  } finally {
+    for (const { wire, context } of [owner, peer]) { wire.close(); await context.close(); }
+  }
+});

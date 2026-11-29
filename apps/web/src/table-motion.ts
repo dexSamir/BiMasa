@@ -74,7 +74,19 @@ export function animateTableMove(
         const print = pile?.querySelector('.uno-face');
         if (print) ghost.append(print.cloneNode(true));
       } else ghost.classList.add('uno-back');
-    } else if (face) ghost.textContent = face;
+    } else {
+      ghost.classList.add('okey-tile');
+      if (face) {
+        const print = document.createElement('span');
+        print.className = `tile-print tile-${color ?? 'black'}`;
+        const rank = document.createElement('b');
+        rank.textContent = face;
+        const mark = document.createElement('small');
+        mark.textContent = color === 'red' ? '◆' : color === 'yellow' ? '■' : color === 'blue' ? '▲' : '●';
+        print.append(rank, mark);
+        ghost.append(print);
+      }
+    }
     const width = board.kind === 'renk' ? 42 : 33;
     const height = board.kind === 'renk' ? 59 : 43;
     const x = from.left + (from.width - width) / 2;
@@ -84,7 +96,7 @@ export function animateTableMove(
     Object.assign(ghost.style, {left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px`});
     document.body.append(ghost);
     ghosts.push(ghost);
-    const pace = move.action === 'deal' ? 330 : 270;
+    const pace = board.kind === 'renk' ? move.action === 'deal' ? 119 : 134 : move.action === 'deal' ? 330 : 270;
     const animation = ghost.animate([
       {transform: 'translate3d(0, 0, 0) rotate(-8deg) scale(.8)', opacity: 0},
       {transform: `translate3d(${dx * .32}px, ${dy * .32 - 15}px, 0) rotate(3deg) scale(1.03)`, opacity: 1, offset: .35},
@@ -100,7 +112,7 @@ export function animateTableMove(
       {filter: 'brightness(1)', scale: '1'},
       {filter: `brightness(${emphasized ? 1.45 : 1.25})`, scale: emphasized ? '1.055' : '1.02'},
       {filter: 'brightness(1)', scale: '1'},
-    ], {duration: 350, easing: 'ease-out'}));
+    ], {duration: board.kind === 'renk' ? 160 : 350, easing: 'ease-out'}));
   }
 
   if (move.action === 'deal') {
@@ -109,7 +121,7 @@ export function animateTableMove(
     for (let step = 0; step < largestHand; step++) {
       players.forEach((id, index) => {
         if (step >= board.counts[id]) return;
-        fly(stock, id === local ? piece(board.hand[step]?.id ?? '') ?? row : hand(id), step * 22 + index * 8);
+        fly(stock, id === local ? piece(board.hand[step]?.id ?? '') ?? row : hand(id), board.kind === 'renk' ? step * 8 + index * 5 : step * 22 + index * 8);
       });
     }
   }
@@ -129,7 +141,7 @@ export function animateTableMove(
       if (arrow) animations.push(arrow.animate([
         {rotate: board.kind === 'renk' && board.direction === 1 ? '-115deg' : '115deg', opacity: .4},
         {rotate: '0deg', opacity: 1},
-      ], {duration: 330, easing: 'cubic-bezier(.2,.7,.3,1)'}));
+      ], {duration: 160, easing: 'cubic-bezier(.2,.7,.3,1)'}));
       highlight(find('.table-direction'), true);
     }
     if (card?.kind === 'wild' || card?.kind === 'wild4') highlight(find('.active-color'), true);
@@ -145,7 +157,7 @@ export function animateTableMove(
       : undefined;
     for (let item = 0; item < count; item++) {
       const destination = draw.player === local ? piece(localAdditions[item]?.id ?? '') ?? row ?? seat(local) : hand(draw.player);
-      fly(from, destination, item * 35 + (move.action === 'play' ? 95 : 0),
+      fly(from, destination, board.kind === 'renk' ? item * 11 + (move.action === 'play' ? 22 : 0) : item * 35,
         pickedTile ? String(pickedTile.number ?? '★') : undefined, pickedTile?.color ?? undefined);
     }
     if (draw.count > 1) highlight(seat(draw.player), true);

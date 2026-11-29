@@ -166,6 +166,12 @@ test('four independent guests complete UNO, keep chatting, and rematch', async (
     const result = renkBoard(one.wire.view).result;
     expect(result).toMatchObject({ reason: 'finish' });
     const finishedVersion = renkBoard(one.wire.view).version;
+    for (const { page, wire } of players) {
+      const stats = await page.request.get('/api/profile/me').then(response => response.json());
+      expect(stats.statistics.renk).toEqual({ played: 1, wins: Number(result?.winners.includes(wire.view.profile.id)) });
+      expect(stats.statistics.okey).toBeUndefined();
+    }
+
     await Promise.all(players.map(({ page }) =>
       expect(page.getByRole('heading', { name: 'Aftergame', exact: true })).toBeVisible()));
     await expect(two.page.getByText('Good luck at this table!', { exact: true })).toBeVisible();
@@ -229,6 +235,7 @@ test('mobile Okey practice keeps rack edits local and commits a legal discard', 
   await page.getByRole('button', { name: /^Practice\b/ }).click();
   await page.getByRole('dialog', { name: 'Choose a game' }).getByRole('button', { name: /^Okey\b/ }).click();
   await confirmAge(page);
+  await setup(page).getByText('2v2 partners', { exact: true }).click();
   await setup(page).getByRole('button', { name: 'Practice', exact: true }).click();
   await expect(page.locator('.okey-table')).toBeVisible();
   const wire = await WireSession.connect(page);
@@ -237,6 +244,7 @@ test('mobile Okey practice keeps rack edits local and commits a legal discard', 
       view.room.board.turn === view.profile.id);
     const active = room(ready).board!;
     expect(room(ready).players.filter((player) => player.bot)).toHaveLength(3);
+    await expect(page.locator('.seat-partner')).toHaveText('Partner');
     const rack = page.locator('.okey-rack');
     const rows = rack.locator('.rack-row');
     await expect(rows).toHaveCount(2);
@@ -253,20 +261,73 @@ test('mobile Okey practice keeps rack edits local and commits a legal discard', 
     await page.getByRole('button', { name: 'Change row', exact: true }).click();
     await expect(firstRow.locator('.rack-tile')).toHaveCount(initialRowSize - 1);
     expect(room(wire.view).board?.version).toBe(active.version);
+    const selectedTile = await firstRow.locator('.rack-tile').first().getAttribute('data-piece-id');
+    await firstRow.locator('.rack-tile').first().press('Enter');
+    const gap = rows.last().getByRole('button', { name: 'Row 2, slot 11', exact: true });
+    await gap.click();
+    await expect(rack.locator(`[data-slot="22"] [data-piece-id="${selectedTile}"]`)).toHaveCount(1);
+    await page.reload();
+    await expect(rack.locator(`[data-slot="22"] [data-piece-id="${selectedTile}"]`)).toHaveCount(1);
+    await expect(rack.locator('[data-slot]')).toHaveCount(24);
+    const pointer = async (sourceSlot: number, targetSlot: number | null) => {
+      const source = rack.locator(`[data-slot="${sourceSlot}"] .rack-tile`);
+      await source.scrollIntoViewIfNeeded();
+      const start = (await source.boundingBox())!;
+      const target = targetSlot === null ? null : await rack.locator(`[data-slot="${targetSlot}"]`).boundingBox();
+      const x = start.x + start.width / 2, y = start.y + start.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 8, y + 3, { steps: 3 });
+      await page.mouse.move(target ? target.x + target.width / 2 : 3, target ? target.y + target.height / 2 : 160, { steps: 12 });
+      await page.mouse.up();
+    };
+    const firstSlot = Number(await firstRow.locator('.rack-slot:has(.rack-tile)').first().getAttribute('data-slot'));
+    const firstTile = await rack.locator(`[data-slot="${firstSlot}"] .rack-tile`).getAttribute('data-piece-id');
+    const oppositeTile = await rack.locator('[data-slot="12"] .rack-tile').getAttribute('data-piece-id');
+    await pointer(firstSlot, 12);
+    await expect(rack.locator(`[data-slot="12"] [data-piece-id="${firstTile}"]`)).toHaveCount(1);
+    await expect(rack.locator(`[data-slot="${firstSlot}"] [data-piece-id="${oppositeTile}"]`)).toHaveCount(1);
+    await pointer(12, null);
+    await expect(rack.locator(`[data-slot="12"] [data-piece-id="${firstTile}"]`)).toHaveCount(1);
+    expect(room(wire.view).board?.version).toBe(active.version);
 
+    const source = (await rack.locator('[data-slot="12"] .rack-tile').boundingBox())!;
+    const destination = rack.locator('[data-slot="20"]');
+    const target = (await destination.boundingBox())!;
+    const touch = await page.context().newCDPSession(page);
+    const contact = (box: typeof source) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    await touch.send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[contact(source)] });
+    await page.waitForTimeout(165);
+    await touch.send('Input.dispatchTouchEvent', { type:'touchMove', touchPoints:[contact(target)] });
+    await touch.send('Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] });
+    await expect(destination.locator(`[data-piece-id="${firstTile}"]`)).toHaveCount(1);
+    await touch.detach();
+    // dnd-kit suppresses synthetic clicks for 50ms after a gesture.
+    await page.waitForTimeout(65);
     if (active.legal.includes('draw')) {
-      await page.locator('.play-controls').getByRole('button', { name: 'Draw a tile', exact: true }).click();
+      await page.getByRole('button', { name: /^Draw a tile ·/ }).click();
       await expect(rack.locator('.rack-tile')).toHaveCount(15);
+      await expect(rack.locator(`[data-slot="22"] [data-piece-id="${selectedTile}"]`)).toHaveCount(1);
     }
-    await rack.locator('.rack-tile').first().click();
+    await rack.locator('.rack-tile').first().press('Escape');
+    await rack.locator('.rack-tile').first().press('Enter');
+    await expect(rack.locator('.rack-tile[aria-pressed=true]')).toHaveCount(1);
     const beforeDiscard = room(wire.view).board!.version;
     await page.getByRole('button', { name: 'Discard tile', exact: true }).click();
     await wire.wait((view) => view.room?.board?.kind === 'okey' &&
       view.room.board.version > beforeDiscard && view.room.board.hand.length === 14);
     await expect(rack.locator('.rack-tile')).toHaveCount(14);
+    await expect(rack.locator(`[data-slot="22"] [data-piece-id="${selectedTile}"]`)).toHaveCount(1);
+    for (const name of ['Arrange pairs', 'Arrange sets']) {
+      await page.getByRole('button', { name }).click();
+      await expect(rack.locator('.rack-tile')).toHaveCount(14);
+    }
     await fitsViewport(page);
-    await page.setViewportSize({ width: 320, height: 700 });
-    await fitsViewport(page);
+    for (const [width, height] of [[375,812], [768,1024], [1024,768], [1440,900], [320,700]]) {
+      await page.setViewportSize({ width, height });
+      await fitsViewport(page);
+      await expect(page.locator('.okey-discard')).toHaveCount(4);
+    }
     await expect.poll(() => rows.evaluateAll((elements) => elements.every((row) => {
       const edge = row.getBoundingClientRect();
       return [...row.querySelectorAll('.rack-tile')].some((tile) => {

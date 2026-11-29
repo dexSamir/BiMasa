@@ -43,17 +43,52 @@ test('four isolated guests finish a standard Okey match and can switch games tog
         for (const tile of peer.room!.board!.hand) expect(payload).not.toContain(JSON.stringify(tile.id));
       }
     }
+    for (const {page,wire} of players) {
+      const own = wire.view.profile.id;
+      const seats = wire.view.room!.players.map(seat => seat.id);
+      const index = seats.indexOf(own);
+      const pile = (offset: number) => page.locator(`[data-discard-owner="${seats[(index + offset) % 4]}"]`);
+      for (const [offset,position] of ['south','west','north','east'].entries()) {
+        await expect(pile(offset)).toHaveAttribute('data-discard-position', position);
+      }
+      await expect(page.locator('.avatar-clock')).toHaveCount(1);
+    }
     const observer = players[0].wire;
     const firstPage = players[0].page;
     await expect(firstPage.locator('.okey-table')).toBeVisible();
     const audit = await new AxeBuilder({page:firstPage}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
     expect(audit.violations.map(({id,nodes}) => ({id,targets:nodes.map(({target}) => target)}))).toEqual([]);
     await screenshot(firstPage, info, 'okey-standard-table-desktop-dark');
+    const opening = observer.view.room!.board! as OkeyView;
+    const openingActor = players.find(peer => peer.wire.view.profile.id === opening.turn)!;
+    const offered = openingActor.wire.view.room!.board!.hand[0];
+    await openingActor.page.locator(`[data-piece-id="${offered.id}"]`).click();
+    await openingActor.page.getByRole('button', { name: 'Discard here', exact: true }).click();
+    await observer.wait(view => (view.room?.board?.version ?? 0) > opening.version);
+    const confirmedDiscard = observer.view.room!.board! as OkeyView;
+    const receiver = players.find(peer => peer.wire.view.profile.id === confirmedDiscard.turn)!;
+    expect(confirmedDiscard.takingFrom).toBe(opening.turn);
+    const pile = receiver.page.locator(`[data-discard-owner="${opening.turn}"]`);
+    await expect(pile.getByRole('button', { name: /^Take discard/ })).toBeEnabled();
+    for (const peer of players.filter(peer => peer !== receiver)) {
+      await expect(peer.page.getByRole('button', { name: /^Take discard/ })).toHaveCount(0);
+    }
+    expect(await openingActor.wire.command({type:'game.action', roomId, version:confirmedDiscard.version, actionId:randomUUID(), action:{type:'take'}})).toEqual({ok:false,error:'not_your_turn'});
+    await pile.getByRole('button', { name: /^Take discard/ }).click();
+    const received = await receiver.wire.wait(view => (view.room?.board?.version ?? 0) > confirmedDiscard.version);
+    expect(received.room!.board!.hand.some(tile => tile.id === offered.id)).toBe(true);
+
+    let checkedRoundVictory = false;
     for (let moves = 0; moves < 3200; moves++) {
       const current = observer.view.room!.board!;
       if (current.result) break;
       if (current.roundResult) {
-        expect(await observer.command({type:'room.next'})).toEqual({ok:true});
+        if (!checkedRoundVictory && current.kind === 'okey' && current.winningHand) {
+          const roundVictory = firstPage.getByRole('dialog', { name:/opened their hand/ });
+          await expect(roundVictory.locator('.winning-piece')).toHaveCount(14);
+          await roundVictory.getByRole('button', { name:'Next round', exact:true }).click();
+          checkedRoundVictory = true;
+        } else expect(await observer.command({type:'room.next'})).toEqual({ok:true});
       } else {
         const actor = players.find(({wire})=>wire.view.profile.id===current.turn)!.wire;
         const frame = await actor.wait(view=>(view.room?.board?.version ?? 0)>=current.version);
@@ -78,8 +113,11 @@ test('four isolated guests finish a standard Okey match and can switch games tog
     }
     const final = observer.view.room!.board!;
     expect(final.round).toBeGreaterThan(1);
+    expect(checkedRoundVictory).toBe(true);
     expect(final.result?.reason).toBe('finish');
-    await expect(players[0].page.getByRole('heading',{name:'Aftergame',exact:true})).toBeVisible();
+    const victory = firstPage.getByRole('dialog', { name: /opened their hand/ });
+    await expect(victory).toBeVisible();
+    await expect(victory.locator('.winning-piece')).toHaveCount(14);
     await screenshot(firstPage, info, 'okey-standard-aftergame-desktop-dark');
     for (const [index, {wire}] of players.entries()) {
       expect(await wire.command({type:'room.switch',game:'renk'})).toEqual({ok:true});

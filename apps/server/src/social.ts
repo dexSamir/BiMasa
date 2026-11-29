@@ -1,6 +1,6 @@
 import {randomInt, randomUUID} from 'node:crypto';
 import {RuleError} from '../../../packages/game-core/src/index';
-import type {Command, Friend, Invite, Message, RoomView, SessionView} from '../../../packages/shared/src/index';
+import type {Command, Friend, Invite, Message, RoomView, SessionView, SocialProfile} from '../../../packages/shared/src/index';
 import {GameRooms} from './game-room';
 import type {Room} from './rooms';
 
@@ -105,10 +105,8 @@ export class SocialRooms extends GameRooms {
       typing: Object.entries(room.typingUntil).filter(([other, until]) =>
         other !== id && until > this.now() && !this.blocked(id, other) && !room.mutedBy[id]?.includes(other)).map(([other]) => other),
       liked: room.likedBy[id] ?? [],
-      ...(room.status === 'aftergame' && {
-        connectionUnavailable: room.players.filter(seat => !seat.bot && seat.id !== id &&
-          this.blocked(id, seat.id)).map(seat => seat.id),
-      }),
+      connectionUnavailable: room.players.filter(seat => !seat.bot && seat.id !== id &&
+        this.blocked(id, seat.id)).map(seat => seat.id),
       revengeRepresentative: room.revengeRepresentative,
       revengeVote: room.revengeVotes[id],
     };
@@ -140,6 +138,14 @@ export class SocialRooms extends GameRooms {
   private requireTarget(id: string, other: string) {
     if (id === other || !this.store.data.profiles[other]) throw new RuleError('player_not_found');
     if (this.blocked(id, other)) throw new RuleError('player_not_found');
+  }
+
+  profileView(viewer: string, player: string): SocialProfile {
+    if (viewer !== player) this.requireReachable(viewer, player);
+    const { id, avatar, nickname } = this.store.data.profiles[player]!;
+    const details = this.store.data.profileDetails?.[player];
+    const canSeeDetails = viewer === player || details?.share;
+    return { id, avatar, nickname, ...(canSeeDetails && { details, statistics: this.store.data.statistics?.[player] }) };
   }
 
   private requireFriend(id: string, other: string) {
@@ -373,7 +379,8 @@ export class SocialRooms extends GameRooms {
     room.awards[key] = (room.awards[key] ?? 0) + 1;
   }
 
-  override tick() {
+  override tick(onlyUnoBots = false) {
+    if (onlyUnoBots) return super.tick(true);
     let changed = super.tick();
     const now = this.now();
     for (const room of this.rooms.values()) {

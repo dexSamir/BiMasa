@@ -105,7 +105,7 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   width: max-content;
   min-width: 112px;
-  max-width: 165px;
+  max-width: 192px;
   min-height: 45px;
   padding: 3px 4px 3px 7px;
   gap: 7px;
@@ -120,19 +120,20 @@
 .renk-table .spatial-seats li small { color: var(--felt-muted); }
 .renk-table .spatial-seats li .icon-button { min-width: 44px; min-height: 44px; margin: -4px -4px -4px -6px; border-radius: 11px; }
 .renk-table .spatial-seats li .icon-button:hover { background: #ffffff18; }
-.renk-table .seat-avatar { position: relative; display: grid; place-items: center; width: 34px; height: 34px; }
-.renk-table .spatial-seats li .avatar { width: 32px; height: 32px; }
+.table-surface .seat-avatar { position: relative; display: grid; place-items: center; width: var(--seat-avatar, 40px); height: var(--seat-avatar, 40px); }
+.table-surface .spatial-seats li .seat-avatar .avatar { width: 100%; height: 100%; }
 .avatar-clock { position: absolute; inset: -4px; pointer-events: none; }
 .avatar-clock svg { display: block; width: 100%; height: 100%; fill: none; stroke-width: 2.6; stroke-linecap: round; }
 .avatar-clock-track { stroke: #a4c4a55c; }
 .renk-table .seat-north { top: 16px; }
+.renk-table:has(.seat-west) { padding-top: 113px; }
 .renk-table .seat-south { bottom: 14px; }
 .renk-table .seat-west { left: 16px; top: 43%; bottom: auto; }
 .renk-table .seat-east { right: 16px; top: 43%; bottom: auto; }
 .uno-opponent-hand {
   position: absolute;
   left: 50%;
-  bottom: -20px;
+  bottom: var(--fan-drop, -28px);
   display: flex;
   gap: 0;
   translate: -50% 0;
@@ -140,14 +141,14 @@
   pointer-events: none;
 }
 .uno-opponent-card {
-  width: 17px;
+  width: var(--fan-card, 24px);
   aspect-ratio: 5 / 7;
   border-radius: 3px;
   box-shadow: 1px 1px 2px #0e291f;
   transform-origin: 50% 90%;
   transform: rotate(var(--fan-angle));
 }
-.uno-opponent-card + .uno-opponent-card { margin-left: clamp(-12px, calc((6 - var(--shown)) * 2px - 6px), -5px); }
+.uno-opponent-card + .uno-opponent-card { margin-left: clamp(-17px, calc((6 - var(--shown)) * 2px - 10px), -5px); }
 .uno-opponent-card::before { inset: 13%; }
 .uno-opponent-card::after { box-shadow: none; }
 .uno-effect {
@@ -180,7 +181,8 @@
 .uno-game .card-hand.fan { justify-content: safe center; gap: 1px; }
 .uno-game .card-hand.fan .piece-target + .piece-target { margin-inline-start: -5px; }
 .uno-game .card-hand .renk-card { animation: none; }
-.uno-game .card-hand .renk-card.playable { border-color: #fff9df; box-shadow: 0 0 0 1px #fff9df, 0 5px 9px #091b126b; }
+.uno-game .card-hand .renk-card.playable { translate: 0 -5px; outline: 2px solid #bdeb91; outline-offset: 1px; box-shadow: 0 5px 9px #091b126b; }
+.uno-game .card-hand .renk-card.play-pending { translate: 0 -9px; outline: 2px dashed var(--focus); outline-offset: 2px; }
 .uno-game:has(.seat-south.seat-turn) .card-hand .renk-card:not(.playable) { filter: saturate(.74); }
 .uno-game .card-hand .renk-card[aria-pressed=true] { translate: 0 -6px; outline: 2px solid var(--focus); outline-offset: 2px; }
 .uno-game .card-hand .piece-target:focus-within, .uno-game .card-hand .piece-target:has([aria-pressed=true]) { z-index: 3; }
@@ -194,11 +196,11 @@
 .table-flight-renk .uno-face .card-corner { font-size: 8px; }
 .table-flight-renk .uno-face .card-corner svg { width: 8px; height: 8px; }
 @media (min-width: 720px) {
-  .table-surface.renk-table { min-height: clamp(382px, 44dvh, 480px); }
+  .table-surface.renk-table { --fan-card: 29px; --fan-drop: -32px; --seat-avatar: 46px; min-height: clamp(382px, 44dvh, 480px); }
   .uno-game .card-hand.fan .piece-target + .piece-target { margin-inline-start: -9px; }
 }
 @media (max-width: 680px) {
-  .table-surface.renk-table { min-height: 354px; padding-top: 91px; padding-bottom: 123px; }
+  .table-surface.renk-table { --fan-card: 21px; --fan-drop: -24px; --seat-avatar: 34px; min-height: 365px; padding-top: 96px; padding-bottom: 127px; }
   .table-surface.renk-table:has(.seat-west) { padding-bottom: 123px; }
   .renk-table .seat-west, .renk-table .seat-east { top: auto; bottom: 68px; }
   .renk-table .seat-west { left: 6px; }

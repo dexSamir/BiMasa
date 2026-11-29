@@ -12,7 +12,7 @@ import {avatars, type Ack} from '../../../packages/shared/src/index';
 import {RuleError} from '../../../packages/game-core/src/index';
 import {commandSchema, guestSchema, profileSchema, visitSchema} from './protocol';
 import {gameDriver} from './game-room';
-import {SocialRooms} from './social';
+import {cleanMessage, SocialRooms} from './social';
 import type {Room} from './rooms';
 import {renk} from '../../../packages/game-renk/src/index';
 import {okey} from '../../../packages/game-okey/src/index';
@@ -172,6 +172,7 @@ export async function createServer(options: ServerOptions) {
       const view = rooms.session(id);
       for (const socket of active) socket.emit('session', view);
     }
+    scheduleUnoBots();
   };
 
   function queueGame(run: GameWork['run']): Promise<Ack> {
@@ -479,14 +480,47 @@ export async function createServer(options: ServerOptions) {
       return {profile, authMode};
     });
   });
+  app.get<{Params: {player: string}}>('/api/profile/:player', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return serialize(async () => {
+      const viewer = profileFor(request.cookies[sessionCookie]);
+      if (!viewer) return reply.code(401).send({error: 'unauthorized'});
+      try {
+        return rooms.profileView(viewer.id, request.params.player === 'me' ? viewer.id : request.params.player);
+      } catch (error) {
+        if (error instanceof RuleError) return reply.code(404).send({error: 'player_not_found'});
+        throw error;
+      }
+    });
+  });
   app.post('/api/profile', async (request, reply) => {
     const profile = profileFor(request.cookies[sessionCookie]);
     if (!profile) return reply.code(401).send({error: 'unauthorized'});
     const parsed = profileSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({error: 'invalid_profile'});
+    const { details, ...identity } = parsed.data;
+    let cleaned = details;
+    if (details) {
+      try {
+        cleaned = {
+          ...details,
+          bio: details.bio ? cleanMessage(details.bio) : '',
+          interests: [...new Set(details.interests.map(cleanMessage))],
+          preferredLanguages: [...new Set(details.preferredLanguages)],
+          favorites: [...new Set(details.favorites)],
+        };
+      } catch (error) {
+        if (error instanceof RuleError) return reply.code(400).send({error: error.code});
+        throw error;
+      }
+      if (cleaned.bio.length > 160 || cleaned.interests.some(interest => interest.length > 24)) {
+        return reply.code(400).send({error: 'invalid_profile'});
+      }
+    }
     return serialize(async () => {
-      if (!profileFor(request.cookies[sessionCookie])) return reply.code(401).send({error:'unauthorized'});
-      Object.assign(profile, parsed.data);
+      if (profileFor(request.cookies[sessionCookie])?.id !== profile.id) return reply.code(401).send({error:'unauthorized'});
+      Object.assign(profile, identity);
+      if (cleaned) (store.data.profileDetails ??= {})[profile.id] = cleaned;
       const room = rooms.roomFor(profile.id);
       const seat = room && rooms.members(room, profile.id);
       if (seat) Object.assign(seat, {nickname: profile.nickname, avatar: profile.avatar});
@@ -593,33 +627,54 @@ export async function createServer(options: ServerOptions) {
   ].join(':');
 
   let ticking = false;
+  let unoTimer: ReturnType<typeof setTimeout> | undefined;
+  let scheduledBotAt = Infinity;
+  function scheduleUnoBots() {
+    if (draining || storageFailed || ticking) return;
+    const deadline = rooms.nextUnoBotAt();
+    if (deadline === scheduledBotAt) return;
+    clearTimeout(unoTimer);
+    scheduledBotAt = deadline;
+    if (!Number.isFinite(deadline)) return;
+    unoTimer = setTimeout(() => {
+      scheduledBotAt = Infinity;
+      runTick(true);
+    }, Math.max(0, deadline - now()));
+    unoTimer.unref();
+  }
+
+  function runTick(onlyUnoBots = false) {
+    if (ticking || storageFailed || draining) return;
+    ticking = true;
+    void serialize(async () => {
+      const before = new Map([...rooms.rooms.values()].map(room => [
+        room.id, {stamp: roomStamp(room), players: room.players.map(player => player.id)},
+      ]));
+      const queued = new Set(rooms.queue.keys());
+      const changed = rooms.tick(onlyUnoBots);
+      if (changed || (!onlyUnoBots && analyticsDirty && now() >= analyticsFlushAt)) await persist();
+      if (!changed) return;
+      const audience = new Set<string>();
+      for (const room of rooms.rooms.values()) {
+        if (before.get(room.id)?.stamp !== roomStamp(room)) {
+          for (const player of room.players) audience.add(player.id);
+          for (const player of before.get(room.id)?.players ?? []) audience.add(player);
+        }
+        before.delete(room.id);
+      }
+      for (const room of before.values()) for (const player of room.players) audience.add(player);
+      for (const player of queued) if (!rooms.queue.has(player)) audience.add(player);
+      for (const player of rooms.queue.keys()) if (!queued.has(player)) audience.add(player);
+      if (audience.size) publish(audience);
+    }).catch(error => app.log.error(error)).finally(() => {
+      ticking = false;
+      scheduleUnoBots();
+    });
+  }
+
   const timer = setInterval(() => {
     for (const id of io.sockets.sockets.keys()) activeSocket(id);
-    if (!ticking && !storageFailed) {
-      ticking = true;
-      void serialize(async () => {
-        const before = new Map([...rooms.rooms.values()].map(room => [
-          room.id, {stamp: roomStamp(room), players: room.players.map(player => player.id)},
-        ]));
-        const queued = new Set(rooms.queue.keys());
-        const changed = rooms.tick();
-        if (changed || (analyticsDirty && now() >= analyticsFlushAt)) await persist();
-        if (changed) {
-          const audience = new Set<string>();
-          for (const room of rooms.rooms.values()) {
-            if (before.get(room.id)?.stamp !== roomStamp(room)) {
-              for (const player of room.players) audience.add(player.id);
-              for (const player of before.get(room.id)?.players ?? []) audience.add(player);
-            }
-            before.delete(room.id);
-          }
-          for (const room of before.values()) for (const player of room.players) audience.add(player);
-          for (const player of queued) if (!rooms.queue.has(player)) audience.add(player);
-          for (const player of rooms.queue.keys()) if (!queued.has(player)) audience.add(player);
-          if (audience.size) publish(audience);
-        }
-      }).catch(error => app.log.error(error)).finally(() => { ticking = false; });
-    }
+    runTick();
     for (const [key, value] of requests) {
       if (value.expiry <= now()) requests.delete(key);
     }
@@ -629,6 +684,7 @@ export async function createServer(options: ServerOptions) {
   app.addHook('preClose', async () => {
     draining = true;
     clearInterval(timer);
+    clearTimeout(unoTimer);
     if (presenceTimer) clearTimeout(presenceTimer);
     io.disconnectSockets(true);
     io.engine.close();

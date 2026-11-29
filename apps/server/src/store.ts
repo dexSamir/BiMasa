@@ -3,7 +3,7 @@ import {mkdir, rename, writeFile} from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { Room } from './rooms';
 import type {SurveyAnswers} from './beta-feedback';
-import type { Message, Profile } from '../../../packages/shared/src/index';
+import type { Message, PlayerStatistics, Profile, ProfileDetails } from '../../../packages/shared/src/index';
 
 export type Report = {
   id: string;
@@ -24,6 +24,8 @@ export type PlayerSession = {player:string; created:number; expires:number; prov
 export type ModeratorSession = {id:string; operator:string; fingerprint:string; created:number; expires:number};
 export type SocialData = {
   profiles: Record<string, Profile>;
+  profileDetails?: Record<string, ProfileDetails>;
+  statistics?: Record<string, PlayerStatistics>;
   playerSessions: Record<string, PlayerSession>;
   legacySessionsDisabled: Record<string, boolean>;
   revokedProviderSessions: Record<string, boolean>;

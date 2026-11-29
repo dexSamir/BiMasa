@@ -37,6 +37,7 @@ export function gameDriver<State>(plugin: GamePlugin<State, GameView>) {
   };
 }
 
+const unoBotPaceMs = 180;
 const declarationLeadMs = 600;
 const declarationWindowMs = 1_600;
 
@@ -65,7 +66,8 @@ export class GameRooms extends Rooms {
   override view(room: Room, id: string): RoomView {
     const board = this.board(room, id);
     const paused = room.status === "playing" && !board?.roundResult && board?.turn && !this.members(room, board.turn)?.connected;
-    return { ...super.view(room, id), deadline: paused ? null : room.deadline, turnDurationMs: this.turnMs, board };
+    return { ...super.view(room, id), deadline: paused ? null : room.deadline, turnDurationMs: this.turnMs,
+      ...(board?.kind === "okey" && {rackKey: `${room.matchId}:${board.round}`}), board };
   }
 
   override command(id: string, command: Command) {
@@ -146,7 +148,7 @@ export class GameRooms extends Rooms {
     room.revengeVotes = {};
     room.revengeRepresentative = undefined;
     room.deadline = this.now() + this.turnMs;
-    room.match.botAt = this.now() + 500;
+    room.match.botAt = this.now() + (room.game === "renk" ? unoBotPaceMs : 500);
     if (!room.practice && !room.casualRestart) {
       this.store.track("match_started", this.now(), room.matchId);
       const day = Math.floor(this.now() / 86_400_000);
@@ -226,6 +228,15 @@ export class GameRooms extends Rooms {
       if (!room.practice && !room.casualRestart) {
         this.suggestPrompt(room);
         this.store.track("match_completed", this.now(), room.matchId);
+        if (after.result.reason !== 'abandoned' && room.players.every(seat => !seat.bot)) {
+          const statistics = this.store.data.statistics ??= {};
+          for (const seat of room.players) {
+            const games = statistics[seat.id] ??= {};
+            const game = games[room.game] ??= { played: 0, wins: 0 };
+            game.played++;
+            if (after.result.winners.includes(seat.id)) game.wins++;
+          }
+        }
         this.recordRecent(room);
       }
       return;
@@ -247,7 +258,7 @@ export class GameRooms extends Rooms {
     if (room.deadline !== null && match.declarationUntil !== undefined) {
       room.deadline = Math.max(room.deadline, match.declarationUntil);
     }
-    match.botAt = this.now() + 550;
+    match.botAt = this.now() + (room.game === "renk" ? unoBotPaceMs : 550);
   }
 
   private suggestPrompt(room: Room) {
@@ -279,7 +290,7 @@ export class GameRooms extends Rooms {
     match.state = this.games[room.game]!.next(match.state);
     match.version++;
     match.move = {version: match.version, action: "deal"};
-    match.botAt = this.now() + 500;
+    match.botAt = this.now() + (room.game === "renk" ? unoBotPaceMs : 500);
     room.deadline = this.now() + this.turnMs;
     room.prompt = null;
     room.promptKind = null;
@@ -380,13 +391,27 @@ export class GameRooms extends Rooms {
     }
   }
 
-  override tick() {
-    let changed = super.tick();
+  nextUnoBotAt() {
+    let next = Infinity;
+    for (const room of this.rooms.values()) {
+      if (room.game !== "renk" || room.status !== "playing" || !room.match ||
+          !room.players.some(seat => seat.bot) || room.match.botAt >= next) continue;
+      const board = this.board(room, room.host);
+      if (board?.kind !== "renk" || board.roundResult || !this.members(room, board.turn)?.bot) continue;
+      next = Math.min(next, Math.max(room.match.botAt, board.declarationUntil ?? 0));
+    }
+    return next;
+  }
+
+  override tick(onlyUnoBots = false) {
+    let changed = !onlyUnoBots && super.tick();
     const now = this.now();
     for (const room of this.rooms.values()) {
-      if (room.status !== "playing" || !room.match) continue;
+      if (room.status !== "playing" || !room.match ||
+          (onlyUnoBots && (room.game !== "renk" || room.match.botAt > now || !room.players.some(seat => seat.bot)))) continue;
       const board = this.board(room, room.host)!;
       if (board.roundResult) {
+        if (onlyUnoBots) continue;
         if (room.deadline !== null && room.deadline <= now) {
           this.nextRound(room);
           changed = true;
@@ -398,7 +423,7 @@ export class GameRooms extends Rooms {
       const engine = this.games[room.game]!;
       const expired = room.deadline !== null && room.deadline <= now;
       const botTurn = seat.bot && room.match.botAt <= now;
-      if (!expired && !botTurn) continue;
+      if (!botTurn && (onlyUnoBots || !expired)) continue;
       if (board.kind === "renk" && board.declarationUntil !== undefined) continue;
       try {
         const action = botTurn

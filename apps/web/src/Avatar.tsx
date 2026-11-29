@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { Avatar as AvatarId } from '@bimasa/shared'
 
 const palettes: Record<AvatarId, [string, string, string]> = {
@@ -9,11 +11,11 @@ const palettes: Record<AvatarId, [string, string, string]> = {
   rabbit: ['#455a4c', '#d7d1af', '#d89382'],
 }
 
-export function Avatar({ animal, size = 40 }: { animal: AvatarId; size?: number }) {
+export function Avatar({ animal, size = 40, square = false }: { animal: AvatarId; size?: number; square?: boolean }) {
   const [background, fur, detail] = palettes[animal]
   return (
     <svg width={size} height={size} viewBox="0 0 52 52" aria-hidden="true" className="avatar">
-      <circle cx="26" cy="26" r="26" fill={background} />
+      {square ? <rect width="52" height="52" rx="12" fill={background}/> : <circle cx="26" cy="26" r="26" fill={background} />}
       {animal === 'rabbit' && <path d="M17 27C12 17 13 5 18 4c5-1 8 12 8 20 0-8 4-20 9-19 5 2 3 15-1 22" fill={fur}/>}
       {(animal === 'fox' || animal === 'cat') && <path d="m10 25 1-16 12 11m17 5-1-16-12 11" fill={fur} stroke={fur} strokeWidth="2" strokeLinejoin="round"/>}
       {(animal === 'panda' || animal === 'bear') && <path d="M21 18a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm26 0a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z" fill={animal === 'panda' ? detail : fur}/>}
@@ -26,4 +28,60 @@ export function Avatar({ animal, size = 40 }: { animal: AvatarId; size?: number 
       {animal === 'rabbit' && <path d="M12 33h4m20 0h4" stroke={detail} strokeWidth="3" strokeLinecap="round"/>}
     </svg>
   )
+}
+
+const timerStops = [
+  [0, [246, 111, 104]],
+  [.18, [249, 146, 89]],
+  [.42, [245, 211, 113]],
+  [1, [190, 239, 144]],
+] as const
+
+function timerColor(progress: number) {
+  const upper = Math.max(1, timerStops.findIndex(([threshold]) => threshold >= progress))
+  const [low, from] = timerStops[upper - 1]
+  const [high, to] = timerStops[upper]
+  const mix = (progress - low) / (high - low)
+  return `rgb(${from.map((value, index) => Math.round(value + (to[index] - value) * mix)).join(' ')})`
+}
+
+export function AvatarClock({ deadline, duration, clockOffset }: {
+  deadline: number | null; duration: number; clockOffset: number
+}) {
+  const { t } = useTranslation()
+  const arc = useRef<SVGPathElement>(null)
+  const [seconds, setSeconds] = useState(() => Math.max(0, Math.ceil(((deadline ?? 0) - Date.now() - clockOffset) / 1000)))
+  useEffect(() => {
+    if (deadline === null || !arc.current) return
+    const end = deadline
+    const circle = arc.current
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    let frame = 0
+    let lastUpdate = -1
+    let lastSecond = -1
+    function tick(timestamp: number) {
+      const remaining = Math.max(0, end - Date.now() - clockOffset)
+      const second = Math.ceil(remaining / 1000)
+      if (lastSecond !== second) {
+        lastSecond = second
+        setSeconds(second)
+      }
+      if (lastUpdate < 0 || timestamp - lastUpdate >= 28 || remaining === 0) {
+        const progress = Math.min(1, (motion.matches ? second * 1000 : remaining) / duration)
+        circle.setAttribute('stroke-dashoffset', String(1 - progress))
+        circle.setAttribute('stroke', timerColor(progress))
+        lastUpdate = timestamp
+      }
+      if (remaining > 0) frame = requestAnimationFrame(tick)
+    }
+    tick(performance.now())
+    return () => cancelAnimationFrame(frame)
+  }, [deadline, duration, clockOffset])
+  const label = deadline === null ? t('turnPaused') : t('timeLeft', { count: seconds })
+  return <span className="avatar-clock" role="img" aria-label={label} title={label} data-deadline={deadline ?? undefined}>
+    <svg viewBox="0 0 52 52" aria-hidden="true">
+      <rect x="2" y="2" width="48" height="48" rx="13" className="avatar-clock-track"/>
+      {deadline !== null && <path ref={arc} d="M26 2 H37 A13 13 0 0 1 50 15 V37 A13 13 0 0 1 37 50 H15 A13 13 0 0 1 2 37 V15 A13 13 0 0 1 15 2 Z" pathLength="1" strokeDasharray="1" />}
+    </svg>
+  </span>
 }

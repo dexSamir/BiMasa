@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { avatars, languages } from '../../../packages/shared/src/index';
+import { avatars, languages, playStyles, profileTones } from '../../../packages/shared/src/index';
 
 const sid = z.string().uuid();
 const text = z.string().trim().min(1).max(400);
@@ -36,9 +36,19 @@ export const commandSchema = z.union([
 
 export const visitSchema = z.union([z.object({returning: z.boolean()}), z.object({event:z.literal('game_selected')})]);
 export const guestSchema = z.object({adult: z.literal(true)});
+const profileDetails = z.object({
+  bio: z.string().trim().max(160),
+  interests: z.array(z.string().trim().min(1).max(24)).max(6),
+  preferredLanguages: z.array(z.enum(languages)).max(languages.length),
+  favorites: z.array(z.enum(['renk', 'okey'])).max(2),
+  playStyle: z.enum(playStyles).optional(),
+  tone: z.enum(profileTones),
+  share: z.boolean(),
+});
 export const profileSchema = z.object({
   nickname: z.string().trim().min(2).max(24).regex(/^[\p{L}\p{M}\p{N}]+(?:[ _.-][\p{L}\p{M}\p{N}]+)*$/u),
   recentAllowed: z.boolean().optional(),
   avatar: z.enum(avatars),
   language: z.enum(languages),
+  details: profileDetails.optional(),
 });
