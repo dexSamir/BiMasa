@@ -50,16 +50,14 @@
 }
 .table-flight-okey.okey-tile { position: fixed; }
 .table-flight-okey .tile-print b { font-size: 19px; }
-.table-flight-okey .tile-print small { font-size: 7px; }
 .okey-tile:not(:disabled) { touch-action: manipulation; }
 .okey-tile:not(:disabled):is(.rack-tile, .take-tile, .stock-tile) { touch-action: pan-x; }
 .okey-tile .tile-print { place-items: center; gap: 3px; line-height: .95; }
 .okey-tile .tile-print b { font: 900 clamp(18px, 4vw, 32px)/1 "Manrope Variable", system-ui, sans-serif; letter-spacing: -.09em; }
-.okey-tile .tile-print small { font-size: 9px; }
-.okey-tile .tile-red { color: #a32428; }
-.okey-tile .tile-blue { color: #234990; }
-.okey-tile .tile-yellow { color: #8b5400; }
-.okey-tile .tile-black { color: #292e2b; }
+.okey-tile .tile-red { color: #c81920; }
+.okey-tile .tile-blue { color: #1648db; }
+.okey-tile .tile-yellow { color: #a66b00; }
+.okey-tile .tile-black { color: #303238; }
 .okey-table .stock-tile {
   background: #e8d9bb;
   box-shadow: 3px 3px 0 #a69273, 5px 5px 0 #122d24;
@@ -113,21 +111,33 @@
 .okey-rack.rack-scroll { overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-color: #d3ac7e #62432f; }
 .okey-rack .rack-row {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  width: max(100%, calc(12 * (var(--okey-tile-width) + 4px) + 8px));
+  grid-template-columns: repeat(12, var(--okey-tile-width));
+  width: max-content;
   min-height: 0;
-  gap: 4px;
-  padding: 3px;
+  margin-inline: auto;
+  gap: 0;
+  padding: 0;
   overflow: visible;
-  border: 1px solid #5f402b;
+  border: 0;
   border-radius: 6px;
-  background: #67452f;
-  box-shadow: inset 0 3px 5px #3c271d60;
+  background: transparent;
 }
-.rack-slot { display: grid; place-items: center; position: relative; min-width: 0; min-height: calc(var(--okey-tile-width) / .73); border-radius: 6px; background: #4d322646; }
-.rack-space { width: 100%; height: 100%; border: 1px dashed #dab18950; border-radius: inherit; }
+.rack-slot { position: relative; display: grid; place-items: stretch; width: var(--okey-tile-width); aspect-ratio: .73; }
+.okey-rack .rack-tile, .rack-space, .okey-drag-preview .okey-tile { width: 100%; height: 100%; min-width: 0; margin: 0; }
+.rack-space { border: 0; border-radius: 5px; }
 .rack-space[aria-disabled=false]:hover, .rack-space:focus-visible { background: #ffffff1b; }
-.rack-slot.slot-over, .okey-discard.slot-over { background: #dbec8070; box-shadow: inset 0 0 0 2px #d9ee99; border-radius: 7px; }
+.rack-slot.slot-valid::after { content: ''; position: absolute; inset: 1px; border: 1px solid #f6e2a45f; border-radius: 6px; pointer-events: none; }
+.rack-slot.slot-over::after, .rack-slot.slot-swap::after { border: 2px solid #e2f3a1; background: #e2f3a138; }
+.rack-slot.slot-swap::after { content: '↔'; display: grid; place-items: center; color: #152818; background: #e2f3a1a0; font-weight: 900; }
+.okey-discard.slot-over { background: #dbec8070; box-shadow: inset 0 0 0 2px #d9ee99; border-radius: 7px; }
+.tile-dot { width: clamp(4px, 1vw, 6px); aspect-ratio: 1; border-radius: 50%; background: currentColor; }
+.okey-tile-back { display: grid; place-items: center; width: 100%; height: 100%; border: 1px solid #aa9567; border-radius: 4px; background: #e3d4ad; color: #395246; font-size: clamp(16px, 3vw, 24px); }
+.rack-tile-face { display: grid; width: 100%; height: 100%; place-items: center; }
+.rack-tile:has([data-facedown=true]) { background: #f0e4c9; padding: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .rack-tile-face[data-joker=true] > * { animation: joker-side-in 135ms ease-out; }
+  @keyframes joker-side-in { from { transform: perspective(180px) rotateY(65deg); opacity: .55; } }
+}
 .okey-rack .rack-tile[aria-pressed=true] { translate: 0 -2px; outline: 2px solid #edffc2; outline-offset: 0; }
 .okey-tile.tile-picked-up { opacity: .26; }
 .okey-actions { min-height: 45px; justify-content: flex-end; }
@@ -161,7 +171,6 @@
   .discard-west { left: 3%; bottom: 7%; }
   .discard-north { left: 3%; top: 12%; }
   .discard-east { right: 3%; top: 12%; }
-  .okey-rack .rack-row { gap: 3px; }
   .okey-rack-tools .rack-tools button { padding-inline: 6px; font-size: 11px; }
 }
 @media (max-width: 430px) {

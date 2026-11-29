@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { Ban, ChevronDown, ChevronUp, Ellipsis, Flag, MessageCircle, Reply, Send, Smile, Zap, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { Command, Message, Profile, RoomView } from '@bimasa/shared'
@@ -159,6 +159,52 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
     })
   }
 
+  const swipe = useRef<{ id: number; x: number; y: number; active: boolean; offset: number } | null>(null)
+  const swipeThreshold = 52
+  function startReply(message: Message) {
+    setReply(message)
+    clearPromptReply?.()
+    setMessageMenu(null)
+    setReactionMenu(null)
+    input.current?.focus({ preventScroll: true })
+  }
+
+  function startSwipe(event: PointerEvent<HTMLElement>) {
+    const target = event.target as HTMLElement
+    if (event.button !== 0 || !event.isPrimary || target.closest('button, a, input, textarea')) return
+    if (event.pointerType === 'mouse' && target.closest('p, blockquote')) return
+    swipe.current = { id: event.pointerId, x: event.clientX, y: event.clientY, active: false, offset: 0 }
+  }
+
+  function moveSwipe(event: PointerEvent<HTMLElement>) {
+    const gesture = swipe.current
+    if (!gesture || event.pointerId !== gesture.id) return
+    const x = event.clientX - gesture.x
+    const y = event.clientY - gesture.y
+    if (!gesture.active) {
+      if (Math.abs(y) >= 9 && Math.abs(y) >= Math.abs(x)) swipe.current = null
+      if (!swipe.current || Math.abs(x) < 10 || Math.abs(x) < Math.abs(y) * 1.4) return
+      gesture.active = true
+      event.currentTarget.setPointerCapture(event.pointerId)
+      event.currentTarget.dataset.swiping = 'true'
+    }
+    gesture.offset = x
+    event.currentTarget.style.setProperty('--reply-offset', `${Math.sign(x) * Math.min(Math.abs(x) * .72, 64)}px`)
+    event.currentTarget.dataset.swipeSide = x < 0 ? 'left' : 'right'
+    event.currentTarget.dataset.swipeReady = String(Math.abs(x) >= swipeThreshold)
+  }
+
+  function finishSwipe(event: PointerEvent<HTMLElement>, message?: Message) {
+    const gesture = swipe.current
+    if (!gesture || event.pointerId !== gesture.id) return
+    swipe.current = null
+    delete event.currentTarget.dataset.swiping
+    delete event.currentTarget.dataset.swipeReady
+    delete event.currentTarget.dataset.swipeSide
+    event.currentTarget.style.removeProperty('--reply-offset')
+    if (message && gesture.active && Math.abs(gesture.offset) >= swipeThreshold) startReply(message)
+  }
+
   const typingPlayer = room?.players.find(({ id }) => room.typing.includes(id))
   return <div className={`conversation modern-conversation ${direct ? 'direct-conversation' : ''}`}>
     <div className="chat-log" ref={log} role="log" aria-live="polite" aria-label={t('chat')} onScroll={(event) => {
@@ -174,7 +220,13 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
         const previous = messages[index - 1]
         const grouped = previous?.author.id === message.author.id && message.time - previous.time < 90_000
         const reactionList = reactionMenu === message.id ? reactions : Object.keys(message.reactions).filter(reaction => message.reactions[reaction].length)
-        return <article className={`chat-message ${mine ? 'mine' : ''} ${grouped ? 'grouped' : ''}`} key={message.id}>
+        return <article className={`chat-message ${mine ? 'mine' : ''} ${grouped ? 'grouped' : ''}`} key={message.id} onDoubleClick={event => {
+          if (!(event.target as HTMLElement).closest('button, a')) startReply(message)
+        }} onPointerDown={startSwipe} onPointerMove={moveSwipe}
+          onPointerUp={event => finishSwipe(event, message)} onPointerCancel={finishSwipe}
+          onPointerLeave={event => { if (!swipe.current?.active) finishSwipe(event) }}
+          onLostPointerCapture={event => { if (event.target === event.currentTarget) finishSwipe(event) }}>
+          <Reply className="swipe-reply-icon" size={18} aria-hidden="true"/>
           {!mine && !grouped && <Avatar animal={message.author.avatar} size={25}/>}
           <div className="message-content">
             {!mine && !grouped && <strong className="message-author">{message.author.nickname}</strong>}
@@ -189,7 +241,7 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
                 onClick={() => { setMessageMenu(messageMenu === message.id ? null : message.id); setReactionMenu(null) }}><Ellipsis size={15}/></button>
             </div>
             {messageMenu === message.id && <div className="message-actions">
-              <button className="icon-button" title={t('reply')} aria-label={t('reply')} onClick={() => { setReply(message); clearPromptReply?.(); setMessageMenu(null); input.current?.focus() }}><Reply size={16}/></button>
+              <button className="icon-button" title={t('reply')} aria-label={t('reply')} onClick={() => startReply(message)}><Reply size={16}/></button>
               {!direct && <button className="icon-button" title={t('react')} aria-label={t('react')} aria-expanded={reactionMenu === message.id} onClick={() => setReactionMenu(reactionMenu === message.id ? null : message.id)}><Smile size={16}/></button>}
               {!mine && <button className="icon-button" title={t('reportMessage')} aria-label={t('reportMessage')} onClick={() => setReport(message)}><Flag size={15}/></button>}
             </div>}

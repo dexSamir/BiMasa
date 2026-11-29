@@ -94,3 +94,16 @@
   .room-chat.open { animation: chat-reveal 150ms ease-out; }
   @keyframes chat-reveal { from { opacity: .5; translate: 0 5px; } }
 }
+
+.chat-log .chat-message { touch-action: pan-y pinch-zoom; }
+.chat-message .message-content { position: relative; z-index: 1; translate: var(--reply-offset, 0px) 0; }
+.chat-message .swipe-reply-icon {
+  display: none; position: absolute; inset-block-start: 12px; inset-inline-start: 3px;
+  z-index: 2; color: var(--text); pointer-events: none; opacity: .65;
+}
+.chat-message[data-swiping=true] .swipe-reply-icon { display: block; }
+.chat-message[data-swipe-side=left] .swipe-reply-icon { inset-inline: auto 3px; }
+.chat-message[data-swipe-ready=true] .swipe-reply-icon { color: var(--accent); opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .chat-message:not([data-swiping]) .message-content { transition: translate 140ms ease-out; }
+}

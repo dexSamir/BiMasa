@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import {
   ArrowRight,
   Check,
@@ -16,10 +16,15 @@ import {
   Radio,
   UserRound,
   UsersRound,
+  Bot,
+  UserRoundPlus,
+  X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   languages,
+  lobbyCanStart,
+  seatCount,
   type Command,
   type GameId,
   type Language,
@@ -82,6 +87,7 @@ export function GameSetup({
   const [mode, setMode] = useState<ModeId>(
     game === "renk" ? "duel" : "classic",
   );
+  const [capacity, setCapacity] = useState(2);
   const [chat, setChat] = useState(method !== "practice");
   const [chatLanguage, setChatLanguage] = useState(language);
   const [length, setLength] = useState<"quick" | "standard">("quick");
@@ -92,7 +98,7 @@ export function GameSetup({
       aria-busy={busy}
       onSubmit={(event) => {
         event.preventDefault();
-        onStart({ game, mode, chat, language: chatLanguage, length });
+        onStart({ game, mode, chat, language: chatLanguage, length, ...(game === "renk" && mode !== "teams" && { capacity }) });
       }}
     >
       <div className="matchmaking-game">
@@ -108,13 +114,23 @@ export function GameSetup({
                 type="radio"
                 name="room-mode"
                 value={option}
-                checked={mode === option}
-                onChange={() => setMode(option)}
+                checked={mode === option && (game === "okey" || capacity === seatCount[option])}
+                onChange={() => { setMode(option); setCapacity(seatCount[option]); }}
               />
               <span><SeatingPreview mode={option} />{t(option)}</span>
             </label>
           ))}
         </div>
+        {game === "renk" && mode !== "teams" && <label className="matchmaking-language capacity-option">
+          <UsersRound size={17} aria-hidden="true"/>
+          <span>{t("maxSeats")}</span>
+          <select value={capacity} onChange={event => {
+            const count = Number(event.currentTarget.value);
+            setCapacity(count);
+            setMode(count === 2 ? "duel" : count === 3 ? "trio" : "classic");
+          }}>{Array.from({ length: 9 }, (_, index) => <option key={index} value={index + 2}>{index + 2}</option>)}</select>
+          <ChevronDown size={15} aria-hidden="true"/>
+        </label>}
       </fieldset>
       <fieldset>
         <legend>{t("length")}</legend>
@@ -303,17 +319,40 @@ export function WaitingRoom({
   command,
   busy,
   embedded = false,
+  transition,
 }: {
   room: NonNullable<SessionView["room"]>;
   profile: SessionView["profile"];
   command: (value: Command) => void;
   busy: boolean;
   embedded?: boolean;
+  transition?: (method: "quick" | "practice" | "invite") => void;
 }) {
   const { t } = useTranslation();
   const [copyState, setCopyState] = useState<"idle" | "success" | "failure">("idle");
   const [mySeat] = room.players.filter((player) => player.id === profile.id);
   const missing = Math.max(0, room.capacity - room.players.length);
+  const isHost = room.host === profile.id;
+  const waiting = room.status === "waiting";
+  const seats = Array.from({ length: room.capacity }, (_, index) => room.players[index]);
+  const split = Math.ceil(room.capacity / 2);
+  const host = room.players.find(player => player.id === room.host);
+  function seatRow(from: number, to: number) {
+    return <ul className="lobby-seats" style={{ "--seat-columns": to - from } as CSSProperties}>
+      {seats.slice(from, to).map((seat, index) => seat
+        ? <li className="lobby-seat lobby-occupied" key={seat.id} data-lobby-seat={seat.id}>
+          <Avatar animal={seat.avatar} size={44} square/>
+          <strong title={seat.nickname}>{seat.nickname}</strong>
+          <small>{t(seat.bot ? "bot" : !seat.connected ? "notOnline" : seat.id === room.host ? "lobbyHost" : seat.ready ? "playerReady" : "online")}</small>
+          {waiting && isHost && seat.bot && <button type="button" className="icon-button lobby-remove" title={t("removeLobbyBot", { name: seat.nickname })}
+            aria-label={t("removeLobbyBot", { name: seat.nickname })} disabled={busy} onClick={() => command({ type: "room.bot.remove", bot: seat.id })}><X size={15}/></button>}
+        </li>
+        : <li className="lobby-seat lobby-empty" key={`open-${from + index}`}>
+          <span className="seat-placeholder"><UserRound size={21} aria-hidden="true"/></span>
+          <small>{t("openSeat")}</small>
+        </li>)}
+    </ul>;
+  }
   async function copyCode() {
     if (!room.code) return;
     try {
@@ -332,17 +371,9 @@ export function WaitingRoom({
       className={embedded ? "embedded-waiting" : "site-main isolated"}
     >
       <section className="status-panel waiting-room">
-        <div className="section-icon waiting-icon">
-          <UsersRound size={28} />
-        </div>
+        <p className="lobby-game">{t(room.game)} · {t("lobbyCapacity", { count: room.capacity })}</p>
         <h1>{t(room.status === "ready" ? "readyCheck" : "waitingTitle")}</h1>
-        <p>
-          {t(
-            room.status === "waiting" && room.code
-              ? "privateWaiting"
-              : "waitingOthers",
-          )}
-        </p>
+        <p>{t(room.status === "ready" ? "waitingOthers" : room.code ? "privateWaiting" : "waitingQueue")}</p>
         {room.code && (
           <div className="room-code">
             <div>
@@ -362,36 +393,12 @@ export function WaitingRoom({
           </div>
         )}
         {copyState !== "idle" && <p role="status">{t(copyState === "success" ? "inviteLinkCopied" : "inviteCopyFailed")}</p>}
-        <ul className="seats">
-          {room.players.map((player) => (
-            <li className="seat" key={player.id}>
-              <Avatar animal={player.avatar} />
-              <span className="seat-name">
-                <strong>{player.nickname}</strong>
-                <small>
-                  {t(
-                    player.bot
-                      ? "bot"
-                      : player.ready
-                        ? "playerReady"
-                        : player.connected
-                          ? "playerWaiting"
-                          : "notOnline",
-                  )}
-                </small>
-              </span>
-              {player.ready && <Check size={18} />}
-            </li>
-          ))}
-          {Array.from({ length: missing }, (_, index) => (
-            <li className="seat empty-seat" key={index}>
-              <span className="seat-placeholder">
-                <UserRound size={20} />
-              </span>
-              <span>{t("openSeat")}</span>
-            </li>
-          ))}
-        </ul>
+        <div className="lobby-table">
+          {seatRow(0, split)}
+          <p className="lobby-occupancy" role="status"><UsersRound size={19} aria-hidden="true"/>{t("lobbyOccupancy", { occupied: room.players.filter(seat => seat.connected).length, capacity: room.capacity })}</p>
+          {seatRow(split, room.capacity)}
+        </div>
+        {waiting && !isHost && host && <p className="muted">{t("lobbyController", { name: host.nickname })}</p>}
         <div className="actions centered">
           {room.status === "ready" && !mySeat?.ready && (
             <button
@@ -403,18 +410,15 @@ export function WaitingRoom({
               {t("ready")}
             </button>
           )}
-          {room.status === "waiting" &&
-            room.host === profile.id &&
-            missing === 0 && (
-              <button
-                className="button primary"
-                disabled={busy}
-                onClick={() => command({ type: "room.start" })}
-              >
-                <Play size={17} />
-                {t("start")}
-              </button>
-            )}
+          {waiting && isHost && <>
+            <button className="button primary" disabled={busy || !lobbyCanStart(room)} onClick={() => command({ type: "room.start" })}>
+              <Play size={17}/>{t("start")}
+            </button>
+            {!!missing && <>
+              <button className="button secondary" disabled={busy} onClick={() => command({ type: "room.bot.add" })}><Bot size={17}/>{t("addLobbyBot")}</button>
+              {missing > 1 && <button className="quiet-button" disabled={busy} onClick={() => command({ type: "room.bot.fill" })}><UserRoundPlus size={17}/>{t("fillLobbyBots")}</button>}
+            </>}
+          </>}
           <button
             className="button secondary"
             disabled={busy}
@@ -424,6 +428,14 @@ export function WaitingRoom({
             {t("leave")}
           </button>
         </div>
+        {room.matchmaking && waiting && transition && <details className="lobby-preferences">
+          <summary>{t("lobbyOptions")}</summary>
+          <div className="actions centered">
+            <button className="quiet-button" disabled={busy} onClick={() => transition("quick")}>{t("changeQueue")}</button>
+            <button className="quiet-button" disabled={busy} onClick={() => transition("practice")}>{t("practice")}</button>
+            <button className="quiet-button" disabled={busy} onClick={() => transition("invite")}>{t("inviteFriendQueue")}</button>
+          </div>
+        </details>}
       </section>
     </Container>
   );

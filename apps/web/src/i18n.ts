@@ -51,7 +51,7 @@ const copy = {
     "Daşlarını düz, dəstlərini tamamla və əli bitir.",
     "Arrange your tiles, complete your sets, and go out.",
   ],
-  renkPlayers: ["2–4 oyuncu", "2–4 oyunçu", "2–4 players"],
+  renkPlayers: ["2–10 oyuncu", "2–10 oyunçu", "2–10 players"],
   okeyPlayers: ["4 oyuncu", "4 oyunçu", "4 players"],
   goTable: ["Masaya otur", "Masaya otur", "Take a seat"],
   privateRoom: ["Özel masa kur", "Şəxsi masa yarat", "Create a private table"],

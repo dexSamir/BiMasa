@@ -4,6 +4,7 @@ import {
   type GameConfig,
   type GamePlugin,
 } from "../../../packages/game-core/src/index";
+import { lobbyCanStart } from "../../../packages/shared/src/index";
 import type {
   Command,
   GameAction,
@@ -22,6 +23,7 @@ export type ActiveGame = {
   botAt: number;
   declarationUntil?: number;
   move?: TableMove;
+  moves?: TableMove[];
 };
 
 export function gameDriver<State>(plugin: GamePlugin<State, GameView>) {
@@ -94,6 +96,7 @@ export class GameRooms extends Rooms {
     const { state, version } = room.match;
     const projected = { ...this.games[room.game]!.project(state, id, version), move: room.match.move };
     const declarationUntil = room.match.declarationUntil;
+    if (projected.kind === "renk" && room.match.moves) projected.moves = room.match.moves;
     const board = projected.kind === "renk" && declarationUntil !== undefined &&
       declarationUntil > this.now() && !room.interrupted
       ? {
@@ -154,6 +157,7 @@ export class GameRooms extends Rooms {
       const day = Math.floor(this.now() / 86_400_000);
       const lastDays = this.store.data.lastHumanPlayDay ??= {};
       for (const player of room.players) {
+        if (player.bot) continue;
         const previous = lastDays[player.id];
         if (previous !== undefined && previous < day) this.store.track("repeat_play_another_day", this.now(), room.matchId);
         lastDays[player.id] = day;
@@ -202,7 +206,9 @@ export class GameRooms extends Rooms {
     const skipped = card?.kind === "skip" && !after.roundResult && !after.result && before.kind === "renk" && actorIndex !== -1
       ? room.players[(actorIndex + before.direction + room.players.length) % room.players.length]?.id
       : undefined;
-    const penaltyTarget = after.kind === "renk" && (card?.kind === "draw2" || card?.kind === "wild4")
+    const resolvingPenalty = before.kind === "renk" && before.penalty && (action.type === "accept" || action.type === "challenge") &&
+      (before.top.kind === "draw2" || before.top.kind === "wild4") ? before.top.kind : undefined;
+    const penaltyTarget = resolvingPenalty ? draws[0]?.player : after.kind === "renk" && (card?.kind === "draw2" || card?.kind === "wild4")
       ? after.penalty ? after.turn : draws[0]?.player
       : undefined;
     match.move = {
@@ -211,11 +217,15 @@ export class GameRooms extends Rooms {
       ...(card && {card}),
       ...(skipped && {skipped}),
       ...(penaltyTarget && {penaltyTarget}),
+      ...(resolvingPenalty && {penalty: resolvingPenalty}),
+      ...(after.kind === "renk" && after.color && (action.type === "chooseColor" || card?.color === null || resolvingPenalty) && {activeColor: after.color}),
+      ...(before.kind === "renk" && after.kind === "renk" && before.direction !== after.direction && {direction: after.direction}),
       ...(before.kind === "okey" && action.type === "take" && {fromDiscard: before.takingFrom}),
       ...((action.type === "declare" || (action.type === "play" && action.declare && after.counts[id] === 1)) && {declared: true}),
       ...((after.result || after.roundResult) && {completed: true}),
     };
     if (after.kind === "renk") {
+      match.moves = [...(match.moves ?? []).slice(-7), match.move];
       if (!after.vulnerable) delete match.declarationUntil;
       else if (before.kind === "renk" && (action.type === "play" || !before.vulnerable)) {
         match.declarationUntil = this.now() + declarationWindowMs;
@@ -290,6 +300,7 @@ export class GameRooms extends Rooms {
     match.state = this.games[room.game]!.next(match.state);
     match.version++;
     match.move = {version: match.version, action: "deal"};
+    if (room.game === "renk") match.moves = [...(match.moves ?? []).slice(-7), match.move];
     match.botAt = this.now() + (room.game === "renk" ? unoBotPaceMs : 500);
     room.deadline = this.now() + this.turnMs;
     room.prompt = null;
@@ -302,15 +313,16 @@ export class GameRooms extends Rooms {
       throw new RuleError("rematch_unavailable");
     }
     const humans = room.players.filter(player => !player.bot);
-    if (humans.length < 2 || humans.some(player => !player.connected)) throw new RuleError("rematch_unavailable");
+    if (humans.length < 2 || (game === "okey" && humans.length > 4) || humans.some(player => !player.connected)) throw new RuleError("rematch_unavailable");
     const votes = room.switchVotes ??= {};
     votes[id] = game;
     if (!humans.every(player => votes[player.id] === game)) return;
     room.game = game;
     room.capacity = game === "okey" ? 4 : humans.length;
-    room.mode = room.capacity === 4 ? room.mode === "teams" ? "teams" : "classic" : room.capacity === 3 ? "trio" : "duel";
+    room.mode = room.capacity === 4 ? room.mode === "teams" ? "teams" : "classic" : room.capacity === 3 ? "trio" : room.capacity === 2 ? "duel" : "classic";
     room.players = humans.map(player => ({...player, ready: false}));
     room.code ??= this.uniqueCode();
+    delete room.searchSince;
     room.status = "waiting";
     room.deadline = null;
     room.casualRestart = false;
@@ -331,6 +343,7 @@ export class GameRooms extends Rooms {
     // A replacement table keeps the chat group. The next start continues the room version monotonically.
     room.players = room.players.filter(player => !player.bot).map(player => ({...player, ready: false}));
     room.code ??= this.uniqueCode();
+    delete room.searchSince;
     room.status = "waiting";
     room.casualRestart = false;
     room.deadline = null;
@@ -343,7 +356,7 @@ export class GameRooms extends Rooms {
     const room = this.requireRoom(id);
     if (
       room.status !== "aftergame" ||
-      (continuation ? !room.interrupted || room.players.length >= room.capacity : room.players.length !== room.capacity) ||
+      (continuation ? !room.interrupted || room.players.length >= room.capacity : room.interrupted || !lobbyCanStart(room)) ||
       room.players.some(player => !player.bot && !player.connected) ||
       !this.compatible(room)
     )
@@ -377,7 +390,8 @@ export class GameRooms extends Rooms {
 
   protected recordRecent(room: Room) {
     const { profiles, recent } = this.store.data;
-    for (const { id } of room.players) {
+    for (const { id, bot } of room.players) {
+      if (bot) continue;
       const ids = room.players
         .filter(
           (player) =>

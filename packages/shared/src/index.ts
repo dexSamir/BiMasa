@@ -8,6 +8,7 @@ export type MatchLength = 'quick' | 'standard';
 export type QueueOptions = {
   game: GameId;
   mode: ModeId;
+  capacity?: number;
   chat: boolean;
   language: Language;
   length?: MatchLength;
@@ -61,6 +62,9 @@ export type TableMove = {
   fromDiscard?: string;
   skipped?: string;
   penaltyTarget?: string;
+  penalty?: "draw2" | "wild4";
+  activeColor?: Color;
+  direction?: 1 | -1;
   card?: Pick<Card, 'kind' | 'color' | 'number'>;
   declared?: boolean;
   completed?: boolean;
@@ -81,6 +85,7 @@ type GameBase = {
 };
 export type RenkView = GameBase & {
   kind: 'renk';
+  moves?: TableMove[];
   hand: Card[];
   top: Card;
   color: Color | null;
@@ -122,6 +127,7 @@ export type RoomView = QueueOptions & {
   id: string;
   code: string | null;
   capacity: number;
+  matchmaking?: boolean;
   host: string;
   practice: boolean;
   casualRestart?: boolean;
@@ -161,7 +167,8 @@ export type SessionView = {
 };
 export type Command =
   | ({ type: 'queue.join' | 'room.create' | 'room.practice' } & QueueOptions)
-  | { type: 'queue.cancel' | 'room.leave' | 'room.ready' | 'room.start' | 'room.rematch' | 'room.next' | 'chat.typing' | 'prompt.dismiss' | 'prompt.clear' | 'room.continue' | 'room.requeue' | 'room.stay' }
+  | { type: 'queue.cancel' | 'room.leave' | 'room.ready' | 'room.start' | 'room.bot.add' | 'room.bot.fill' | 'room.rematch' | 'room.next' | 'chat.typing' | 'prompt.dismiss' | 'prompt.clear' | 'room.continue' | 'room.requeue' | 'room.stay' }
+  | { type: 'room.bot.remove'; bot: string }
   | { type: 'room.join'; code: string; viaLink?: boolean }
   | { type: 'room.switch'; game: GameId }
   | { type: 'game.action'; roomId: string; version: number; actionId: string; action: GameAction }
@@ -178,3 +185,9 @@ export type Ack = { ok: true } | { ok: false; error: string };
 export type DirectView = { player: string; messages: Message[] };
 export type Invite = { by: string; nickname: string; code: string };
 export const seatCount: Record<ModeId, number> = {duel: 2, trio: 3, classic: 4, teams: 4};
+
+export function lobbyCanStart(room: Pick<RoomView, 'game' | 'mode' | 'capacity' | 'players'>) {
+  const fixed = room.game === 'okey' || room.mode === 'teams'
+  return room.players.length >= (fixed ? room.capacity : 2) && room.players.length <= room.capacity &&
+    room.players.every(player => player.connected)
+}

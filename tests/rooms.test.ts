@@ -415,3 +415,96 @@ describe('durable game batches', () => {
     expect(savedPositions.find(item=>item.id===moves[0].roomId)?.version).toBe(moves[0].version+1);
   });
 });
+
+describe('live matchmaking lobbies', () => {
+  it.each([{ humans: 2, capacity: 6 }, { humans: 5, capacity: 6 }, { humans: 10, capacity: 10 }])(
+    'starts with $humans humans in a $capacity-seat UNO lobby', async ({ humans, capacity }) => {
+      const { guest, connect } = await fixture();
+      const players: Awaited<ReturnType<typeof connect>>[] = [];
+      const options = { type: 'queue.join', game: 'renk', mode: 'classic', capacity, chat: false, language: 'tr' } as const;
+      for (let index = 0; index < humans; index++) {
+        const peer = await connect((await guest()).cookie);
+        players.push(peer);
+        expect(await peer.send(options)).toEqual({ ok: true });
+        expect(await peer.send(options)).toEqual({ ok: true });
+        await expect.poll(() => players[0]!.view().room?.players.length).toBe(index + 1);
+      }
+      const [host, guestPlayer] = players;
+      expect(await guestPlayer!.send({ type: 'room.start' })).toEqual({ ok: false, error: 'host_only' });
+      if (humans === capacity) {
+        await expect.poll(() => host!.view().room?.status).toBe('ready');
+        for (const peer of players) expect(await peer.send({ type: 'room.ready' })).toEqual({ ok: true });
+      } else expect(await host!.send({ type: 'room.start' })).toEqual({ ok: true });
+      await Promise.all(players.map(peer => expect.poll(() => peer.view().room?.status).toBe('playing')));
+      for (const peer of players) {
+        const current = peer.view().room!;
+        expect(current.capacity).toBe(capacity);
+        expect(Object.keys(current.board!.counts)).toHaveLength(humans);
+        expect(current.players.every(seat => !seat.bot)).toBe(true);
+        for (const other of players.filter(player => player !== peer)) {
+          for (const item of other.view().room!.board!.hand) expect(JSON.stringify(current.board)).not.toContain(JSON.stringify(item.id));
+        }
+      }
+      const current = host!.view().room!;
+      const actor = players.find(peer => peer.view().profile.id === current.board!.turn)!;
+      const live = actor.view().room!.board!;
+      const action = live.legal.includes('chooseColor') ? { type: 'chooseColor', color: 'blue' } as const : { type: 'draw' } as const;
+      expect(await actor.send({ type: 'game.action', roomId: current.id, version: live.version, actionId: crypto.randomUUID(), action })).toEqual({ ok: true });
+      await expect.poll(() => host!.view().room!.board!.version).toBe(live.version + 1);
+      const late = await connect((await guest()).cookie);
+      expect(await late.send(options)).toEqual({ ok: true });
+      expect(late.view().room?.id).not.toBe(current.id);
+    },
+  );
+
+  it('hands control to a connected player and starts with explicit bots', async () => {
+    const { guest, connect } = await fixture();
+    const first = await guest();
+    const host = await connect(first.cookie);
+    const member = await connect((await guest()).cookie);
+    const queue = { type: 'queue.join', game: 'renk', mode: 'classic', capacity: 4, chat: true, language: 'en' } as const;
+    expect(await host.send(queue)).toEqual({ ok: true });
+    expect(await member.send(queue)).toEqual({ ok: true });
+    expect(await member.send({ type: 'room.bot.fill' })).toEqual({ ok: false, error: 'host_only' });
+    expect(await host.send({ type: 'room.bot.add' })).toEqual({ ok: true });
+    const bot = host.view().room!.players.find(seat => seat.bot)!;
+    expect(await host.send({ type: 'room.bot.remove', bot: bot.id })).toEqual({ ok: true });
+    expect(await host.send({ type: 'room.bot.remove', bot: member.view().profile.id })).toEqual({ ok: false, error: 'player_not_found' });
+    host.client.disconnect();
+    await expect.poll(() => member.view().room?.host).toBe(member.view().profile.id);
+    const returned = await connect(first.cookie);
+    expect(returned.view().room?.host).toBe(member.view().profile.id);
+    expect(await member.send({ type: 'room.bot.fill' })).toEqual({ ok: true });
+    expect(await member.send({ type: 'room.bot.add' })).toEqual({ ok: false, error: 'room_full' });
+    expect(await member.send({ type: 'room.start' })).toEqual({ ok: true });
+    expect(member.view().room?.players.filter(seat => seat.bot)).toHaveLength(2);
+  });
+
+  it('combines compatible waiting groups after the existing no-chat language window', async () => {
+    let time = Date.now();
+    const { guest, connect } = await fixture({ now: () => time });
+    const players: Awaited<ReturnType<typeof connect>>[] = [];
+    for (const language of ['tr', 'tr', 'en', 'en'] as const) {
+      const peer = await connect((await guest()).cookie);
+      players.push(peer);
+      expect(await peer.send({ type: 'queue.join', game: 'renk', mode: 'classic', chat: false, language })).toEqual({ ok: true });
+    }
+    const earlier = players[0]!.view().room!.id;
+    expect(players[3]!.view().room?.id).not.toBe(earlier);
+    time += 26_000;
+    await Promise.all(players.map(peer => expect.poll(() => peer.view().room?.id).toBe(earlier)));
+    expect(players[0]!.view().room?.status).toBe('ready');
+  });
+
+  it('requires four actual Okey seats', async () => {
+    const { guest, connect } = await fixture();
+    const host = await connect((await guest()).cookie);
+    expect(await host.send({ type: 'queue.join', game: 'okey', mode: 'classic', capacity: 6, chat: false, language: 'tr' })).toEqual({ ok: false, error: 'game_mode' });
+    expect(await host.send({ type: 'queue.join', game: 'okey', mode: 'classic', chat: false, language: 'tr' })).toEqual({ ok: true });
+    expect(await host.send({ type: 'room.start' })).toEqual({ ok: false, error: 'need_players' });
+    expect(await host.send({ type: 'room.bot.fill' })).toEqual({ ok: true });
+    expect(await host.send({ type: 'room.start' })).toEqual({ ok: true });
+    expect(host.view().room?.board?.kind).toBe('okey');
+    expect(host.view().room?.players.filter(seat => seat.bot)).toHaveLength(3);
+  });
+});

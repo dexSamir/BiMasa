@@ -44,8 +44,9 @@ test('mobile social workspace preserves a direct-message draft and the active ta
       await wire.wait(view=>!view.room)
       expect(await wire.command({type:'queue.join',game:'renk',mode:'duel',chat:true,language:'en'})).toEqual({ok:true})
     }
-    expect(host.wire.view.room).toBeFalsy()
-    expect(guest.wire.view.room).toBeFalsy()
+    expect(host.wire.view.room?.status).toBe('waiting')
+    expect(guest.wire.view.room?.status).toBe('waiting')
+    expect(host.wire.view.room?.id).not.toBe(guest.wire.view.room?.id)
   } finally {
     for (const player of [host,guest]) {
       player.wire.close()

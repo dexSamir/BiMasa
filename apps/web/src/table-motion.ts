@@ -40,6 +40,7 @@ export function animateTableMove(
   board: GameView,
   move: TableMove,
   local: string,
+  startDelay = 0,
 ) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const animations: Animation[] = [];
@@ -72,7 +73,18 @@ export function animateTableMove(
       if (face) {
         ghost.classList.add('renk-card', `card-${color ?? 'wild'}`);
         const print = pile?.querySelector('.uno-face');
-        if (print) ghost.append(print.cloneNode(true));
+        const liveCard = board.top;
+        if (print && move.card?.kind === liveCard.kind && move.card.color === liveCard.color && move.card.number === liveCard.number) {
+          ghost.append(print.cloneNode(true));
+        } else {
+          const artwork = document.createElement('span');
+          artwork.className = 'uno-face';
+          const mark = document.createElement('span');
+          mark.className = 'card-center';
+          mark.textContent = face;
+          artwork.append(mark);
+          ghost.append(artwork);
+        }
       } else ghost.classList.add('uno-back');
     } else {
       ghost.classList.add('okey-tile');
@@ -81,9 +93,10 @@ export function animateTableMove(
         print.className = `tile-print tile-${color ?? 'black'}`;
         const rank = document.createElement('b');
         rank.textContent = face;
-        const mark = document.createElement('small');
-        mark.textContent = color === 'red' ? '◆' : color === 'yellow' ? '■' : color === 'blue' ? '▲' : '●';
-        print.append(rank, mark);
+        const mark = document.createElement('span');
+        mark.className = 'tile-dot';
+        print.append(rank);
+        if (face !== '★') print.append(mark);
         ghost.append(print);
       }
     }
@@ -96,12 +109,12 @@ export function animateTableMove(
     Object.assign(ghost.style, {left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px`});
     document.body.append(ghost);
     ghosts.push(ghost);
-    const pace = board.kind === 'renk' ? move.action === 'deal' ? 119 : 134 : move.action === 'deal' ? 330 : 270;
+    const pace = board.kind === 'renk' ? move.action === 'deal' ? 190 : move.completed ? 205 : 225 : move.action === 'deal' ? 330 : 270;
     const animation = ghost.animate([
-      {transform: 'translate3d(0, 0, 0) rotate(-8deg) scale(.8)', opacity: 0},
-      {transform: `translate3d(${dx * .32}px, ${dy * .32 - 15}px, 0) rotate(3deg) scale(1.03)`, opacity: 1, offset: .35},
-      {transform: `translate3d(${dx}px, ${dy}px, 0) scale(.78)`, opacity: 0},
-    ], {duration: pace, delay, easing: 'cubic-bezier(.16,.65,.27,1)', fill: 'both'});
+      {transform: 'translate3d(0, 0, 0) rotate(-6deg) scale(.9)', opacity: .35},
+      {transform: `translate3d(${dx * .34}px, ${dy * .34 - 12}px, 0) rotate(3deg) scale(1.03)`, opacity: 1, offset: .3},
+      {transform: `translate3d(${dx}px, ${dy}px, 0) scale(.91)`, opacity: .92},
+    ], {duration: pace, delay: startDelay + delay, easing: 'cubic-bezier(.16,.65,.27,1)', fill: 'both'});
     animations.push(animation);
     animation.finished.then(() => ghost.remove(), () => ghost.remove());
   }
@@ -112,7 +125,7 @@ export function animateTableMove(
       {filter: 'brightness(1)', scale: '1'},
       {filter: `brightness(${emphasized ? 1.45 : 1.25})`, scale: emphasized ? '1.055' : '1.02'},
       {filter: 'brightness(1)', scale: '1'},
-    ], {duration: board.kind === 'renk' ? 160 : 350, easing: 'ease-out'}));
+    ], {duration: board.kind === 'renk' ? 380 : 350, delay: startDelay, easing: 'ease-out'}));
   }
 
   if (move.action === 'deal') {
@@ -121,6 +134,7 @@ export function animateTableMove(
     for (let step = 0; step < largestHand; step++) {
       players.forEach((id, index) => {
         if (step >= board.counts[id]) return;
+        if (board.kind === 'renk' && players.length > 4 && step > 2) return;
         fly(stock, id === local ? piece(board.hand[step]?.id ?? '') ?? row : hand(id), board.kind === 'renk' ? step * 8 + index * 5 : step * 22 + index * 8);
       });
     }
@@ -128,20 +142,20 @@ export function animateTableMove(
   const actor = move.actor;
   if (actor && (move.action === 'play' || move.action === 'discard' || move.action === 'finish')) {
     const from = actor === local ? previous(before?.pieces.get(localRemovals[0]?.id ?? '')) ?? seat(actor) : previous(before?.opponents.get(actor)) ?? hand(actor);
-    const to = (board.kind === 'okey' ? discard(actor) : pile) ?? pile ?? previous(before?.central) ?? seat(actor);
+    const to = (board.kind === 'okey' ? discard(actor) : pile?.querySelector<HTMLElement>('.renk-card') ?? pile) ?? pile ?? previous(before?.central) ?? seat(actor);
     const card = move.card;
     const tile = board.kind === 'okey' ? board.discards[actor]?.at(-1) ?? board.winningHand?.discard : undefined;
     const symbols = {skip: '⊘', reverse: '↔', draw2: '+2', wild: '✦', wild4: '+4', number: ''};
-    const face = card ? card.kind === 'number' ? String(card.number ?? '') : symbols[card.kind] : tile ? String(tile.number ?? '✦') : undefined;
-    fly(from, to, 0, face, card?.color ?? tile?.color ?? undefined);
+    const face = card ? card.kind === 'number' ? String(card.number ?? '') : symbols[card.kind] : tile ? String(tile.number ?? '★') : undefined;
+    fly(from, to, 0, face, card?.color ?? tile?.color ?? (tile && board.kind === 'okey' ? board.joker.color ?? undefined : undefined));
     if (move.skipped) highlight(seat(move.skipped), true);
     if (move.penaltyTarget && !move.draws?.some(draw => draw.player === move.penaltyTarget)) highlight(seat(move.penaltyTarget), true);
-    if (card?.kind === 'reverse') {
+    if (card?.kind === 'reverse' && move.direction) {
       const arrow = find('.table-direction svg');
       if (arrow) animations.push(arrow.animate([
-        {rotate: board.kind === 'renk' && board.direction === 1 ? '-115deg' : '115deg', opacity: .4},
+        {rotate: move.direction === 1 ? '-115deg' : '115deg', opacity: .4},
         {rotate: '0deg', opacity: 1},
-      ], {duration: 160, easing: 'cubic-bezier(.2,.7,.3,1)'}));
+      ], {duration: 280, delay: startDelay, easing: 'cubic-bezier(.2,.7,.3,1)'}));
       highlight(find('.table-direction'), true);
     }
     if (card?.kind === 'wild' || card?.kind === 'wild4') highlight(find('.active-color'), true);
@@ -157,8 +171,8 @@ export function animateTableMove(
       : undefined;
     for (let item = 0; item < count; item++) {
       const destination = draw.player === local ? piece(localAdditions[item]?.id ?? '') ?? row ?? seat(local) : hand(draw.player);
-      fly(from, destination, board.kind === 'renk' ? item * 11 + (move.action === 'play' ? 22 : 0) : item * 35,
-        pickedTile ? String(pickedTile.number ?? '★') : undefined, pickedTile?.color ?? undefined);
+      fly(from, destination, board.kind === 'renk' ? item * 38 + (move.action === 'play' ? 55 : 0) : item * 35,
+        pickedTile ? String(pickedTile.number ?? '★') : undefined, pickedTile?.color ?? (pickedTile && board.kind === 'okey' ? board.joker.color ?? undefined : undefined));
     }
     if (draw.count > 1) highlight(seat(draw.player), true);
   }

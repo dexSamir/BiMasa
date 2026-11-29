@@ -290,7 +290,7 @@ export async function createServer(options: ServerOptions) {
           rooms.command(id, command);
           for (const player of rooms.roomFor(id)?.players ?? []) cohort.add(player.id);
           if (command.type !== 'chat.typing') await persist();
-          publish(command.type === 'queue.join' ? undefined : cohort);
+          publish(cohort);
           for (const {to, invite} of rooms.takeInvites()) {
             for (const socketId of clients.get(to) ?? []) activeSocket(socketId)?.emit('invite', invite);
           }

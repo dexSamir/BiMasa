@@ -299,7 +299,7 @@ export function App() {
 
   async function findNew() {
     if (!room) return
-    const options: QueueOptions = { game: room.game, mode: room.mode, chat: room.chat, language: room.language, length: room.length }
+    const options: QueueOptions = { game: room.game, mode: room.mode, capacity: room.capacity, chat: room.chat, language: room.language, length: room.length }
     if (await sendCommand({ type: 'room.leave' }).then(({ ok }) => ok)) {
       await send({ type: 'queue.join', ...options })
     }
@@ -377,7 +377,16 @@ export function App() {
         </section>
       </main> : roomActive
         ? <Suspense fallback={<main id="main" className="site-main isolated" role="status">{t('loading')}</main>}>
-          <Table key={room.id} room={room} player={current} friends={session.friends} requests={session.requests} language={language} command={send} busy={busy} gameplayBusy={gameplayState === 'sending' || gameplayState === 'synchronizing' || !connected} gameplayState={connected ? gameplayState : 'reconnecting'} clockOffset={clockOffset} findNew={() => { void findNew() }} openDirect={player => show({ kind:'direct', player })} goHome={() => {
+          <Table key={room.id} room={room} player={current} friends={session.friends} requests={session.requests} language={language} command={send} busy={busy} gameplayBusy={gameplayState === 'sending' || gameplayState === 'synchronizing' || !connected} gameplayState={connected ? gameplayState : 'reconnecting'} clockOffset={clockOffset} findNew={() => { void findNew() }} openDirect={player => show({ kind:'direct', player })} lobbyTransition={method => {
+            const options = { game: room.game, mode: room.mode, capacity: room.capacity, chat: room.chat, language: room.language, length: room.length }
+            void (async () => {
+              if (!await send({ type: 'queue.cancel' })) return
+              if (method === 'practice') await send({ ...options, type: 'room.practice' })
+              else if (method === 'invite') {
+                if (await send({ ...options, type: 'room.create' })) show({ kind: 'friends' })
+              } else show({ kind: 'setup', method, game: options.game })
+            })()
+          }} goHome={() => {
             void send({ type: 'room.leave' }).then(ok => {
               if (ok) { navigate('/'); window.scrollTo({ top: 0 }) }
             })

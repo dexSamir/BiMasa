@@ -14,8 +14,6 @@ import {
   ChevronDown,
   Circle,
   Flag,
-  RotateCcw,
-  RotateCw,
   Sparkles,
   Square,
   Triangle,
@@ -197,18 +195,13 @@ export function RenkBoard({
     >
       <div className="table-surface renk-table">
         {seats}
-        <div
-          className="table-direction"
-          title={t(board.direction === 1 ? "clockwise" : "counterclockwise")}
-        >
-          {board.direction === 1 ? (
-            <RotateCw size={17} />
-          ) : (
-            <RotateCcw size={17} />
-          )}
-          <span>
-            {t(board.direction === 1 ? "clockwise" : "counterclockwise")}
-          </span>
+        <div className="table-direction" data-direction={board.direction} role="img"
+          aria-label={t(board.direction === 1 ? "clockwise" : "counterclockwise")}
+          title={t(board.direction === 1 ? "clockwise" : "counterclockwise")}>
+          <svg width="47" height="20" viewBox="0 0 47 20" aria-hidden="true">
+            <path d="M7 9 C12 1 30 0 36 5 M40 11 C35 19 17 20 11 15" fill="none" stroke="currentColor" opacity=".65" strokeWidth="1.5" strokeLinecap="round"/>
+            <path d="M36 1 L42 8 L33 8 Z M11 19 L5 12 L14 12 Z" fill="currentColor"/>
+          </svg>
         </div>
         <div className="table-center">
           <div className="table-pile">
@@ -227,6 +220,7 @@ export function RenkBoard({
             <div
               className={`renk-card card-${board.top.color ?? "wild"}`}
               aria-label={describe(board.top)}
+              data-discard-id={board.top.id}
               key={board.top.id}
               role="img"
             >
@@ -241,19 +235,16 @@ export function RenkBoard({
             {t(board.color)}
           </span>
         )}
-        {effect}
-        {board.lastChallenge && (
-          <p className="table-feedback" role="status">
-            {t(
-              board.lastChallenge.succeeded ? "challengeWon" : "challengeLost",
-              {
-                name:
-                  room.players.find(({ id }) => id === board.lastChallenge?.by)
-                    ?.nickname ?? "",
-              },
-            )}
-          </p>
-        )}
+        <div className="uno-effect-space">
+          <div className="uno-effects" aria-live="polite">{effect}</div>
+          {!effect && board.lastChallenge && (
+            <p className="table-feedback" role="status">
+              {t(board.lastChallenge.succeeded ? "challengeWon" : "challengeLost", {
+                name: room.players.find(({ id }) => id === board.lastChallenge?.by)?.nickname ?? "",
+              })}
+            </p>
+          )}
+        </div>
       </div>
 
       {notice && <p className="game-receipt" role="status">{t("declarationNotice")}</p>}

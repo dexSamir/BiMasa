@@ -1,15 +1,15 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
-import { ArrowDownUp, ArrowLeft, ArrowRight, CornerDownRight, Flag, Layers3, RotateCcw, Undo2 } from 'lucide-react'
+import { ArrowDownUp, ArrowLeft, ArrowRight, CornerDownRight, Flag, Layers3, RotateCcw, RotateCw, Undo2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { GameAction, OkeyView, RoomView, Tile } from '@bimasa/shared'
 import { Dialog } from './Dialog'
 import { arrangeRack, actualFace, moveRackTile, okeySeats, rackColumns, reconcileRack, type Rack } from './okey-rack'
 import './okey.css'
 
-const marks = { red: '◆', yellow: '■', blue: '▲', black: '●' }
 const positions = ['south', 'west', 'north', 'east']
+const doubleTapMs = 360
 const storageKey = 'bimasa.okey-rack'
 
 function describe(tile: Tile, joker: OkeyView['joker'], t: (key: string) => string) {
@@ -23,14 +23,18 @@ function TileFace({ tile, joker }: { tile: Tile; joker: OkeyView['joker'] }) {
   const face = actualFace(tile, joker)
   return <span className={`tile-print tile-${face.color ?? 'black'}`} aria-hidden="true">
     <b>{tile.color === null ? '★' : tile.number}</b>
-    <small>{tile.joker ? '✦' : face.color ? marks[face.color] : '★'}</small>
+    {tile.color !== null && <span className="tile-dot"/>}
   </span>
 }
 
-function TileView({ tile, joker }: { tile: Tile; joker: OkeyView['joker'] }) {
+function TileBack() {
+  return <span className="okey-tile-back" aria-hidden="true">✦</span>
+}
+
+function TileView({ tile, joker, facedown = false }: { tile: Tile; joker: OkeyView['joker']; facedown?: boolean }) {
   const { t } = useTranslation()
-  return <span className="okey-tile" role="img" aria-label={describe(tile, joker, t)}>
-    <TileFace tile={tile} joker={joker}/>
+  return <span className="okey-tile" role="img" aria-label={facedown ? t('okeyJokerBack') : describe(tile, joker, t)}>
+    {facedown ? <TileBack/> : <TileFace tile={tile} joker={joker}/>}
   </span>
 }
 
@@ -51,7 +55,7 @@ export function WinningRack({ board }: { board: OkeyView }) {
 }
 
 function TileButton({ id, label, onClick, children, selected, disabled = false, piece = false }: {
-  id: string; label: string; onClick: () => void; children: ReactNode; selected?: boolean; disabled?: boolean; piece?: boolean
+  id: string; label: string; onClick: (event: MouseEvent<HTMLButtonElement>) => void; children: ReactNode; selected?: boolean; disabled?: boolean; piece?: boolean
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id, disabled })
   return <button type="button" ref={setNodeRef}
@@ -63,12 +67,13 @@ function TileButton({ id, label, onClick, children, selected, disabled = false, 
     onClick={onClick}>{children}</button>
 }
 
-function RackSlot({ index, children, empty, onClick, selectable }: {
-  index: number; children: ReactNode; empty: boolean; onClick: () => void; selectable: boolean
+function RackSlot({ index, children, empty, onClick, selectable, drag }: {
+  index: number; children: ReactNode; empty: boolean; onClick: () => void; selectable: boolean; drag: string | null
 }) {
   const { t } = useTranslation()
-  const { setNodeRef, isOver } = useDroppable({ id: `slot:${index}` })
-  return <div ref={setNodeRef} className={`rack-slot ${isOver ? 'slot-over' : ''}`} data-slot={index}>
+  const eligible = Boolean(drag && (empty || (drag !== 'draw' && drag !== 'take')))
+  const { setNodeRef, isOver } = useDroppable({ id: `slot:${index}`, disabled: Boolean(drag && !eligible) })
+  return <div ref={setNodeRef} className={`rack-slot ${eligible ? 'slot-valid' : ''} ${isOver && eligible ? empty ? 'slot-over' : 'slot-swap' : ''}`} data-slot={index}>
     {empty ? <button type="button" className="rack-space" tabIndex={selectable ? 0 : -1} aria-disabled={!selectable}
       aria-label={t('okeySlot', { row: Math.floor(index / rackColumns) + 1, column: index % rackColumns + 1 })} onClick={onClick}/> : children}
   </div>
@@ -111,6 +116,9 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
   const [saved, setSaved] = useState(() => loadRack(key))
   const [selected, setSelected] = useState<string | null>(null)
   const [drag, setDrag] = useState<string | null>(null)
+  const [revealed, setRevealed] = useState<Set<string>>(() => new Set())
+  const tap = useRef<{ id: string; at: number; swap?: number } | null>(null)
+  const dragSize = useRef<{ width: number; height: number } | undefined>(undefined)
   const [pile, setPile] = useState<string | null>(null)
   const [undo, setUndo] = useState<{ slots: Rack; hand: string } | null>(null)
   const [placement, setPlacement] = useState<{ version: number; index: number } | null>(null)
@@ -143,7 +151,13 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
     setSaved(slots)
   }
 
+  function cancelTap() {
+    window.clearTimeout(tap.current?.swap)
+    tap.current = null
+  }
+
   const rackState = JSON.stringify(rack)
+  useLayoutEffect(() => cancelTap, [rackState])
   useLayoutEffect(() => {
     const slots: Rack = JSON.parse(rackState)
     setSaved(current => current.length === slots.length && current.every((id, index) => id === slots[index]) ? current : slots)
@@ -166,6 +180,7 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
   }, [rackState])
 
   function move(id: string, index: number) {
+    cancelTap()
     const next = moveRackTile(rack, id, index)
     if (next !== rack) {
       focusMoved.current = id
@@ -191,9 +206,41 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
     else if ((id === 'draw' || id === 'take') && rack[index] === null) draw(id, index)
   }
 
+  function flip(id: string) {
+    setRevealed(current => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  function chooseTile(tile: Tile, index: number, event: MouseEvent<HTMLButtonElement>) {
+    const now = performance.now()
+    const previousTap = tap.current
+    cancelTap()
+    if (tile.joker && event.detail) {
+      if (previousTap?.id === tile.id && now - previousTap.at < doubleTapMs) {
+        flip(tile.id)
+        setSelected(tile.id)
+        return
+      }
+      tap.current = { id: tile.id, at: now }
+      if (current && current !== tile.id) {
+        tap.current.swap = window.setTimeout(() => move(current, index), doubleTapMs)
+        return
+      }
+    }
+    if (current && current !== tile.id) move(current, index)
+    else setSelected(current ? null : tile.id)
+  }
+
   const dragTile = drag === 'take' ? previous : drag ? byId.get(drag) : undefined
   return <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={({ active }) => {
     origins.current = null
+    cancelTap()
+    const box = rackElement.current?.querySelector('.rack-slot')?.getBoundingClientRect()
+    dragSize.current = box && { width: box.width, height: box.height }
     setDrag(String(active.id))
   }} onDragEnd={onDragEnd} onDragCancel={() => setDrag(null)} accessibility={{
     screenReaderInstructions: { draggable: t('okeyRackHelp') },
@@ -244,16 +291,22 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
       </div>
     </div>
     <div className="okey-rack rack-scroll" ref={rackElement} aria-label={t('yourRack')} role="group" onKeyDown={event => {
-      if (event.key === 'Escape' && current) setSelected(null)
+      if (event.key === 'Escape') {
+        cancelTap()
+        setSelected(null)
+      }
     }}>
       {[0, 1].map(row => <div key={row} className="rack-row">
         {rack.slice(row * rackColumns, (row + 1) * rackColumns).map((id, column) => {
           const index = row * rackColumns + column
           const tile = id ? byId.get(id) : undefined
-          return <RackSlot key={index} index={index} empty={!tile} selectable={Boolean(current)} onClick={() => { if (current) move(current, index) }}>
-            {tile && <TileButton id={tile.id} label={describe(tile, board.joker, t)} piece selected={current === tile.id}
-              onClick={() => { if (current && current !== tile.id) move(current, index); else setSelected(current ? null : tile.id) }}>
-              <TileFace tile={tile} joker={board.joker}/>
+          const facedown = Boolean(tile?.joker && !revealed.has(tile.id))
+          return <RackSlot key={index} index={index} drag={drag} empty={!tile} selectable={Boolean(current)} onClick={() => { if (current) move(current, index) }}>
+            {tile && <TileButton id={tile.id} label={facedown ? t('okeyJokerBack') : describe(tile, board.joker, t)} piece selected={current === tile.id}
+              onClick={event => chooseTile(tile, index, event)}>
+              <div className="rack-tile-face" data-joker={tile.joker || undefined} data-facedown={facedown}>
+                {facedown ? <TileBack/> : <TileFace tile={tile} joker={board.joker}/>}
+              </div>
             </TileButton>}
           </RackSlot>
         })}
@@ -270,6 +323,7 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
         }}><ArrowDownUp size={17}/></button>
         <button type="button" className="icon-button" disabled={selectedIndex % rackColumns === rackColumns - 1} aria-label={t('moveRight')} title={t('moveRight')} onClick={() => move(current, selectedIndex + 1)}><ArrowRight size={17}/></button>
       </div>}
+      {current && byId.get(current)?.joker && <button className="icon-button" aria-label={t('okeyFlipJoker')} title={t('okeyFlipJoker')} onClick={() => { cancelTap(); flip(current) }}><RotateCw size={17}/></button>}
       {canDiscard && current && <button type="button" className="button secondary" onClick={() => action({ type: 'discard', id: current })}><CornerDownRight size={17}/>{t('discardTile')}</button>}
       {board.legal.includes('finish') && <button type="button" className="button primary" disabled={!current || busy} onClick={() => {
         if (current) action({ type: 'finish', id: current })
@@ -277,6 +331,9 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
       {board.legal.includes('indicator') && <button type="button" className="button secondary" disabled={busy} onClick={() => action({ type: 'indicator' })}>{t('showIndicator')}</button>}
     </div>
     {pile && <Dialog title={t('discardPile')} onClose={() => setPile(null)}><div className="pile-dialog">{(board.discards[pile] ?? []).map(tile => <TileView key={tile.id} tile={tile} joker={board.joker}/>)}</div></Dialog>}
-    {createPortal(<DragOverlay dropAnimation={null}>{dragTile ? <TileView tile={dragTile} joker={board.joker}/> : drag === 'draw' ? <span className="okey-tile stock-tile"><Layers3 size={20}/></span> : null}</DragOverlay>, document.body)}
+    {createPortal(<DragOverlay dropAnimation={null}>{drag && <div className="okey-drag-preview" style={dragSize.current}>
+      {dragTile ? <TileView tile={dragTile} joker={board.joker} facedown={drag !== 'take' && Boolean(dragTile.joker && !revealed.has(dragTile.id))}/>
+        : drag === 'draw' ? <span className="okey-tile stock-tile"><Layers3 size={20}/></span> : null}
+    </div>}</DragOverlay>, document.body)}
   </DndContext>
 }

@@ -155,7 +155,7 @@ function startRound(
 
 function start(config: GameConfig, random: Random): RenkState {
   const seats = config.players.length;
-  if (seats < 2 || seats > 4 || (config.teams && seats !== 4) ||
+  if (seats < 2 || seats > 10 || (config.teams && seats !== 4) ||
       config.players.some((player) => !player) || new Set(config.players).size !== seats) {
     throw new RuleError('invalid_seats');
   }

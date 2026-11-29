@@ -4,7 +4,26 @@ import AxeBuilder from '@axe-core/playwright';
 import { addRenkPlayer, fitsViewport, planMove, renkBoard, room, screenshot, WireSession, type Player } from './helpers';
 
 type Trace = {kind: string; text: string; ariaHidden: string | null; hasId: boolean};
-declare global { interface Window { tableFlightTrace?: Trace[]; } }
+type Tone = { frequency: number; at: number; state: AudioContextState };
+declare global { interface Window { tableFlightTrace?: Trace[]; tableTones?: Tone[]; } }
+
+async function observeAudio(page: Page) {
+  await page.evaluate(() => {
+    const create = AudioContext.prototype.createOscillator;
+    window.tableTones = [];
+    AudioContext.prototype.createOscillator = function () {
+      const oscillator = create.call(this);
+      const set = oscillator.frequency.setValueAtTime.bind(oscillator.frequency);
+      oscillator.frequency.setValueAtTime = (frequency, when) => {
+        window.tableTones?.push({ frequency, at: when, state: this.state });
+        return set(frequency, when);
+      };
+      return oscillator;
+    };
+  });
+  await page.getByRole('button', { name:'Turn game sound on' }).click();
+}
+const tones = (page: Page) => page.evaluate(() => window.tableTones ?? []);
 
 async function observeFlights(page: Page) {
   await page.evaluate(() => {
@@ -150,6 +169,8 @@ test('UNO duel matchmaking, paused timer, and special-card effects track confirm
     await watching.wire.wait(view => view.room?.deadline !== null);
     await expect(clock).toHaveAttribute('data-deadline', String(room(watching.wire.view).deadline));
 
+    await Promise.all(peers.map(({ page }) => observeAudio(page)));
+    const firstTone = { number: 410, skip: 490, reverse: 195, draw2: 540, wild: 440, wild4: 650 };
     const wanted = new Set(['number', 'skip', 'reverse', 'draw2', 'wild', 'wild4']);
     for (let step = 0; wanted.size && step < 320; step++) {
       const publicBoard = renkBoard(a.wire.view);
@@ -173,6 +194,7 @@ test('UNO duel matchmaking, paused timer, and special-card effects track confirm
         continue;
       }
 
+      const toneCount = (await tones(observer.page)).length;
       if (state.hand.length === 2) await actor.page.getByRole('button', { name: 'Last card!' }).click();
       await actor.page.locator(`[data-piece-id="${card.id}"]`).click();
       await actor.page.getByRole('button', { name: 'Play card', exact: true }).click();
@@ -182,12 +204,16 @@ test('UNO duel matchmaking, paused timer, and special-card effects track confirm
 
       const confirmed = renkBoard(await a.wire.wait(view => (view.room?.board?.version ?? 0) > version));
       expect(confirmed.top.id).toBe(card.id);
+      await expect.poll(async () => (await tones(observer.page)).slice(toneCount)
+        .filter(tone => tone.frequency === firstTone[card.kind] && tone.state === 'running')).toHaveLength(1);
       if (card.kind !== 'number') {
         const effect = observer.page.locator(`.uno-effect[data-effect="${card.kind}"]`);
         await expect(effect).toBeVisible();
         if (card.kind === 'skip') {
           expect(confirmed.turn).toBe(actor.wire.view.profile.id);
-          await expect(observer.page.locator('.seat-affected .seat-effect')).toBeVisible();
+          const skipped = observer.wire.view.profile.id;
+          expect(confirmed.move?.skipped).toBe(skipped);
+          await expect(observer.page.locator(`[data-seat-id="${skipped}"]`).getByLabel('Turn skipped')).toBeVisible();
         }
         if (card.kind === 'reverse') {
           expect(confirmed.direction).toBe(-state.direction);
@@ -201,6 +227,8 @@ test('UNO duel matchmaking, paused timer, and special-card effects track confirm
           expect(confirmed.move?.penaltyTarget).toBe(target);
           await expect(observer.page.locator(`[data-seat-id="${target}"]`)).toHaveClass(/seat-affected/);
           if (card.kind === 'wild4') {
+            expect(await effect.evaluate(node =>
+              node.getBoundingClientRect().top >= document.querySelector('.active-color')!.getBoundingClientRect().bottom)).toBe(true);
             await observer.page.getByRole('button', { name: 'Accept penalty', exact: true }).click();
             const settled = renkBoard(await a.wire.wait(view => (view.room?.board?.version ?? 0) > confirmed.version));
             expect(settled.move?.draws).toEqual([{ player: target, count: 4 }]);
@@ -220,5 +248,71 @@ test('UNO duel matchmaking, paused timer, and special-card effects track confirm
       wire.close();
       await context.close();
     }
+  }
+});
+
+test('UNO bot wins hold the last card through points rounds and match completion', async ({ browser, baseURL }, info) => {
+  const { page, wire, context } = await addRenkPlayer(browser, baseURL!, 'Practice guest');
+  try {
+    await page.getByRole('dialog', { name:'Take a seat' }).getByRole('button', { name:'Close' }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await observeFlights(page);
+    expect(await wire.command({ type:'room.practice', game:'renk', mode:'duel', chat:false, language:'en', length:'standard' })).toEqual({ ok:true });
+    await observeAudio(page);
+
+    for (let round = 0; round < 8; round++) {
+      const start = renkBoard(wire.view);
+      for (let step = 0; step < 300 && !renkBoard(wire.view).roundResult; step++) {
+        const board = renkBoard(wire.view);
+        if (board.turn === wire.view.profile.id) {
+          if (board.declarationUntil && Date.now() < board.declarationUntil) {
+            await page.waitForTimeout(board.declarationUntil - Date.now() + 25);
+            continue;
+          }
+          const action = board.legal.includes('draw') ? { type:'draw' } as const
+            : board.legal.includes('pass') ? { type:'pass' } as const : planMove(board);
+          expect(await wire.command({ type:'game.action', roomId:room(wire.view).id, version:board.version, actionId:randomUUID(), action })).toEqual({ ok:true });
+        }
+        await wire.wait(value => (value.room?.board?.version ?? 0) > board.version);
+      }
+
+      const ending = renkBoard(wire.view);
+      const bot = room(wire.view).players.find(seat => seat.bot)!;
+      expect(ending.roundResult?.winners).toEqual([bot.id]);
+      expect(ending.scores[bot.id]).toBeGreaterThan(start.scores[bot.id]);
+      expect(room(wire.view).status).toBe(ending.result ? 'aftergame' : 'playing');
+      await expect(page.locator('[data-result-pending=true] .target-pile .renk-card')).toHaveAttribute('data-discard-id', ending.top.id);
+      if (round === 0) {
+        expect((await trace(page)).some(move => move.kind === 'play' && move.text.length > 0)).toBe(true);
+        expect((await tones(page)).some(tone => tone.frequency === 465)).toBe(false);
+        await page.screenshot({ path:info.outputPath('uno-bot-final-card.png'), fullPage:true });
+        await expect.poll(async () => (await tones(page)).filter(tone => tone.frequency === 465)).toHaveLength(1);
+        const sound = await tones(page);
+        const finish = sound.findIndex(tone => tone.frequency === 465);
+        expect(finish).toBeGreaterThan(1);
+        expect(sound[finish].at).toBeGreaterThan(sound[finish - 1].at);
+      }
+      if (ending.result) {
+        await expect(page.getByRole('heading', { name:'Aftergame', exact:true })).toBeVisible();
+        await page.reload();
+        await expect(page.getByRole('heading', { name:'Aftergame', exact:true })).toBeVisible();
+        await expect(page.locator('[data-result-pending], .table-flight')).toHaveCount(0);
+        return;
+      }
+      await expect(page.locator('.round-summary')).toBeVisible();
+      if (round === 0) {
+        await page.getByRole('button', { name:'Mute game sound' }).click();
+        await page.emulateMedia({ reducedMotion:'reduce' });
+      }
+      const before = await tones(page);
+      expect(await wire.command({ type:'room.next' })).toEqual({ ok:true });
+      await wire.wait(value => (value.room?.board?.version ?? 0) > ending.version);
+      await expect(page.locator('[data-result-pending]')).toHaveCount(0);
+      expect(await tones(page)).toHaveLength(before.length);
+    }
+    throw new Error('Bot did not reach the points target');
+  } finally {
+    wire.close();
+    await context.close();
   }
 });

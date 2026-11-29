@@ -7,6 +7,7 @@ const color = z.enum(['red', 'yellow', 'green', 'blue']);
 const options = {
   game: z.enum(['renk', 'okey']),
   mode: z.enum(['duel', 'trio', 'classic', 'teams']),
+  capacity: z.number().int().min(2).max(10).optional(),
   chat: z.boolean(),
   language: z.enum(languages),
   length: z.enum(['quick', 'standard']).optional(),
@@ -20,8 +21,9 @@ const gameAction = z.union([
 
 export const commandSchema = z.union([
   z.object({type: z.enum(['queue.join', 'room.create', 'room.practice']), ...options}),
-  z.object({type: z.enum(['queue.cancel', 'room.leave', 'room.ready', 'room.start', 'room.rematch', 'room.next', 'chat.typing', 'prompt.dismiss', 'prompt.clear', 'room.continue', 'room.requeue', 'room.stay'])}),
+  z.object({type: z.enum(['queue.cancel', 'room.leave', 'room.ready', 'room.start', 'room.bot.add', 'room.bot.fill', 'room.rematch', 'room.next', 'chat.typing', 'prompt.dismiss', 'prompt.clear', 'room.continue', 'room.requeue', 'room.stay'])}),
   z.object({type: z.literal('room.switch'), game: z.enum(['renk','okey'])}),
+  z.object({type: z.literal('room.bot.remove'), bot: sid}),
   z.object({type: z.literal('room.join'), code: z.string().trim().toUpperCase().regex(/^[A-Z2-9]{6}$/), viaLink: z.boolean().optional()}),
   z.object({type: z.literal('game.action'), roomId: sid, version: z.number().int().nonnegative(), actionId: sid, action: gameAction}),
   z.object({type: z.literal('chat.send'), text, replyTo: sid.optional(), prompt: z.number().int().min(0).max(149).optional()}),

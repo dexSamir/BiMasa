@@ -412,3 +412,20 @@ describe('Renk match outcomes and private projections', () => {
     }
   });
 });
+
+it.each([2, 3, 4, 5, 6, 7, 8, 9, 10])('deals and advances a %i-player free-for-all', count => {
+  const ids = Array.from({ length: count }, (_, index) => `player-${index}`);
+  const random = seeded(count + 3);
+  let state = renk.start({ players: ids, length: 'quick', teams: false }, random);
+  expect(state.hands).toHaveLength(count);
+  expect(state.hands.every(hand => hand.length >= 7)).toBe(true);
+  const seen = new Set<string>();
+  for (let step = 0; step < 45 && !state.result; step++) {
+    const player = ids[state.turn];
+    seen.add(player);
+    const move = renk.bot(state);
+    expect(move).not.toBeNull();
+    if (move) state = renk.apply(state, player, move, random);
+  }
+  expect(seen.size).toBeGreaterThan(1);
+});

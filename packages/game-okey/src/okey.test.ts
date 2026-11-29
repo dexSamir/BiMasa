@@ -77,11 +77,27 @@ describe('traditional Okey setup and turns', () => {
   it('wraps the dynamic Okey from 13 to 1 and labels numbered true jokers only', () => {
     const state = okey.start(config, zero);
     state.indicator = tile('black', 13);
-    state.hands.Ada = [tile('black', 1), falseJoker(), tile('black', 2)];
+    state.hands.Ada = [tile('black', 1), tile('black', 1, 1), falseJoker(), falseJoker(1), tile('black', 2)];
     const view = okey.project(state, 'Ada', 9);
     expect(view.joker).toEqual({ color: 'black', number: 1 });
-    expect(view.hand.map(tile => tile.joker)).toEqual([true, undefined, undefined]);
+    expect(view.hand.map(tile => tile.joker)).toEqual([true, true, undefined, undefined, undefined]);
     expect(view.version).toBe(9);
+  });
+
+  it('projects drawn true and false jokers only to the player who drew them', () => {
+    for (const [drawn, wildcard] of [[tile('red', 5), true], [falseJoker(), undefined]] as const) {
+      const state = okey.start(config, zero);
+      const spare = state.stock.find(tile => tile.id !== drawn.id && tile.id !== indicator.id)!;
+      const hands = Object.fromEntries(Object.entries(state.hands).map(([player, hand]) =>
+        [player, hand.map(tile => tile.id === drawn.id ? spare : tile)]));
+      const other = hands.Deniz![0]!;
+      const waiting = okey.apply({ ...state, hands, indicator, stock: [drawn] }, 'Deniz', { type: 'discard', id: other.id }, zero);
+      const dealt = okey.apply(waiting, 'Cem', { type: 'draw' }, zero);
+      const own = okey.project(dealt, 'Cem', 1).hand.at(-1)!;
+      expect(own).toMatchObject(drawn);
+      expect(own.joker).toBe(wildcard);
+      expect(okey.project(dealt, 'Ada', 1).hand.some(tile => tile.id === drawn.id)).toBe(false);
+    }
   });
 
   it('rejects foreign or out-of-turn tiles and walks the four seats counterclockwise', () => {
