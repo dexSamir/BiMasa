@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   DndContext,
   MouseSensor,
@@ -122,7 +122,7 @@ export function RenkBoard({
   board: RenkView;
   room: RoomView;
   player: string;
-  action: (value: CardAction) => void;
+  action: (value: CardAction, presented?: boolean) => Promise<boolean>;
   busy: boolean;
   seats: ReactNode;
   effect: ReactNode;
@@ -133,8 +133,14 @@ export function RenkBoard({
   const [wildChoice, setWild] = useState<{ card: Card; version: number } | null>(null);
   const wild = wildChoice?.version === board.version ? wildChoice.card : null;
   const [expanded, setExpanded] = useState(false);
-  const [declared, setDeclared] = useState(false);
-  const [submitted, setSubmitted] = useState<{ id: string; version: number } | null>(null);
+  const [declaredAt, setDeclaredAt] = useState<number | null>(null);
+  const [submitted, setSubmitted] = useState<{ card: Card; version: number } | null>(null);
+  const pending = submitted?.version === board.version ? submitted.card : wild && wild.id !== board.top.id ? wild : null;
+  const pendingNode = useRef<HTMLDivElement>(null);
+  const handNode = useRef<HTMLDivElement>(null);
+  const flightFrom = useRef<DOMRect | null>(null);
+  const incomingFlight = useRef<{ id: string; animation: Animation } | null>(null);
+  const rollback = useRef<{ id: string; from: DOMRect } | null>(null);
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
     useSensor(TouchSensor, {
@@ -150,33 +156,75 @@ export function RenkBoard({
     const timer = window.setInterval(() => setClock(Date.now()), 100);
     return () => window.clearInterval(timer);
   }, [board.declarationUntil]);
-  const notice = Boolean(board.declarationUntil && board.declarationUntil > clock + clockOffset);
+  const notice = board.declarationUntil !== undefined;
   const callOnly = Boolean(notice && board.catchOpensAt && board.catchOpensAt > clock + clockOffset);
   const moveBusy = busy || notice;
   const turn = board.turn === player;
   const opening = board.legal.includes("chooseColor");
   const eligibleDeclare =
-    turn && board.hand.length === 2 && board.legal.includes("play");
-  const canDeclare = board.legal.includes("declare") || eligibleDeclare;
+    !notice && turn && board.hand.length === 2 && board.legal.includes("play");
+  const mayDeclare = board.legal.includes("declare");
+  const declared = declaredAt === board.version;
 
   function describe(card: Card) {
     const penalty = card.kind === "draw2" ? " +2" : card.kind === "wild4" ? " +4" : "";
     return `${card.color ? t(card.color) + " · " : ""}${card.kind === "number" ? card.number : t(card.kind === "skip" ? "skipTurn" : card.kind)}${penalty}`;
   }
-  function playCard(card: Card) {
+  function handPiece(id: string) {
+    return handNode.current?.querySelector<HTMLElement>(`[data-piece-id="${CSS.escape(id)}"]`);
+  }
+
+  useLayoutEffect(() => () => incomingFlight.current?.animation.cancel(), []);
+  useLayoutEffect(() => {
+    const flight = incomingFlight.current;
+    if (flight && (rollback.current || flight.id !== (pending ?? board.top).id)) {
+      flight.animation.cancel();
+      incomingFlight.current = null;
+    }
+    const from = flightFrom.current;
+    flightFrom.current = null;
+    const restored = rollback.current;
+    rollback.current = null;
+    const node = pending ? pendingNode.current : restored && handPiece(restored.id);
+    const origin = pending ? from : restored?.from;
+    if (!node || !origin || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const destination = node.getBoundingClientRect();
+    const animation = node.animate([
+      { transform: `translate3d(${origin.x - destination.x}px, ${origin.y - destination.y}px, 0)` },
+      { transform: "none" },
+    ], { duration: pending ? 145 : 180, easing: "cubic-bezier(.2,.7,.3,1)" });
+    if (pending) incomingFlight.current = { id:pending.id, animation };
+  }, [pending, board.top]);
+
+  function returnCard(id: string) {
+    const from = pendingNode.current?.getBoundingClientRect();
+    if (from) rollback.current = { id, from };
+  }
+
+  function submitPlay(card: Card, color?: Color) {
+    setSubmitted({ card, version: board.version });
+    void action({ type: "play", id: card.id, color, declare: eligibleDeclare && declared }, true).then(ok => {
+      if (!ok) {
+        returnCard(card.id);
+        setSubmitted(current => current?.card.id === card.id && current.version === board.version ? null : current);
+      }
+    });
+    setDeclaredAt(null);
+  }
+
+  function playCard(card: Card, dropped = false) {
     if (moveBusy || !board.playable.includes(card.id)) return;
+    if (!dropped) flightFrom.current = handPiece(card.id)?.getBoundingClientRect() ?? null;
     if (!card.color) {
       setWild({ card, version: board.version });
       return;
     }
-    setSubmitted({ id: card.id, version: board.version });
-    action({ type: "play", id: card.id, declare: eligibleDeclare && declared });
-    setDeclared(false);
+    submitPlay(card);
   }
   function onDragEnd({ active, over }: DragEndEvent) {
     if (over?.id !== "discard") return;
     const card = board.hand.find((item) => item.id === active.id);
-    if (card) playCard(card);
+    if (card) playCard(card, true);
   }
 
   return (
@@ -218,13 +266,14 @@ export function RenkBoard({
           </div>
           <DropZone id="discard" className="table-pile target-pile">
             <div
-              className={`renk-card card-${board.top.color ?? "wild"}`}
-              aria-label={describe(board.top)}
-              data-discard-id={board.top.id}
-              key={board.top.id}
+              ref={pendingNode}
+              className={`renk-card card-${(pending ?? board.top).color ?? "wild"}${pending ? " pending-discard" : ""}`}
+              aria-label={describe(pending ?? board.top)}
+              data-discard-id={pending ? undefined : board.top.id}
+              data-pending-piece={pending?.id}
               role="img"
             >
-              <UnoFace card={board.top} />
+              <UnoFace card={pending ?? board.top} />
             </div>
             <small>{t("discardPile")}</small>
           </DropZone>
@@ -257,20 +306,6 @@ export function RenkBoard({
           >
             <ArrowRight size={17} />
             {t("pass")}
-          </button>
-        )}
-        {canDeclare && (
-          <button
-            className="button secondary"
-            disabled={busy}
-            aria-pressed={eligibleDeclare ? declared : undefined}
-            onClick={() => {
-              if (board.legal.includes("declare")) action({ type: "declare" });
-              else setDeclared(!declared);
-            }}
-          >
-            <Flag size={16} />
-            {t("lastCard")}
           </button>
         )}
         {board.legal.includes("catch") && (
@@ -323,24 +358,40 @@ export function RenkBoard({
 
       <div className="hand-heading">
         <h3>{t("yourHand")} <span className="piece-total">{board.hand.length}</span></h3>
-        <button
-          className="quiet-button"
-          aria-pressed={expanded}
-          onClick={() => setExpanded(!expanded)}
-        >
-          <ChevronDown size={16} />
-          {t(expanded ? "compactHand" : "expandHand")}
-        </button>
+        <div className="uno-hand-actions">
+          {(mayDeclare || eligibleDeclare) && (
+            <button
+              type="button"
+              className="button uno-call"
+              disabled={busy}
+              aria-pressed={eligibleDeclare ? declared : undefined}
+              onClick={() => {
+                if (mayDeclare) action({ type: "declare" });
+                else setDeclaredAt(declared ? null : board.version);
+              }}
+            >
+              {t("lastCard")}
+            </button>
+          )}
+          <button
+            className="quiet-button"
+            aria-pressed={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            <ChevronDown size={16} />
+            {t(expanded ? "compactHand" : "expandHand")}
+          </button>
+        </div>
       </div>
-      <div className={`card-hand ${expanded ? "expanded" : "fan"}`} aria-label={t("yourHand")}>
+      <div ref={handNode} className={`card-hand ${expanded ? "expanded" : "fan"}`} aria-label={t("yourHand")}>
         {board.hand.map((card, index) => {
-          const playable = turn && !moveBusy && board.playable.includes(card.id);
-          const pending = busy && submitted?.version === board.version && submitted.id === card.id;
+          const parked = pending?.id === card.id;
+          const playable = turn && !moveBusy && !parked && board.playable.includes(card.id);
           return (
             <DragPiece
               key={card.id}
               id={card.id}
-              className={`renk-card card-${card.color ?? "wild"} ${playable ? "playable" : ""} ${pending ? "play-pending" : ""} arc-${Math.round(4 * index / Math.max(1, board.hand.length - 1))}`}
+              className={`renk-card card-${card.color ?? "wild"} ${playable ? "playable" : ""} ${parked ? "piece-parked" : ""} arc-${Math.round(4 * index / Math.max(1, board.hand.length - 1))}`}
               selected={selected === card.id}
               disabled={!playable || moveBusy}
               label={describe(card)}
@@ -362,7 +413,10 @@ export function RenkBoard({
         </p>
       )}
       {wild && (
-        <Dialog title={t("chooseColor")} onClose={() => setWild(null)}>
+        <Dialog title={t("chooseColor")} onClose={() => {
+          if (pending) returnCard(pending.id);
+          setWild(null);
+        }}>
           <div className="color-picker">
             {colors.map((color) => {
               const Icon = colorIcons[color];
@@ -373,17 +427,9 @@ export function RenkBoard({
                   disabled={moveBusy}
                   onClick={() => {
                     if (opening) action({ type: "chooseColor", color });
-                    else {
-                      setSubmitted({ id: wild.id, version: board.version });
-                      action({
-                        type: "play",
-                        id: wild.id,
-                        color,
-                        declare: eligibleDeclare && declared,
-                      });
-                    }
+                    else submitPlay(wild, color);
                     setWild(null);
-                    setDeclared(false);
+                    setDeclaredAt(null);
                   }}
                 >
                   <Icon size={20} />

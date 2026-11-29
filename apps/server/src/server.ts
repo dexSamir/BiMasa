@@ -172,7 +172,7 @@ export async function createServer(options: ServerOptions) {
       const view = rooms.session(id);
       for (const socket of active) socket.emit('session', view);
     }
-    scheduleUnoBots();
+    scheduleUnoActions();
   };
 
   function queueGame(run: GameWork['run']): Promise<Ack> {
@@ -583,6 +583,7 @@ export async function createServer(options: ServerOptions) {
         delete room.revengeVotes[player];
         for (const [owner,id] of Object.entries(room.revengeVotes)) if (id === player) delete room.revengeVotes[owner];
         if (room.revengeRepresentative === player) delete room.revengeRepresentative;
+        rooms.eraseChallengePlayer(room, player);
       }
     },
   });
@@ -628,22 +629,22 @@ export async function createServer(options: ServerOptions) {
 
   let ticking = false;
   let unoTimer: ReturnType<typeof setTimeout> | undefined;
-  let scheduledBotAt = Infinity;
-  function scheduleUnoBots() {
+  let scheduledUnoAt = Infinity;
+  function scheduleUnoActions() {
     if (draining || storageFailed || ticking) return;
-    const deadline = rooms.nextUnoBotAt();
-    if (deadline === scheduledBotAt) return;
+    const deadline = rooms.nextUnoActionAt();
+    if (deadline === scheduledUnoAt) return;
     clearTimeout(unoTimer);
-    scheduledBotAt = deadline;
+    scheduledUnoAt = deadline;
     if (!Number.isFinite(deadline)) return;
     unoTimer = setTimeout(() => {
-      scheduledBotAt = Infinity;
+      scheduledUnoAt = Infinity;
       runTick(true);
     }, Math.max(0, deadline - now()));
     unoTimer.unref();
   }
 
-  function runTick(onlyUnoBots = false) {
+  function runTick(onlyUnoActions = false) {
     if (ticking || storageFailed || draining) return;
     ticking = true;
     void serialize(async () => {
@@ -651,8 +652,8 @@ export async function createServer(options: ServerOptions) {
         room.id, {stamp: roomStamp(room), players: room.players.map(player => player.id)},
       ]));
       const queued = new Set(rooms.queue.keys());
-      const changed = rooms.tick(onlyUnoBots);
-      if (changed || (!onlyUnoBots && analyticsDirty && now() >= analyticsFlushAt)) await persist();
+      const changed = rooms.tick(onlyUnoActions);
+      if (changed || (!onlyUnoActions && analyticsDirty && now() >= analyticsFlushAt)) await persist();
       if (!changed) return;
       const audience = new Set<string>();
       for (const room of rooms.rooms.values()) {
@@ -668,7 +669,7 @@ export async function createServer(options: ServerOptions) {
       if (audience.size) publish(audience);
     }).catch(error => app.log.error(error)).finally(() => {
       ticking = false;
-      scheduleUnoBots();
+      scheduleUnoActions();
     });
   }
 

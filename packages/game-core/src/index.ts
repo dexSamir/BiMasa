@@ -11,6 +11,7 @@ export interface GamePlugin<State, View extends GameView> {
   next(state: State, random: Random): State;
   bot(state: State): GameAction | null;
   timeout(state: State): GameAction | null;
+  expireDeclaration?(state: State, random: Random): State;
 }
 
 export class RuleError extends Error {

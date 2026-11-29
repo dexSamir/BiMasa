@@ -4,7 +4,7 @@ import { prompts } from './prompts';
 
 describe('BiMasa icebreakers', () => {
   it('provides exactly the stable IDs accepted by the room protocol', () => {
-    expect(prompts.map(({ id }) => id)).toEqual(Array.from({ length: 150 }, (_, id) => id));
+    expect(prompts.map(({ id }) => id)).toEqual(Array.from({ length: 158 }, (_, id) => id));
   });
 
   it('covers all nine conversation categories with comparable variety', () => {
@@ -20,6 +20,6 @@ describe('BiMasa icebreakers', () => {
   it.each(languages)('offers a unique complete %s question for every ID', (language) => {
     const questions = prompts.map(({ text }) => text[language].trim());
     expect(questions.every((question) => question.length > 15 && question.endsWith('?'))).toBe(true);
-    expect(new Set(questions.map((question) => question.toLocaleLowerCase(language))).size).toBe(150);
+    expect(new Set(questions.map((question) => question.toLocaleLowerCase(language))).size).toBe(prompts.length);
   });
 });

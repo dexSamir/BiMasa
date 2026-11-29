@@ -231,13 +231,20 @@ describe('Renk last-card calls and challenges', () => {
     expect(() => play(declared, 'c', { type: 'catch' })).toThrow('nothing_to_catch');
   });
 
-  it('draws two cards for a caught player without moving the continuing turn', () => {
+  it('draws one card for a caught player without moving the continuing turn', () => {
     const state = setHand(fixture(), [number('played', 'red', 4), number('remaining', 'red', 7)]);
     const next = play(state, 'a', { type: 'play', id: 'played' });
     const caught = play(next, 'c', { type: 'catch' });
-    expect(view(caught).counts.a).toBe(3);
+    expect(view(caught).counts.a).toBe(2);
     expect(view(caught).turn).toBe('b');
     expect(() => play(caught, 'a', { type: 'declare' })).toThrow('nothing_to_declare');
+  });
+
+  it('clears an expired declaration once if no draw or recyclable discard remains', () => {
+    const state = setHand(fixture({ stock: [], turn: 1, vulnerable: 0 }), [number('remaining', 'red', 7)]);
+    const cleared = renk.expireDeclaration!(state, unchanged);
+    expect(view(cleared)).toMatchObject({ turn: 'b', vulnerable: null, counts: { a: 1 } });
+    expect(renk.expireDeclaration!(cleared, unchanged)).toBe(cleared);
   });
 
   it('closes the window upon first action of the next turn but leaves it open for an invalid play', () => {
@@ -258,7 +265,7 @@ describe('Renk last-card calls and challenges', () => {
     expect(() => play(next, 'b', { type: 'play', id: 'b1' })).toThrow('penalty_pending');
     const caught = play(next, 'c', { type: 'catch' });
     const settled = play(caught, 'b', { type: 'accept' });
-    expect(view(settled).counts).toMatchObject({ a: 3, b: 3 });
+    expect(view(settled).counts).toMatchObject({ a: 2, b: 3 });
     expect(view(settled).turn).toBe('c');
   });
 
@@ -288,7 +295,7 @@ describe('Renk last-card calls and challenges', () => {
     const caught = play(pending, 'c', { type: 'catch' });
     const settled = play(caught, 'b', { type: 'challenge' });
     expect(view(settled).lastChallenge?.succeeded).toBe(false);
-    expect(view(settled).counts.a).toBe(3);
+    expect(view(settled).counts.a).toBe(2);
   });
 
   it('returns a duel to the actor after an accepted Wild Draw Four', () => {

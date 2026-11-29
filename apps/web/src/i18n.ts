@@ -181,9 +181,9 @@ const copy = {
   roomFull: ["Bu masa dolu.", "Bu masa doludur.", "This table is full."],
   rules: ["Oyun kuralları", "Oyun qaydaları", "Game rules"],
   renkRules: [
-    "Ortadaki kartın rengi, sayısı veya sembolüyle eşleşen bir kart oyna, ya da desteden çek. Elinde tek kart kalınca bildir. Elini boşaltan oyuncu eli kazanır.",
-    "Ortadakı kartın rənginə, rəqəminə və ya işarəsinə uyğun kart oyna, ya da dəstədən çək. Əlində bir kart qalanda bildir. Əlini boşaldan oyunçu əli qazanır.",
-    "Play a card matching the top card’s color, number, or symbol, or draw from the deck. Call when you have one card left. The first player out wins the round.",
+    "Ortadaki kartın rengi, sayısı veya sembolüyle eşleşen bir kart oyna ya da desteden çek. Tek karta düşerken veya sonraki 3 saniyelik bildirim süresinde UNO! de. Süre dolarsa ya da biri seni yakalarsa BiMasa kuralına göre 1 ceza kartı çekersin. Elini ilk boşaltan oyuncu eli kazanır.",
+    "Ortadakı kartın rənginə, rəqəminə və ya işarəsinə uyğun kart oyna, ya da dəstədən çək. Bir kartın qalanda və ya sonrakı 3 saniyəlik bildiriş vaxtında UNO! de. Vaxt bitsə və ya kimsə səni tutsa, BiMasa qaydasına görə 1 cəza kartı çəkirsən. Əlini ilk boşaldan oyunçu əli qazanır.",
+    "Play a card matching the top card’s color, number, or symbol, or draw from the deck. Call UNO! when you play down to one card or during the 3-second call window. If you are caught or time runs out, BiMasa’s house rule adds 1 penalty card. The first player out wins the round.",
   ],
   okeyRules: [
     "Sıranda desteden bir taş çek veya önceki oyuncunun son taşını al. Aynı renk sıralar, aynı sayı farklı renkler ya da yedi çift topla. Bitmek için fazla taşı at.",

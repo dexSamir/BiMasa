@@ -10,6 +10,7 @@ export type QueueOptions = {
   mode: ModeId;
   capacity?: number;
   chat: boolean;
+  challenges?: boolean;
   language: Language;
   length?: MatchLength;
 };
@@ -39,7 +40,37 @@ export type Message = {
   time: number;
   replyTo?: string;
   prompt?: number;
+  challenge?: {id: string; promptId: string};
   reactions: Record<string, string[]>;
+};
+export const tableReactions = ['😄', '👏', '🔥', '😮', '❤️', '😂'] as const;
+export type TableReaction = {
+  id: string;
+  from: string;
+  to: string;
+  reaction: typeof tableReactions[number];
+  time: number;
+};
+export type SocialMoments = {
+  targets: string[];
+  commonGround?: {player: string; kind: 'interest' | 'language' | 'game'; value: string};
+  reactions: TableReaction[];
+};
+export const challengeCategories = ['get-to-know', 'fun', 'confession', 'thoughtful', 'dare'] as const;
+export type ChallengeCategory = typeof challengeCategories[number];
+export type AftergameChallenge = {
+  matchId: string;
+  stage: 'available' | 'active' | 'shared' | 'skipped';
+  sharedTable: boolean;
+  optedIn: boolean;
+  canVolunteer: boolean;
+  volunteered: boolean;
+  controller?: string;
+  responder?: string;
+  challengeId?: string;
+  promptId?: string;
+  messageId?: string;
+  canAnswer: boolean;
 };
 export type Friend = Pick<Profile, 'id' | 'nickname' | 'avatar'> & { connected: boolean };
 export type FriendRequest = { player: Friend; incoming: boolean };
@@ -56,13 +87,14 @@ export type TileAction = {type:'draw'|'take'} | {type:'discard'|'finish'; id:str
 export type GameAction = CardAction | TileAction;
 export type TableMove = {
   version: number;
-  action: GameAction['type'] | 'deal';
+  action: GameAction['type'] | 'deal' | 'unoPenalty';
+  actionId?: string;
   actor?: string;
   draws?: Array<{player: string; count: number}>;
   fromDiscard?: string;
   skipped?: string;
   penaltyTarget?: string;
-  penalty?: "draw2" | "wild4";
+  penalty?: "draw2" | "wild4" | "uno";
   activeColor?: Color;
   direction?: 1 | -1;
   card?: Pick<Card, 'kind' | 'color' | 'number'>;
@@ -141,6 +173,8 @@ export type RoomView = QueueOptions & {
   board: GameView | null;
   messages: Message[];
   hiddenMessageAuthors?: string[];
+  socialMoments?: SocialMoments;
+  aftergameChallenge?: AftergameChallenge;
   typing: string[];
   deadline: number | null;
   turnDurationMs?: number;
@@ -169,14 +203,20 @@ export type Command =
   | ({ type: 'queue.join' | 'room.create' | 'room.practice' } & QueueOptions)
   | { type: 'queue.cancel' | 'room.leave' | 'room.ready' | 'room.start' | 'room.bot.add' | 'room.bot.fill' | 'room.rematch' | 'room.next' | 'chat.typing' | 'prompt.dismiss' | 'prompt.clear' | 'room.continue' | 'room.requeue' | 'room.stay' }
   | { type: 'room.bot.remove'; bot: string }
+  | { type: 'room.challenges'; enabled: boolean }
   | { type: 'room.join'; code: string; viaLink?: boolean }
   | { type: 'room.switch'; game: GameId }
   | { type: 'game.action'; roomId: string; version: number; actionId: string; action: GameAction }
   | { type: 'chat.send'; text: string; replyTo?: string; prompt?: number }
   | { type: 'chat.react'; message: string; reaction: string }
+  | { type: 'social.react'; player: string; reaction: TableReaction['reaction'] }
   | { type: 'social.like' | 'friend.request' | 'friend.accept' | 'friend.remove' | 'social.block' | 'social.mute' | 'dm.read' | 'dm.hide' | 'friend.invite'; player: string }
   | { type: 'social.report'; player: string; reason: string; message?: string }
   | { type: 'prompt.choose'; prompt: number; kind: 'icebreaker' | 'winner' | 'revenge' }
+  | { type: 'challenge.opt'; matchId: string; participating: boolean; volunteer?: boolean }
+  | { type: 'challenge.select'; matchId: string; category: ChallengeCategory | 'surprise' }
+  | { type: 'challenge.reroll' | 'challenge.skip'; matchId: string; challengeId: string }
+  | { type: 'challenge.answer'; matchId: string; challengeId: string; text: string }
   | { type: 'revenge.nominate'; player: string }
   | { type: 'award.send'; player: string; award: number }
   | { type: 'dm.send'; player: string; text: string; replyTo?: string }

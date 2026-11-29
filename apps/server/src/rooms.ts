@@ -1,12 +1,32 @@
 import {randomInt, randomUUID} from 'node:crypto';
-import {lobbyCanStart, seatCount, type Command, type QueueOptions, type RoomView, type Seat, type SessionView} from '../../../packages/shared/src/index';
+import {lobbyCanStart, seatCount, type ChallengeCategory, type Command, type QueueOptions, type RoomView, type Seat, type SessionView} from '../../../packages/shared/src/index';
 import {RuleError} from '../../../packages/game-core/src/index';
 import type {ActiveGame} from './game-room';
 import type {Store} from './store';
 
 export type QueueEntry = QueueOptions & {since: number};
 
-export type Room = Omit<RoomView, 'board' | 'liked'> & {
+export type ChallengeMatch = {
+  matchId: string;
+  winners: string[];
+  sharedTable: boolean;
+  optedIn: string[];
+  volunteers: string[];
+  trackedOptIns: string[];
+  skipped?: boolean;
+  question?: {
+    id: string;
+    promptId: string;
+    category: ChallengeCategory;
+    controller: string;
+    responder: string;
+    rerolls: number;
+    messageId?: string;
+    answered: string[];
+  };
+};
+
+export type Room = Omit<RoomView, 'board' | 'liked' | 'socialMoments' | 'aftergameChallenge'> & {
   updated: number;
   searchSince?: number;
   match?: ActiveGame;
@@ -15,6 +35,9 @@ export type Room = Omit<RoomView, 'board' | 'liked'> & {
   likedBy: Record<string, string[]>;
   mutedBy: Record<string, string[]>;
   usedPrompts: number[];
+  challengeMatch?: ChallengeMatch;
+  challengeHistory?: string[];
+  recentChallengeResponders?: string[];
   revengeVotes: Record<string, string>;
   awarded: string[];
   typingUntil: Record<string, number>;
@@ -124,7 +147,7 @@ export class Rooms {
   view(room: Room, _id: string): RoomView {
     return {
       id: room.id, code: room.code, capacity: room.capacity, matchmaking: room.searchSince !== undefined, host: room.host, practice: room.practice,
-      game: room.game, mode: room.mode, chat: room.chat, language: room.language, length: room.length,
+      game: room.game, mode: room.mode, chat: room.chat, challenges: room.challenges === true, language: room.language, length: room.length,
       status: room.status, players: room.players.map(player => ({
         ...player,
         reconnectUntil: room.disconnected[player.id] === undefined ? undefined : room.disconnected[player.id]! + this.grace,
@@ -148,6 +171,7 @@ export class Rooms {
       case 'room.join': return this.join(id, command.code, command.viaLink);
       case 'room.leave': return this.leave(id);
       case 'room.ready': return this.ready(id);
+      case 'room.challenges': return this.setChallenges(id, command.enabled);
       case 'room.start': return this.startLobby(id);
       case 'room.bot.add': return this.editBots(id, false);
       case 'room.bot.fill': return this.editBots(id, true);
@@ -169,9 +193,10 @@ export class Rooms {
   }
 
   private makeRoom(id: string, options: QueueOptions, practice: boolean, code: string | null): Room {
-    const { game, mode, chat, language, length = 'quick' } = options;
+    const { game, mode, chat, challenges = false, language, length = 'quick' } = options;
     const room: Room = {
       id: randomUUID(), matchId: randomUUID(), game, mode, chat: chat && !practice, language, length, code, capacity: seatsFor(options),
+      challenges: challenges && chat && !practice,
       host: id, practice, status: 'waiting', players: [this.seat(id)], messages: [], typing: [],
       deadline: null, rematch: [], prompt: null, promptKind: null, awards: {},
       updated: this.now(), disconnected: {}, likedBy: {}, mutedBy: {}, usedPrompts: [], revengeVotes: {}, awarded: [], typingUntil: {},
@@ -326,6 +351,15 @@ export class Rooms {
     room.deadline = this.now() + 30_000;
   }
 
+  private setChallenges(id: string, enabled: boolean) {
+    const room = this.roomFor(id);
+    if (!room || room.host !== id) throw new RuleError('host_only');
+    if (!room.chat || room.practice) throw new RuleError('chat_disabled');
+    if (room.status !== 'waiting' && room.status !== 'ready') throw new RuleError('unavailable');
+    room.challenges = enabled;
+    room.updated = this.now();
+  }
+
   private startLobby(id: string) {
     const room = this.roomFor(id);
     if (!room || room.host !== id) throw new RuleError('host_only');
@@ -389,7 +423,7 @@ export class Rooms {
     this.deleteRoom(room);
     for (const player of room.players) {
       if (player.ready && player.connected) this.queue.set(player.id, {
-        game: room.game, mode: room.mode, capacity: room.capacity, language: room.language, chat: room.chat, length: room.length, since: this.now(),
+        game: room.game, mode: room.mode, capacity: room.capacity, language: room.language, chat: room.chat, challenges: room.challenges, length: room.length, since: this.now(),
       });
     }
   }

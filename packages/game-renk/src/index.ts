@@ -274,6 +274,13 @@ function takeTurnDraw(state: RenkState, random: Random): RenkState {
     : { ...next, turn: offset(state) };
 }
 
+function expireDeclaration(state: RenkState, random: Random): RenkState {
+  const seat = state.vulnerable;
+  if (seat === null) return state;
+  const cleared = { ...state, vulnerable: null };
+  return state.hands[seat].length === 1 ? drawCards(cleared, seat, 1, random) : cleared;
+}
+
 function apply(state: RenkState, player: string, action: GameAction, random: Random): RenkState {
   const seat = state.players.indexOf(player);
   if (seat === -1) throw new RuleError('not_seated');
@@ -285,7 +292,7 @@ function apply(state: RenkState, player: string, action: GameAction, random: Ran
   }
   if (action.type === 'catch') {
     if (state.vulnerable === null || seat === state.vulnerable) throw new RuleError('nothing_to_catch');
-    return drawCards({ ...state, vulnerable: null }, state.vulnerable, 2, random);
+    return expireDeclaration(state, random);
   }
   if (seat !== state.turn) throw new RuleError('not_your_turn');
 
@@ -413,4 +420,5 @@ export const renk: GamePlugin<RenkState, RenkView> = {
   next,
   bot,
   timeout,
+  expireDeclaration,
 };

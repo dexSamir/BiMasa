@@ -13,7 +13,9 @@ import { RenkBoard } from './GameBoards'
 import { OkeyBoard, WinningRack } from './OkeyBoard'
 import { WaitingRoom } from './Lobby'
 import { animateTableMove, readTableMotion, type TableMotionFrame } from './table-motion'
+import { ReactionBubble } from './TableReactionBubble'
 import { OpponentHand } from './UnoPieces'
+import { AftergameChallenge, CommonGround, MomentAnswer, PlayerReactions } from './SocialMoments'
 import './table.css'
 import './uno.css'
 
@@ -22,7 +24,7 @@ import { audioEnabled, moveSound, setTableAudio, unlockTableAudio, type TableCue
 type MoveCue = {
   text: string
   version: number
-  effect?: 'skip' | 'reverse' | 'draw2' | 'wild4' | 'wild'
+  effect?: 'skip' | 'reverse' | 'draw2' | 'wild4' | 'wild' | 'uno' | 'declare'
   target?: string
   color?: Color
   amount?: number
@@ -123,14 +125,17 @@ function resultCard(title: string, game: string, board: GameView | null) {
   a.click()
 }
 
-function Prompts({ room, kind, language, command, chat, canShare = true, isHost = false }: {
-  room: RoomView; kind: 'icebreaker' | 'winner' | 'revenge'; language: Language
-  command: RunCommand; chat: (prompt: number) => void; canShare?: boolean; isHost?: boolean
+function Prompts({ room, kind, language, command, chat, player, canShare = true, isHost = false }: {
+  room: RoomView; player: string; kind: 'icebreaker' | 'winner' | 'revenge'; language: Language
+  command: RunCommand; chat: (prompt?: number) => void; canShare?: boolean; isHost?: boolean
 }) {
   const { t } = useTranslation()
   const [candidate, setCandidate] = useState<number | null>(null)
   const active = !room.promptHidden && room.prompt !== null ? prompts[room.prompt] : undefined
-  const selected = candidate !== null ? prompts[candidate] : undefined
+  const suggested = room.status !== 'aftergame' && room.prompt === null && room.socialMoments
+    ? prompts[150] ?? prompts.find(prompt => prompt.quickAnswers?.[language]?.length)
+    : undefined
+  const selected = candidate !== null ? prompts[candidate] : suggested
   const heading = kind === 'winner' ? 'winnerQuestion' : kind === 'revenge' ? 'loserRevenge' : 'icebreaker'
   function suggest() {
     const blocked = new Set([room.prompt, candidate])
@@ -138,10 +143,17 @@ function Prompts({ room, kind, language, command, chat, canShare = true, isHost 
     setCandidate(available[Math.floor(Math.random() * available.length)]?.id ?? null)
   }
 
-  return <div className="prompt-card">
-    <h3><Sparkles size={17}/>{t(room.promptKind === 'winner' ? 'winnerQuestion' : room.promptKind === 'revenge' ? 'loserRevenge' : heading)}</h3>
+  return <div className="prompt-card moment-card">
+    <h3><Sparkles size={17} aria-hidden="true"/>{t(room.promptKind === 'winner' ? 'winnerQuestion' : room.promptKind === 'revenge' ? 'loserRevenge' : heading)}</h3>
+    <CommonGround room={room}/>
     {active && <p>{active.text[language]}</p>}
-    {selected && <p>{selected.text[language]}</p>}
+    {selected && selected.id !== active?.id && <p>{selected.text[language]}</p>}
+    {active && room.socialMoments && <MomentAnswer key={active.id} choices={active.quickAnswers?.[language]}
+      draftKey={`bimasa.moment.${player}.${room.id}.${active.id}`} share={async text => {
+        const ok = await command({ type:'chat.send', text, prompt:active.id })
+        if (ok) chat()
+        return ok
+      }}/>}
     <div className="play-controls">
       {active && <button className="quiet-button" onClick={() => chat(active.id)}><MessageCircle size={16}/>{t('reply')}</button>}
       {active && <button className="quiet-button" onClick={() => { void command({ type: 'prompt.dismiss' }) }}>{t('promptSkip')}</button>}
@@ -154,8 +166,8 @@ function Prompts({ room, kind, language, command, chat, canShare = true, isHost 
   </div>
 }
 
-function PlayerMenu({ player, close, command, aftergame, liked, isFriend, request, openDirect, unavailable }: {
-  player: Seat; close: () => void; command: RunCommand; aftergame: boolean; liked: boolean; isFriend: boolean; request?: FriendRequest; openDirect: () => void; unavailable: boolean
+function PlayerMenu({ player, close, command, aftergame, liked, isFriend, request, openDirect, unavailable, reactionAvailable }: {
+  player: Seat; close: () => void; command: RunCommand; aftergame: boolean; liked: boolean; isFriend: boolean; request?: FriendRequest; openDirect: () => void; unavailable: boolean; reactionAvailable: boolean
 }) {
   const { t } = useTranslation()
   const [reportOpen, setReportOpen] = useState(false)
@@ -165,6 +177,7 @@ function PlayerMenu({ player, close, command, aftergame, liked, isFriend, reques
   return <Dialog title={t('playerActions', { name: player.nickname })} onClose={close}>
     <div className="form-stack">
       <ProfileOverview player={player}/>
+      {reactionAvailable && <PlayerReactions target={player} command={command}/>}
       {isFriend && <button type="button" className="button primary" onClick={openDirect}><MessageCircle size={16}/>{t('directMessage')}</button>}
       {aftergame && !unavailable && !isFriend && <button className="button primary" disabled={liked} onClick={() => { void command({ type: 'social.like', player: player.id }) }}><Heart size={16}/>{t(liked ? 'liked' : 'like')}</button>}
       {!isFriend && <button className="button secondary" disabled={unavailable || Boolean(request && !request.incoming)} onClick={() => {
@@ -290,18 +303,19 @@ function Aftergame({ room, player, command, language, openChat, friends, request
           </button></li>
       })}</ul>
     </section>}
+    <AftergameChallenge room={room} player={player.id} language={language} command={command} openChat={openChat} busy={busy}/>
     {room.chat && !room.practice && nomination && <section className="prompt-card">
       <h3>{t('nominee')}</h3>
       <p>{representative ? t('currentRepresentative', { name: representative.nickname }) : t(room.revengeVote ? 'waitNominee' : 'chooseNominee')}</p>
       {!representative && <div className="play-controls">{losingSeats.map((seat) => <button key={seat.id} className="button secondary" aria-pressed={room.revengeVote === seat.id} onClick={() => { void command({ type: 'revenge.nominate', player: seat.id }) }}>{seat.nickname}</button>)}</div>}
     </section>}
-    {room.chat && !room.practice && (canSharePrompt || room.prompt !== null) && <Prompts room={room} kind={kind} language={language} command={command} chat={openChat} canShare={canSharePrompt} isHost={room.host === player.id}/>}
+    {room.chat && !room.practice && (canSharePrompt || room.prompt !== null) && <Prompts room={room} player={player.id} kind={kind} language={language} command={command} chat={openChat} canShare={canSharePrompt} isHost={room.host === player.id}/>}
   </div>
 }
 
-export default function Table({ room, player, friends, requests, language, command, busy, gameplayBusy = false, gameplayState = 'idle', clockOffset = 0, findNew, goHome, openDirect, lobbyTransition }: {
+export default function Table({ room, player, friends, requests, language, command, busy, gameplayBusy = false, gameplayState = 'idle', gameplayError = '', clockOffset = 0, findNew, goHome, openDirect, lobbyTransition }: {
   room: RoomView; player: Profile; friends: Friend[]; requests: FriendRequest[]; language: Language
-  command: RunCommand; busy: boolean; gameplayBusy?: boolean; gameplayState?: string; clockOffset?: number; findNew: () => void; goHome: () => void; openDirect: (player: Friend) => void; lobbyTransition: (method: "quick" | "practice" | "invite") => void
+  command: RunCommand; busy: boolean; gameplayBusy?: boolean; gameplayState?: string; gameplayError?: string; clockOffset?: number; findNew: () => void; goHome: () => void; openDirect: (player: Friend) => void; lobbyTransition: (method: "quick" | "practice" | "invite") => void
 }) {
   const { t } = useTranslation()
   const [sound, setSound] = useState(audioEnabled)
@@ -316,6 +330,7 @@ export default function Table({ room, player, friends, requests, language, comma
   const previousStatus = useRef(room.status)
   const pendingPresentation = useRef(new Set<() => void>())
   const gameFrame = useRef<HTMLElement>(null)
+  const pendingFlights = useRef(new Set<string>())
   const [moveCue, setMoveCue] = useState<MoveCue | null>(null)
   const [specialCues, setSpecialCues] = useState<MoveCue[]>([])
   const [heldResult, setHeldResult] = useState<number | null>(null)
@@ -367,9 +382,10 @@ export default function Table({ room, player, friends, requests, language, comma
         ? kind : move.action === 'chooseColor' ? 'wild' : undefined)
       const activeColor = move.activeColor ?? (board?.kind === 'renk' ? board.color ?? undefined : undefined)
       const color = move.card?.color ?? activeColor
-      const amount = move.draws?.[0]?.count ?? (effect === 'draw2' ? 2 : 4)
+      const amount = move.draws?.[0]?.count ?? (effect === 'uno' ? 0 : effect === 'draw2' ? 2 : 4)
       const pending = kind === 'wild4' && Boolean(targetName) && !move.draws?.length
-      const key = effect === 'skip' ? targetName ? 'unoSkipped' : 'skipTurn'
+      const key = effect === 'uno' ? amount ? 'unoMissed' : 'unoMissedEmpty'
+        : effect === 'skip' ? targetName ? 'unoSkipped' : 'skipTurn'
         : pending ? 'unoWildPenaltyPending'
         : effect === 'wild4' && targetName ? 'unoWildPenaltyDealt'
         : effect === 'draw2' || effect === 'wild4' ? targetName ? 'unoPenaltyTarget' : 'unoPenalty'
@@ -380,28 +396,37 @@ export default function Table({ room, player, friends, requests, language, comma
         : move.action === 'take' ? 'tookDiscard'
         : move.action === 'discard' || move.action === 'finish' ? 'discardedTile'
         : undefined
+      function showSpecial(cue: MoveCue) {
+        setMoveCue(null)
+        setSpecialCues(current => [...current.filter(other => !move.penalty || !other.pending || other.effect !== move.penalty).slice(-3), cue])
+        later(() => setSpecialCues(current => current.filter(other => other.version !== cue.version)), 690)
+      }
+
       if (key) {
         const cue = { text: t(key, { name, target: targetName, amount, color: activeColor ? t(activeColor) : '' }), version: move.version, effect, target, color, amount, pending }
-        if (effect) {
-          setMoveCue(null)
-          setSpecialCues(current => [...current.filter(other => !move.penalty || !other.pending || other.effect !== move.penalty).slice(-3), cue])
-          later(() => setSpecialCues(current => current.filter(other => other.version !== cue.version)), 690)
-        } else {
+        if (effect) showSpecial(cue)
+        else {
           setMoveCue(cue)
           later(() => setMoveCue(current => current?.version === cue.version ? null : current), 850)
         }
       }
-      const soundCue: TableCue | undefined = (move.penalty ? 'draw' : effect) ??
+      if (move.declared && board?.kind === 'renk') {
+        showSpecial({ text:t('unoDeclared', { name }), effect:'declare', target:move.actor, version:move.version })
+        if (!effect) moveSound('declare')
+        else later(() => moveSound('declare'), 70)
+      }
+      const soundCue: TableCue | undefined = (move.penalty === 'uno' ? 'uno' : move.penalty ? 'draw' : effect) ??
         (board?.kind === 'okey' && move.completed ? 'finish'
           : move.action === 'play' ? 'play'
           : move.action === 'take' || move.action === 'draw' || move.draws?.length ? board?.kind === 'renk' ? 'draw' : 'tile'
           : move.action === 'discard' ? 'discard' : undefined)
-      if (soundCue) moveSound(soundCue)
+      if (soundCue && (!move.declared || effect)) moveSound(soundCue)
     }
 
     moves.forEach((move, index) => {
       const delay = Math.min(index * 64, 320)
-      const dispose = animateTableMove(frame, previous, board, move, player.id, delay)
+      const presented = move.actor === player.id && move.actionId !== undefined && pendingFlights.current.delete(move.actionId)
+      const dispose = animateTableMove(frame, previous, board, move, player.id, delay, presented)
       if (dispose) {
         pendingPresentation.current.add(dispose)
         later(() => {
@@ -427,10 +452,17 @@ export default function Table({ room, player, friends, requests, language, comma
   }, [board, gameplayState, player.id, room.players, room.status, t])
   const active = room.status === 'playing' || room.status === 'aftergame'
 
-  function gameAction(action: GameAction) {
-    if (!board || gameplayBusy || presentingResult) return
+  async function gameAction(action: GameAction, presented = false) {
+    if (!board || gameplayBusy || presentingResult) return false
     if (audioEnabled()) unlockTableAudio()
-    void command({ type: 'game.action', roomId: room.id, actionId: crypto.randomUUID(), version: board.version, action })
+    const actionId = crypto.randomUUID()
+    if (presented) {
+      pendingFlights.current.add(actionId)
+      while (pendingFlights.current.size > 8) pendingFlights.current.delete(pendingFlights.current.values().next().value!)
+    }
+    const ok = await command({ type: 'game.action', roomId: room.id, actionId, version: board.version, action })
+    if (!ok) pendingFlights.current.delete(actionId)
+    return ok
   }
 
   useEffect(() => {
@@ -456,10 +488,21 @@ export default function Table({ room, player, friends, requests, language, comma
     </div>
   }
 
+  const playerMenu = selectedPlayer && <PlayerMenu player={selectedPlayer} aftergame={room.status === 'aftergame'} liked={room.liked.includes(selectedPlayer.id)} isFriend={friends.some(({ id }) => id === selectedPlayer.id)} request={requests.find(item => item.player.id === selectedPlayer.id)}
+      reactionAvailable={Boolean(room.socialMoments?.targets.includes(selectedPlayer.id))} unavailable={Boolean(room.connectionUnavailable?.includes(selectedPlayer.id))} openDirect={() => {
+        const friend = friends.find(({ id }) => id === selectedPlayer.id)
+        if (friend) { setSelectedPlayer(null); openDirect(friend) }
+      }} command={async (value) => {
+      const ok = await command(value)
+      if (ok && (value.type === 'social.block' || value.type === 'social.mute')) setChatRevision((revision) => revision + 1)
+      return ok
+    }} close={() => setSelectedPlayer(null)}/>
+
   if (!active) return <main id="main" className="site-main table-main">
-    {wrap(<div><WaitingRoom room={room} profile={player} command={(value) => { void command(value) }} busy={busy} transition={lobbyTransition} embedded/>
-      {roomChat && <Prompts room={room} kind="icebreaker" language={language} command={command} chat={openChat} isHost={room.host === player.id}/>}
+    {wrap(<div><WaitingRoom room={room} profile={player} command={(value) => { void command(value) }} busy={busy} transition={lobbyTransition} openPlayer={setSelectedPlayer} clockOffset={clockOffset} embedded/>
+      {room.socialMoments && <Prompts room={room} player={player.id} kind="icebreaker" language={language} command={command} chat={openChat} isHost={room.host === player.id}/>}
     </div>)}
+    {playerMenu}
   </main>
 
   const uno = room.game === 'renk'
@@ -468,11 +511,12 @@ export default function Table({ room, player, friends, requests, language, comma
   const currentTurn = room.players.find(({ id }) => id === board?.turn)
   const timerDeadline = gameplayState === 'reconnecting' ? null : room.deadline
   const effect = specialCues.length > 0
-    ? specialCues.map(cue => <p key={cue.version} className="uno-effect" data-effect={cue.effect} data-color={cue.color}>
+    ? specialCues.map(cue => <p key={`${cue.version}:${cue.effect}`} className="uno-effect" data-effect={cue.effect} data-color={cue.color}>
       {cue.effect === 'skip' ? <Ban size={22} aria-hidden="true"/>
         : cue.effect === 'reverse' ? <Repeat2 size={22} aria-hidden="true"/>
         : cue.effect === 'wild' ? <span className="uno-wild-mark" aria-hidden="true"><i/><i/><i/><i/></span>
-        : <strong aria-hidden="true">+{cue.amount}</strong>}
+        : cue.effect === 'declare' ? <Flag size={20} aria-hidden="true"/>
+        : cue.amount ? <strong aria-hidden={cue.effect !== 'uno'}>+{cue.amount}</strong> : null}
       <span>{cue.text}</span>
     </p>)
     : null
@@ -492,6 +536,7 @@ export default function Table({ room, player, friends, requests, language, comma
       const x = (col + .5) / (position === 'upper' ? topSeats : lowerSeats)
       const turn = Boolean(liveBoard && board?.turn === seat.id)
       const count = board?.counts[seat.id] ?? 0
+      const seatLabel = [seat.bot ? t('bot') : !seat.connected ? t('notOnline') : '', board && uno ? t('unoCardCount', { count }) : ''].filter(Boolean).join(' · ')
       const opponent = seat.id !== player.id
       const affected = specialCues.findLast(cue => cue.target === seat.id)
       const partner = room.mode === 'teams' && index === 2
@@ -499,14 +544,15 @@ export default function Table({ room, player, friends, requests, language, comma
         data-effect-color={affected?.color} style={manySeats ? { '--seat-x': `${x * 100}%` } as CSSProperties : undefined}>
         <span className="seat-avatar">
           <Avatar animal={seat.avatar} size={44} square/>
+          <ReactionBubble room={room} target={seat.id} clockOffset={clockOffset}/>
           {turn && <AvatarClock deadline={timerDeadline} duration={room.turnDurationMs ?? 45_000} clockOffset={clockOffset}/>}
         </span>
         <div className="seat-info">
           <strong title={seat.nickname}>{seat.nickname}</strong>
-          <small>{seat.bot ? t('bot') + ' · ' : !seat.connected ? t('notOnline') + ' · ' : ''}{board ? t(uno ? 'unoCardCount' : 'playerPieces', { count }) : ''}</small>
-          {board?.move?.version === board?.version && board?.move?.declared && board.move.actor === seat.id &&
+          {seatLabel && <small>{seatLabel}</small>}
+          {specialCues.some(cue => cue.effect === 'declare' && cue.target === seat.id) &&
             <span className="seat-effect" aria-label={t('motionDeclared')} title={t('motionDeclared')}><Flag size={14}/></span>}
-          {affected?.effect === 'skip' && <span className="seat-effect" aria-label={t('motionSkipped')} title={t('motionSkipped')}><Ban size={14}/></span>}
+          {specialCues.some(cue => cue.effect === 'skip' && cue.target === seat.id) && <span className="seat-effect" aria-label={t('motionSkipped')} title={t('motionSkipped')}><Ban size={14}/></span>}
           {partner && <small className="seat-partner">{t('partnerSeat')}</small>}
           {!seat.connected && <small><Timer deadline={seat.reconnectUntil ?? null} clockOffset={clockOffset}/></small>}
         </div>
@@ -529,7 +575,8 @@ export default function Table({ room, player, friends, requests, language, comma
         </div>
       </header>
       {(!showAftergame || presentingResult) && <div className="table-notices">
-        <p className="game-receipt" role="status">{gameplayState !== 'idle' ? t(`action_${gameplayState}`) : ''}</p>
+        <p className="game-receipt" role="status">{gameplayState === 'rejected' && gameplayError ? t(gameplayError, { defaultValue:t('action_rejected') })
+          : gameplayState !== 'idle' ? t(`action_${gameplayState}`) : ''}</p>
         <p key={moveCue?.version} className="move-cue" role="status">{moveCue?.text}</p>
       </div>}
       {!uno && room.status === 'aftergame' && <div className="result-seats">{seats}</div>}
@@ -537,11 +584,15 @@ export default function Table({ room, player, friends, requests, language, comma
         : board && <>
           {board.kind === 'renk' ? <RenkBoard clockOffset={clockOffset} board={board} room={room} player={player.id} action={gameAction} busy={gameplayBusy || Boolean(presentingResult)} seats={seats} effect={effect}/>
             : <OkeyBoard key={room.rackKey ?? board.round} board={board} room={room} player={player.id} action={gameAction} busy={gameplayBusy} seats={seats}/>}
+          {room.socialMoments && liveBoard && board.turn !== player.id && !presentingResult && <details className="social-moment-turn">
+            <summary>{t('momentTitle')}</summary>
+            <Prompts room={room} player={player.id} kind="icebreaker" language={language} command={command} chat={openChat} isHost={room.host === player.id}/>
+          </details>}
           {board.roundResult && !presentingResult && <div className="round-summary">
             <h2>{roomTitle(board.roundResult, room, t)}</h2>
             <ScoreList board={board} room={room}/>
             <button className="button primary" disabled={busy} onClick={() => { void command({ type: 'room.next' }) }}><ArrowRight size={17}/>{t('nextRound')}</button>
-            {roomChat && <Prompts room={room} kind="icebreaker" language={language} command={command} chat={openChat} isHost={room.host === player.id}/>}
+            {roomChat && <Prompts room={room} player={player.id} kind="icebreaker" language={language} command={command} chat={openChat} isHost={room.host === player.id}/>}
           </div>}
         </>}
     </section>)}
@@ -562,14 +613,6 @@ export default function Table({ room, player, friends, requests, language, comma
         <button className="quiet-button" disabled={busy} onClick={goHome}><House size={17}/>{t('leaveForHome')}</button>
       </div>
     </Dialog>}
-    {selectedPlayer && <PlayerMenu player={selectedPlayer} aftergame={room.status === 'aftergame'} liked={room.liked.includes(selectedPlayer.id)} isFriend={friends.some(({ id }) => id === selectedPlayer.id)} request={requests.find(item => item.player.id === selectedPlayer.id)}
-      unavailable={Boolean(room.connectionUnavailable?.includes(selectedPlayer.id))} openDirect={() => {
-        const friend = friends.find(({ id }) => id === selectedPlayer.id)
-        if (friend) { setSelectedPlayer(null); openDirect(friend) }
-      }} command={async (value) => {
-      const ok = await command(value)
-      if (ok && (value.type === 'social.block' || value.type === 'social.mute')) setChatRevision((revision) => revision + 1)
-      return ok
-    }} close={() => setSelectedPlayer(null)}/>}
+    {playerMenu}
   </main>
 }

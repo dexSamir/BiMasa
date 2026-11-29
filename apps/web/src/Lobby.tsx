@@ -32,6 +32,7 @@ import {
   type QueueOptions,
   type SessionView,
 } from "@bimasa/shared";
+import { ReactionBubble } from './TableReactionBubble'
 import { Avatar } from "./Avatar";
 import type { PlayMethod } from "./Landing";
 import "./matchmaking.css";
@@ -320,11 +321,15 @@ export function WaitingRoom({
   busy,
   embedded = false,
   transition,
+  openPlayer,
+  clockOffset = 0,
 }: {
   room: NonNullable<SessionView["room"]>;
   profile: SessionView["profile"];
   command: (value: Command) => void;
   busy: boolean;
+  openPlayer?: (seat: NonNullable<SessionView["room"]>["players"][number]) => void;
+  clockOffset?: number;
   embedded?: boolean;
   transition?: (method: "quick" | "practice" | "invite") => void;
 }) {
@@ -342,6 +347,9 @@ export function WaitingRoom({
       {seats.slice(from, to).map((seat, index) => seat
         ? <li className="lobby-seat lobby-occupied" key={seat.id} data-lobby-seat={seat.id}>
           <Avatar animal={seat.avatar} size={44} square/>
+          <ReactionBubble room={room} target={seat.id} clockOffset={clockOffset}/>
+          {openPlayer && room.socialMoments?.targets.includes(seat.id) && <button type="button" className="lobby-player-action"
+            aria-label={t("playerActions", { name: seat.nickname })} onClick={() => openPlayer(seat)}/>}
           <strong title={seat.nickname}>{seat.nickname}</strong>
           <small>{t(seat.bot ? "bot" : !seat.connected ? "notOnline" : seat.id === room.host ? "lobbyHost" : seat.ready ? "playerReady" : "online")}</small>
           {waiting && isHost && seat.bot && <button type="button" className="icon-button lobby-remove" title={t("removeLobbyBot", { name: seat.nickname })}
@@ -398,6 +406,10 @@ export function WaitingRoom({
           <p className="lobby-occupancy" role="status"><UsersRound size={19} aria-hidden="true"/>{t("lobbyOccupancy", { occupied: room.players.filter(seat => seat.connected).length, capacity: room.capacity })}</p>
           {seatRow(split, room.capacity)}
         </div>
+        {room.chat && !room.practice && (isHost || room.challenges) && <label className="moment-challenge-setting">
+          <input type="checkbox" checked={Boolean(room.challenges)} disabled={busy || !isHost}
+            onChange={event => command({ type:"room.challenges", enabled:event.target.checked })}/>{t("challengeSetting")}
+        </label>}
         {waiting && !isHost && host && <p className="muted">{t("lobbyController", { name: host.nickname })}</p>}
         <div className="actions centered">
           {room.status === "ready" && !mySeat?.ready && (

@@ -300,6 +300,15 @@ test('mobile Okey practice keeps rack edits local and commits a legal discard', 
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await screenshot(page, info, 'okey-rack-mobile-light');
 
+    const columns = await rows.first().locator('[data-slot]').count();
+    expect(columns).toBe(16);
+    const slots = Array<string | null>(columns * 2).fill(null);
+    const fixtureSlots = [0, 1, 2, 3, 4, 5, 6, 7, columns + 2, columns + 3, columns + 4, columns + 7, columns + 9, columns + 14, columns + 15];
+    active.hand.forEach((tile, index) => { slots[fixtureSlots[index]] = tile.id; });
+    await page.evaluate(({ key, slots }) => sessionStorage.setItem('bimasa.okey-rack', JSON.stringify({ key, slots })),
+      { key: `${wire.view.profile.id}:${room(ready).rackKey}`, slots });
+    await page.reload();
+    await expect(rack.locator('[data-slot="0"] .rack-tile')).toHaveAttribute('data-piece-id', slots[0]!);
     const firstRow = rows.first();
     const initialRowSize = await firstRow.locator('.rack-tile').count();
     await firstRow.locator('.rack-tile').first().press('Enter');
@@ -309,11 +318,12 @@ test('mobile Okey practice keeps rack edits local and commits a legal discard', 
     const selectedTile = await firstRow.locator('.rack-tile').first().getAttribute('data-piece-id');
     await firstRow.locator('.rack-tile').first().press('Enter');
     const gap = rows.last().getByRole('button', { name: 'Row 2, slot 11', exact: true });
+    const manualSpot = columns + 10;
     await gap.click();
-    await expect(rack.locator(`[data-slot="22"] [data-piece-id="${selectedTile}"]`)).toHaveCount(1);
+    await expect(rack.locator(`[data-slot="${manualSpot}"] [data-piece-id="${selectedTile}"]`)).toHaveCount(1);
     await page.reload();
-    await expect(rack.locator(`[data-slot="22"] [data-piece-id="${selectedTile}"]`)).toHaveCount(1);
-    await expect(rack.locator('[data-slot]')).toHaveCount(24);
+    await expect(rack.locator(`[data-slot="${manualSpot}"] [data-piece-id="${selectedTile}"]`)).toHaveCount(1);
+    await expect(rack.locator('[data-slot]')).toHaveCount(columns * 2);
     const pointer = async (sourceSlot: number, targetSlot: number | null) => {
       const source = rack.locator(`[data-slot="${sourceSlot}"] .rack-tile`);
       await source.scrollIntoViewIfNeeded();
@@ -323,23 +333,29 @@ test('mobile Okey practice keeps rack edits local and commits a legal discard', 
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x + 8, y + 3, { steps: 3 });
-      await page.mouse.move(target ? target.x + target.width / 2 : 3, target ? target.y + target.height / 2 : 160, { steps: 12 });
+      await page.mouse.move(target ? target.x + target.width * .72 : 3, target ? target.y + target.height / 2 : 160, { steps: 12 });
       await expect(rack.locator('.slot-valid').first()).toBeVisible();
+      if (targetSlot !== null) {
+        await expect(rack.locator(`[data-slot="${targetSlot}"].slot-over`)).toBeVisible();
+        await expect(rack.locator(`[data-slot="${targetSlot}"] .rack-tile`)).toHaveCSS('--rack-shift', '-100%');
+      }
       await page.mouse.up();
       await expect(rack.locator('.slot-valid')).toHaveCount(0);
     };
     const firstSlot = Number(await firstRow.locator('.rack-slot:has(.rack-tile)').first().getAttribute('data-slot'));
     const firstTile = await rack.locator(`[data-slot="${firstSlot}"] .rack-tile`).getAttribute('data-piece-id');
-    const oppositeTile = await rack.locator('[data-slot="12"] .rack-tile').getAttribute('data-piece-id');
-    await pointer(firstSlot, 12);
-    await expect(rack.locator(`[data-slot="12"] [data-piece-id="${firstTile}"]`)).toHaveCount(1);
-    await expect(rack.locator(`[data-slot="${firstSlot}"] [data-piece-id="${oppositeTile}"]`)).toHaveCount(1);
-    await pointer(12, null);
-    await expect(rack.locator(`[data-slot="12"] [data-piece-id="${firstTile}"]`)).toHaveCount(1);
+    const targetSlot = columns + 4;
+    const oppositeTile = await rack.locator(`[data-slot="${targetSlot}"] .rack-tile`).getAttribute('data-piece-id');
+    await pointer(firstSlot, targetSlot);
+    await expect(rack.locator(`[data-slot="${targetSlot}"] [data-piece-id="${firstTile}"]`)).toHaveCount(1);
+    await expect(rack.locator(`[data-slot="${targetSlot - 1}"] [data-piece-id="${oppositeTile}"]`)).toHaveCount(1);
+    await expect(rack.locator(`[data-slot="${firstSlot}"] .rack-space`)).toHaveCount(1);
+    await pointer(targetSlot, null);
+    await expect(rack.locator(`[data-slot="${targetSlot}"] [data-piece-id="${firstTile}"]`)).toHaveCount(1);
     expect(room(wire.view).board?.version).toBe(active.version);
 
-    const source = (await rack.locator('[data-slot="12"] .rack-tile').boundingBox())!;
-    const destination = rack.locator('[data-slot="20"]');
+    const source = (await rack.locator(`[data-slot="${targetSlot}"] .rack-tile`).boundingBox())!;
+    const destination = rack.locator(`[data-slot="${columns + 8}"]`);
     const target = (await destination.boundingBox())!;
     const touch = await page.context().newCDPSession(page);
     const contact = (box: typeof source) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
@@ -354,7 +370,7 @@ test('mobile Okey practice keeps rack edits local and commits a legal discard', 
     if (active.legal.includes('draw')) {
       await page.getByRole('button', { name: /^Draw a tile ·/ }).click();
       await expect(rack.locator('.rack-tile')).toHaveCount(15);
-      await expect(rack.locator(`[data-slot="22"] [data-piece-id="${selectedTile}"]`)).toHaveCount(1);
+      await expect(rack.locator(`[data-slot="${manualSpot}"] [data-piece-id="${selectedTile}"]`)).toHaveCount(1);
     }
     await rack.locator('.rack-tile').first().press('Escape');
     await rack.locator('.rack-tile').first().press('Enter');
@@ -364,7 +380,7 @@ test('mobile Okey practice keeps rack edits local and commits a legal discard', 
     await wire.wait((view) => view.room?.board?.kind === 'okey' &&
       view.room.board.version > beforeDiscard && view.room.board.hand.length === 14);
     await expect(rack.locator('.rack-tile')).toHaveCount(14);
-    await expect(rack.locator(`[data-slot="22"] [data-piece-id="${selectedTile}"]`)).toHaveCount(1);
+    await expect(rack.locator(`[data-slot="${manualSpot}"] [data-piece-id="${selectedTile}"]`)).toHaveCount(1);
     for (const name of ['Arrange pairs', 'Arrange sets']) {
       await page.getByRole('button', { name }).click();
       await expect(rack.locator('.rack-tile')).toHaveCount(14);
@@ -374,6 +390,18 @@ test('mobile Okey practice keeps rack edits local and commits a legal discard', 
       await page.setViewportSize({ width, height });
       await fitsViewport(page);
       await expect(page.locator('.okey-discard')).toHaveCount(4);
+      const shelf = (await rack.boundingBox())!;
+      const slotsOnShelf = (await rows.first().boundingBox())!;
+      expect(slotsOnShelf.x - shelf.x).toBeLessThanOrEqual(4);
+      expect(Math.abs((shelf.x + shelf.width) - (slotsOnShelf.x + slotsOnShelf.width))).toBeLessThanOrEqual(4);
+      expect(await page.locator('.okey-discard .okey-piece-target').evaluateAll(elements => elements.every(element => {
+        const outer = element.getBoundingClientRect();
+        const tile = element.firstElementChild!;
+        const inner = tile.getBoundingClientRect();
+        return Math.abs(outer.x - inner.x) < 1 && Math.abs(outer.y - inner.y) < 1 &&
+          Math.abs(outer.width - inner.width) < 1 && Math.abs(outer.height - inner.height) < 1 &&
+          getComputedStyle(element).borderRadius === getComputedStyle(tile).borderRadius;
+      }))).toBe(true);
     }
     await expect.poll(() => rows.evaluateAll((elements) => elements.every((row) => {
       const edge = row.getBoundingClientRect();

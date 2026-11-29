@@ -1,14 +1,17 @@
 import { z } from 'zod';
-import { avatars, languages, playStyles, profileTones } from '../../../packages/shared/src/index';
+import { prompts } from '../../../packages/i18n/src/prompts';
+import { avatars, challengeCategories, languages, playStyles, profileTones, tableReactions } from '../../../packages/shared/src/index';
 
 const sid = z.string().uuid();
 const text = z.string().trim().min(1).max(400);
+const promptId = z.number().int().min(0).max(prompts.length - 1);
 const color = z.enum(['red', 'yellow', 'green', 'blue']);
 const options = {
   game: z.enum(['renk', 'okey']),
   mode: z.enum(['duel', 'trio', 'classic', 'teams']),
   capacity: z.number().int().min(2).max(10).optional(),
   chat: z.boolean(),
+  challenges: z.boolean().optional(),
   language: z.enum(languages),
   length: z.enum(['quick', 'standard']).optional(),
 };
@@ -23,14 +26,20 @@ export const commandSchema = z.union([
   z.object({type: z.enum(['queue.join', 'room.create', 'room.practice']), ...options}),
   z.object({type: z.enum(['queue.cancel', 'room.leave', 'room.ready', 'room.start', 'room.bot.add', 'room.bot.fill', 'room.rematch', 'room.next', 'chat.typing', 'prompt.dismiss', 'prompt.clear', 'room.continue', 'room.requeue', 'room.stay'])}),
   z.object({type: z.literal('room.switch'), game: z.enum(['renk','okey'])}),
+  z.object({type: z.literal('room.challenges'), enabled: z.boolean()}),
   z.object({type: z.literal('room.bot.remove'), bot: sid}),
   z.object({type: z.literal('room.join'), code: z.string().trim().toUpperCase().regex(/^[A-Z2-9]{6}$/), viaLink: z.boolean().optional()}),
   z.object({type: z.literal('game.action'), roomId: sid, version: z.number().int().nonnegative(), actionId: sid, action: gameAction}),
-  z.object({type: z.literal('chat.send'), text, replyTo: sid.optional(), prompt: z.number().int().min(0).max(149).optional()}),
+  z.object({type: z.literal('chat.send'), text, replyTo: sid.optional(), prompt: promptId.optional()}),
   z.object({type: z.literal('chat.react'), message: sid, reaction: z.enum(['👏', '💚', '😄', '✨'])}),
+  z.object({type: z.literal('social.react'), player: sid, reaction: z.enum(tableReactions)}),
   z.object({type: z.enum(['social.like', 'friend.request', 'friend.accept', 'friend.remove', 'social.block', 'social.mute', 'dm.read', 'dm.hide', 'friend.invite', 'revenge.nominate']), player: sid}),
   z.object({type: z.literal('social.report'), player: sid, reason: z.enum(['harassment', 'spam', 'underage', 'other']), message: sid.optional()}),
-  z.object({type: z.literal('prompt.choose'), prompt: z.number().int().min(0).max(149), kind: z.enum(['icebreaker', 'winner', 'revenge'])}),
+  z.object({type: z.literal('prompt.choose'), prompt: promptId, kind: z.enum(['icebreaker', 'winner', 'revenge'])}),
+  z.object({type: z.literal('challenge.opt'), matchId: sid, participating: z.boolean(), volunteer: z.boolean().optional()}),
+  z.object({type: z.literal('challenge.select'), matchId: sid, category: z.enum([...challengeCategories, 'surprise'])}),
+  z.object({type: z.enum(['challenge.reroll', 'challenge.skip']), matchId: sid, challengeId: sid}),
+  z.object({type: z.literal('challenge.answer'), matchId: sid, challengeId: sid, text}),
   z.object({type: z.literal('award.send'), player: sid, award: z.number().int().min(0).max(3)}),
   z.object({type: z.literal('dm.send'), player: sid, text, replyTo: sid.optional()}),
   z.object({type: z.literal('analytics'), name: z.enum(['landing_visit', 'game_selected'])}),

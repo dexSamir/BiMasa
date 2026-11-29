@@ -11,12 +11,28 @@ export type IcebreakerPrompt = {
   readonly id: number;
   readonly category: PromptCategory;
   readonly text: Readonly<Record<Language, string>>;
+  readonly quickAnswers?: Readonly<Record<Language, readonly string[]>>;
 };
 
 type LocalizedRow = readonly [id: number, turkish: string, azerbaijani: string, english: string];
 
+const quickAnswers: Partial<Record<number, IcebreakerPrompt['quickAnswers']>> = {
+  85: {tr:['Yeni masa', 'Yeni oyun'], az:['Yeni masa', 'Yeni oyun'], en:['A new table', 'A new game']},
+  87: {tr:['Yıldızlar', 'Gün doğumu'], az:['Ulduzlar', 'Günəşin doğuşu'], en:['Stars', 'Sunrise']},
+  88: {tr:['Fısıldamak', 'Şarkı söylemek'], az:['Pıçıldamaq', 'Mahnı oxumaq'], en:['Whispering', 'Singing']},
+  91: {tr:['Oyun tasarlamak', 'İlk deneyen olmak'], az:['Oyun yaratmaq', 'İlk sınayan olmaq'], en:['Design a game', 'Playtest a game']},
+  93: {tr:['Sıcak', 'Soğuk'], az:['İsti', 'Soyuq'], en:['Hot', 'Cold']},
+  96: {tr:['Sık, küçük sürprizler', 'Seyrek, büyük sürprizler'], az:['Tez-tez kiçik sürprizlər', 'Ara-sıra böyük sürprizlər'], en:['Frequent little surprises', 'Occasional big surprises']},
+  118: {tr:['Hafif ortam sesi', 'Sessizlik'], az:['Yüngül fon səsi', 'Səssizlik'], en:['Background noise', 'Silence']},
+  120: {tr:['Tatlı', 'Tuzlu'], az:['Şirin', 'Duzlu'], en:['Sweet', 'Savory']},
+  121: {tr:['Hızlı öğrenilen', 'Deneyerek açılan'], az:['Tez öyrənilən', 'Sınaqdan keçirdikcə açılan'], en:['Quick to learn', 'Opens up gradually']},
+  128: {tr:['Aynı taktik', 'Yeni bir taktik'], az:['Eyni taktika', 'Yeni taktika'], en:['Same tactic', 'A new tactic']},
+  150: {tr:['Çay', 'Kahve'], az:['Çay', 'Qəhvə'], en:['Tea', 'Coffee']},
+  155: {tr:['Birlikte düşünmek', 'Dostça rekabet'], az:['Birlikdə düşünmək', 'Dostcasına rəqabət'], en:['Working together', 'Friendly competition']},
+};
+
 function group(category: PromptCategory, rows: readonly LocalizedRow[]): IcebreakerPrompt[] {
-  return rows.map(([id, tr, az, en]) => ({ id, category, text: { tr, az, en } }));
+  return rows.map(([id, tr, az, en]) => ({ id, category, text: { tr, az, en }, quickAnswers:quickAnswers[id] }));
 }
 
 // IDs appear in room events. Keep existing IDs and their meanings stable.
@@ -638,5 +654,53 @@ export const prompts: readonly IcebreakerPrompt[] = [
       'Bir yabancının iyi bir oyun arkadaşına dönüşmesi için hangi küçük hareket yeterli olabilir?',
       'Tanımadığın bir insanın yaxşı oyun yoldaşına çevrilməsi üçün hansı kiçik jest bəs edə bilər?',
       'What small gesture can turn a stranger into a good person to play with?'],
+  ]),
+  ...group('preferences', [
+    [150,
+      'Oyun arasında bir mola versen çay mı kahve mi seçerdin?',
+      'Oyun arasında fasilə versəydin, çay, yoxsa qəhvə seçərdin?',
+      'Would you take a tea break or a coffee break between games?'],
+  ]),
+  ...group('movies', [
+    [151,
+      'Sevdiğin bir filmden hangi karakterle aynı masada oyun oynamak isterdin?',
+      'Sevdiyin filmin hansı personajı ilə eyni masada oynamaq istərdin?',
+      'What character from a favorite film would you invite to play at this table?'],
+  ]),
+  ...group('music', [
+    [152,
+      'Hamle sırası sana gelince hangi şarkı çalsa gülümserdin?',
+      'Gediş növbən çatanda hansı mahnı səslənsə, gülümsəyərdin?',
+      'What song would make you smile if it played when your turn came up?'],
+  ]),
+  ...group('random', [
+    [153,
+      'Bir oyun masasına herkes için tek bir atıştırmalık getirebilsen ne getirirdin?',
+      'Oyun masasına hamı üçün bir qəlyanaltı gətirə bilsəydin, nə gətirərdin?',
+      'If you could bring one snack for everyone at a game table, what would you bring?'],
+  ]),
+  ...group('deep', [
+    [154,
+      'Sıradan bir günü güzelleştiren küçük bir alışkanlığın var mı?',
+      'Adi bir günü gözəlləşdirən kiçik vərdişin varmı?',
+      'What little habit makes an ordinary day feel better?'],
+  ]),
+  ...group('gaming', [
+    [155,
+      'Bir oyun gecesinde birlikte düşünmek mi dostça rekabet mi daha çok hoşuna gider?',
+      'Oyun axşamında birlikdə düşünmək, yoxsa dostcasına rəqabət daha çox xoşuna gəlir?',
+      'At game night, do you prefer working together or a little friendly competition?'],
+  ]),
+  ...group('hypothetical', [
+    [156,
+      'Hafta sonuna fazladan bir saat eklense onu hangi hobine ayırırdın?',
+      'Həftəsonuna əlavə bir saat qatılsaydı, onu hansı hobbinə ayırardın?',
+      'If the weekend had an extra hour, what hobby would you spend it on?'],
+  ]),
+  ...group('fun', [
+    [157,
+      'Bu masaya bir forma tasarlasan önünde hangi sembol olurdu?',
+      'Bu masa üçün forma hazırlasaydın, üzərində hansı rəmz olardı?',
+      'If you designed a jersey for this table, what symbol would you put on it?'],
   ]),
 ];

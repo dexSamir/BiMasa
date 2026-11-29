@@ -1,12 +1,23 @@
 import type { OkeyView, Tile, TileColor } from '@bimasa/shared'
+import { suggestOkeyGroups } from '../../../packages/game-okey/src/validator'
 
-export const rackColumns = 12
+const oldRackColumns = 12
+export const rackColumns = 16
 export const rackSize = rackColumns * 2
 export type Rack = Array<string | null>
+export type InsertionSide = 'before' | 'after'
 export const tileColors = ['red', 'yellow', 'blue', 'black'] as const
 
 export function actualFace(tile: Tile, joker: OkeyView['joker']) {
   return tile.color === null ? joker : tile
+}
+
+export function migrateRack(slots: Rack): Rack {
+  if (slots.length !== oldRackColumns * 2) return slots
+  return Array.from({ length: rackSize }, (_, index) => {
+    const column = index % rackColumns
+    return column < oldRackColumns ? slots[Math.floor(index / rackColumns) * oldRackColumns + column] : null
+  })
 }
 
 export function reconcileRack(saved: readonly unknown[], hand: readonly Tile[], destination?: number): Rack {
@@ -27,13 +38,42 @@ export function reconcileRack(saved: readonly unknown[], hand: readonly Tile[], 
   return slots
 }
 
-export function moveRackTile(rack: Rack, id: string, to: number): Rack {
+export function moveRackTile(rack: Rack, id: string, to: number, side?: InsertionSide): Rack {
   const from = rack.indexOf(id)
   if (from < 0 || !Number.isInteger(to) || to < 0 || to >= rackSize || from === to) return rack
   const next = [...rack]
-  next[from] = next[to]
+  next[from] = null
+  if (next[to] !== null) {
+    const direction = (side ?? (to > from ? 'after' : 'before')) === 'after' ? -1 : 1
+    const row = Math.floor(to / rackColumns)
+    let gap = to + direction
+    while (Math.floor(gap / rackColumns) === row && next[gap] !== null) gap += direction
+    if (Math.floor(gap / rackColumns) !== row) return rack
+    for (let index = gap; index !== to; index -= direction) next[index] = next[index - direction]
+  }
   next[to] = id
   return next
+}
+
+export function initialRack(hand: readonly Tile[], joker: OkeyView['joker']): Rack {
+  if (joker.color === null || joker.number === null) return reconcileRack([], hand)
+  const sorted = [...hand].sort((a, b) => {
+    const first = actualFace(a, joker), second = actualFace(b, joker)
+    return tileColors.indexOf(first.color ?? 'black') - tileColors.indexOf(second.color ?? 'black') ||
+      (first.number ?? 0) - (second.number ?? 0) || a.id.localeCompare(b.id)
+  })
+  const groups = suggestOkeyGroups(sorted, { color: joker.color, number: joker.number })
+  const grouped = new Set(groups.flat())
+  const rack = Array<string | null>(rackSize).fill(null)
+  let position = 0
+  for (const group of groups) {
+    if (position < rackColumns && position + group.length > rackColumns) position = rackColumns
+    for (const tile of group) rack[position++] = tile.id
+    if (position !== rackColumns) position++
+  }
+  const singles = sorted.filter(tile => !grouped.has(tile))
+  singles.forEach((tile, index) => { rack[rackSize - singles.length + index] = tile.id })
+  return rack
 }
 
 export function arrangeRack(hand: readonly Tile[], joker: OkeyView['joker'], by: 'sets' | 'pairs'): Rack {

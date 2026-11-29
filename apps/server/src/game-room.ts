@@ -4,11 +4,13 @@ import {
   type GameConfig,
   type GamePlugin,
 } from "../../../packages/game-core/src/index";
+import { prompts } from "../../../packages/i18n/src/prompts";
 import { lobbyCanStart } from "../../../packages/shared/src/index";
 import type {
   Command,
   GameAction,
   GameId,
+  GameResult,
   GameView,
   RoomView,
   TableMove,
@@ -27,6 +29,7 @@ export type ActiveGame = {
 };
 
 export function gameDriver<State>(plugin: GamePlugin<State, GameView>) {
+  const expireDeclaration = plugin.expireDeclaration;
   return {
     start: (options: GameConfig) => plugin.start(options, randomInt),
     project: (state: unknown, player: string, version: number) =>
@@ -36,14 +39,16 @@ export function gameDriver<State>(plugin: GamePlugin<State, GameView>) {
     next: (state: unknown) => plugin.next(state as State, randomInt),
     bot: (state: unknown) => plugin.bot(state as State),
     timeout: (state: unknown) => plugin.timeout(state as State),
+    expireDeclaration: expireDeclaration && ((state: unknown) => expireDeclaration(state as State, randomInt)),
   };
 }
 
 const unoBotPaceMs = 180;
-const declarationLeadMs = 600;
-const declarationWindowMs = 1_600;
+const declarationLeadMs = 2_400;
+const declarationWindowMs = 3_000;
 
 type GameDrivers = Partial<Record<GameId, ReturnType<typeof gameDriver>>>;
+type RoomGameAction = GameAction | { type: "unoPenalty" };
 
 export class GameRooms extends Rooms {
   constructor(
@@ -97,8 +102,7 @@ export class GameRooms extends Rooms {
     const projected = { ...this.games[room.game]!.project(state, id, version), move: room.match.move };
     const declarationUntil = room.match.declarationUntil;
     if (projected.kind === "renk" && room.match.moves) projected.moves = room.match.moves;
-    const board = projected.kind === "renk" && declarationUntil !== undefined &&
-      declarationUntil > this.now() && !room.interrupted
+    const board = projected.kind === "renk" && projected.vulnerable && declarationUntil !== undefined && !room.interrupted
       ? {
           ...projected,
           declarationUntil,
@@ -178,21 +182,26 @@ export class GameRooms extends Rooms {
     if (room.status !== "playing" || room.interrupted)
       throw new RuleError("no_game");
     if (match.version !== command.version) throw new RuleError("stale_state");
-    if (room.deadline !== null && room.deadline <= this.now()) throw new RuleError("turn_expired");
-    this.apply(room, id, command.action);
+    if (match.declarationUntil === undefined && room.deadline !== null && room.deadline <= this.now()) throw new RuleError("turn_expired");
+    this.apply(room, id, command.action, command.actionId);
     match.actionIds[id] = [...actions.slice(-63), command.actionId];
   }
 
-  private apply(room: Room, id: string, action: GameAction) {
+  private apply(room: Room, id: string, action: RoomGameAction, actionId?: string) {
     const match = room.match!;
     const engine = this.games[room.game]!;
     const before = this.board(room, id)!;
-    if (before.kind === "renk" && before.declarationUntil !== undefined) {
-      const allowed = action.type === "declare" ||
-        (action.type === "catch" && this.now() >= before.catchOpensAt!);
-      if (!allowed) throw new RuleError("declaration_window");
+    const now = this.now();
+    if (action.type === "unoPenalty") {
+      match.state = engine.expireDeclaration!(match.state);
+    } else {
+      if (before.kind === "renk" && before.declarationUntil !== undefined) {
+        const allowed = now < before.declarationUntil && (action.type === "declare" ||
+          (action.type === "catch" && now >= before.catchOpensAt!));
+        if (!allowed) throw new RuleError("declaration_window");
+      }
+      match.state = engine.apply(match.state, id, action);
     }
-    match.state = engine.apply(match.state, id, action);
     match.version++;
     const after = this.board(room, id)!;
     const draws = Object.entries(after.counts).flatMap(([player, count]) => {
@@ -206,18 +215,22 @@ export class GameRooms extends Rooms {
     const skipped = card?.kind === "skip" && !after.roundResult && !after.result && before.kind === "renk" && actorIndex !== -1
       ? room.players[(actorIndex + before.direction + room.players.length) % room.players.length]?.id
       : undefined;
+    const unoPenaltyTarget = before.kind === "renk" && (action.type === "catch" || action.type === "unoPenalty")
+      ? before.vulnerable
+      : null;
     const resolvingPenalty = before.kind === "renk" && before.penalty && (action.type === "accept" || action.type === "challenge") &&
       (before.top.kind === "draw2" || before.top.kind === "wild4") ? before.top.kind : undefined;
-    const penaltyTarget = resolvingPenalty ? draws[0]?.player : after.kind === "renk" && (card?.kind === "draw2" || card?.kind === "wild4")
+    const penaltyTarget = unoPenaltyTarget ?? (resolvingPenalty ? draws[0]?.player : after.kind === "renk" && (card?.kind === "draw2" || card?.kind === "wild4")
       ? after.penalty ? after.turn : draws[0]?.player
-      : undefined;
+      : undefined);
     match.move = {
       version: match.version, actor: id, action: action.type,
+      ...(actionId && {actionId}),
       ...(draws.length > 0 && {draws}),
       ...(card && {card}),
       ...(skipped && {skipped}),
       ...(penaltyTarget && {penaltyTarget}),
-      ...(resolvingPenalty && {penalty: resolvingPenalty}),
+      ...(unoPenaltyTarget ? {penalty: "uno"} : resolvingPenalty && {penalty: resolvingPenalty}),
       ...(after.kind === "renk" && after.color && (action.type === "chooseColor" || card?.color === null || resolvingPenalty) && {activeColor: after.color}),
       ...(before.kind === "renk" && after.kind === "renk" && before.direction !== after.direction && {direction: after.direction}),
       ...(before.kind === "okey" && action.type === "take" && {fromDiscard: before.takingFrom}),
@@ -228,13 +241,14 @@ export class GameRooms extends Rooms {
       match.moves = [...(match.moves ?? []).slice(-7), match.move];
       if (!after.vulnerable) delete match.declarationUntil;
       else if (before.kind === "renk" && (action.type === "play" || !before.vulnerable)) {
-        match.declarationUntil = this.now() + declarationWindowMs;
+        match.declarationUntil = now + declarationWindowMs;
       }
     }
     room.updated = this.now();
     if (after.result) {
       room.status = "aftergame";
       room.deadline = null;
+      this.matchCompleted(room, after.result);
       if (!room.practice && !room.casualRestart) {
         this.suggestPrompt(room);
         this.store.track("match_completed", this.now(), room.matchId);
@@ -279,7 +293,7 @@ export class GameRooms extends Rooms {
       randomInt(3) !== 0
     )
       return;
-    const options = Array.from({ length: 150 }, (_, index) => index).filter(
+    const options = prompts.map(({id}) => id).filter(
       (index) => !room.usedPrompts.includes(index),
     );
     if (!options.length) return;
@@ -388,6 +402,8 @@ export class GameRooms extends Rooms {
     super.abandon(room);
   }
 
+  protected matchCompleted(_room: Room, _result: GameResult) {}
+
   protected recordRecent(room: Room) {
     const { profiles, recent } = this.store.data;
     for (const { id, bot } of room.players) {
@@ -405,46 +421,53 @@ export class GameRooms extends Rooms {
     }
   }
 
-  nextUnoBotAt() {
+  nextUnoActionAt() {
     let next = Infinity;
     for (const room of this.rooms.values()) {
-      if (room.game !== "renk" || room.status !== "playing" || !room.match ||
-          !room.players.some(seat => seat.bot) || room.match.botAt >= next) continue;
+      if (room.game !== "renk" || room.status !== "playing" || !room.match) continue;
+      const { botAt, declarationUntil } = room.match;
+      const scheduled = declarationUntil ?? botAt;
+      if (scheduled >= next || (declarationUntil === undefined && !room.players.some(seat => seat.bot))) continue;
       const board = this.board(room, room.host);
-      if (board?.kind !== "renk" || board.roundResult || !this.members(room, board.turn)?.bot) continue;
-      next = Math.min(next, Math.max(room.match.botAt, board.declarationUntil ?? 0));
+      if (board?.kind !== "renk" || board.roundResult) continue;
+      if (board.declarationUntil !== undefined || this.members(room, board.turn)?.bot) next = scheduled;
     }
     return next;
   }
 
-  override tick(onlyUnoBots = false) {
-    let changed = !onlyUnoBots && super.tick();
+  override tick(onlyUnoActions = false) {
+    let changed = !onlyUnoActions && super.tick();
     const now = this.now();
     for (const room of this.rooms.values()) {
-      if (room.status !== "playing" || !room.match ||
-          (onlyUnoBots && (room.game !== "renk" || room.match.botAt > now || !room.players.some(seat => seat.bot)))) continue;
+      if (room.status !== "playing" || !room.match) continue;
+      const { botAt, declarationUntil } = room.match;
+      if (onlyUnoActions && (room.game !== "renk" || (declarationUntil === undefined
+        ? botAt > now || !room.players.some(seat => seat.bot)
+        : declarationUntil > now))) continue;
       const board = this.board(room, room.host)!;
       if (board.roundResult) {
-        if (onlyUnoBots) continue;
+        if (onlyUnoActions) continue;
         if (room.deadline !== null && room.deadline <= now) {
           this.nextRound(room);
           changed = true;
         }
         continue;
       }
-      const seat = this.members(room, board.turn);
-      if (!seat || (!seat.bot && !seat.connected)) continue;
-      const engine = this.games[room.game]!;
-      const expired = room.deadline !== null && room.deadline <= now;
-      const botTurn = seat.bot && room.match.botAt <= now;
-      if (!botTurn && (onlyUnoBots || !expired)) continue;
-      if (board.kind === "renk" && board.declarationUntil !== undefined) continue;
       try {
-        const action = botTurn
-          ? engine.bot(room.match.state)
-          : engine.timeout(room.match.state);
-        if (!action) throw new RuleError("no_automatic_action");
-        this.apply(room, board.turn, action);
+        if (board.kind === "renk" && board.vulnerable && board.declarationUntil !== undefined) {
+          if (now < board.declarationUntil) continue;
+          this.apply(room, board.vulnerable, { type: "unoPenalty" });
+        } else {
+          const seat = this.members(room, board.turn);
+          if (!seat || (!seat.bot && !seat.connected)) continue;
+          const expired = room.deadline !== null && room.deadline <= now;
+          const botTurn = seat.bot && botAt <= now;
+          if (!botTurn && (onlyUnoActions || !expired)) continue;
+          const engine = this.games[room.game]!;
+          const action = botTurn ? engine.bot(room.match.state) : engine.timeout(room.match.state);
+          if (!action) throw new RuleError("no_automatic_action");
+          this.apply(room, board.turn, action);
+        }
         if (
           room.status === "playing" &&
           room.deadline !== null &&

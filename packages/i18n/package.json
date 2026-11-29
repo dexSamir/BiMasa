@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/prompts.ts",
-    "./prompts": "./src/prompts.ts"
+    "./prompts": "./src/prompts.ts",
+    "./challenges": "./src/challenges.ts"
   },
   "dependencies": {
     "@bimasa/shared": "0.1.0"

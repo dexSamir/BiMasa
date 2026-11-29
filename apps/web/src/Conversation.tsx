@@ -3,6 +3,7 @@ import { Ban, ChevronDown, ChevronUp, Ellipsis, Flag, MessageCircle, Reply, Send
 import { useTranslation } from 'react-i18next'
 import type { Command, Message, Profile, RoomView } from '@bimasa/shared'
 import { prompts } from '@bimasa/i18n'
+import { challengeById } from '@bimasa/i18n/challenges'
 import { Avatar } from './Avatar'
 import { Dialog } from './Dialog'
 import './conversation.css'
@@ -10,7 +11,7 @@ import './conversation.css'
 export type RunCommand = (command: Command) => Promise<boolean>
 const reactions = ['👏', '💚', '😄', '✨']
 const emojis = ['😀', '😄', '😂', '😉', '🥳', '😮', '🤔', '👋', '👍', '👏', '🙌', '💚', '❤️', '✨', '🎉', '🔥']
-const quickMessages = ['hello', 'niceMove', 'goodGame', 'surprise', 'oneMore'] as const
+const quickMessages = ['hello', 'niceMove', 'goodGame', 'surprise', 'almost', 'revengeMessage', 'oneMore', 'thankYou'] as const
 
 export function ReportDialog({ onClose, onReport }: { onClose: () => void; onReport: (reason: string) => Promise<boolean> }) {
   const { t } = useTranslation()
@@ -234,7 +235,16 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
               {quoting ? <><strong>{quoting.author.nickname}</strong><span>{quoting.text}</span></> : t('quoteUnavailable')}
             </blockquote>}
             {message.prompt !== undefined && <blockquote>{prompts[message.prompt]?.text[language]}</blockquote>}
+            {message.challenge && <blockquote>{challengeById[message.challenge.promptId]?.text[language]}</blockquote>}
             <p>{message.text}</p>
+            {message.challenge && !mine && <div className="challenge-message-actions">
+              <button type="button" className="quiet-button challenge-follow-up" onClick={() => {
+                startReply(message)
+                if (!text.trim()) typing(t('challengeWhy'))
+              }}>{t('challengeFollowUp')}</button>
+              <button type="button" className="quiet-button challenge-follow-up" aria-expanded={reactionMenu === message.id}
+                onClick={() => setReactionMenu(reactionMenu === message.id ? null : message.id)}><Smile size={15}/>{t('react')}</button>
+            </div>}
             <div className="message-meta">
               <time dateTime={new Date(message.time).toISOString()}>{formatter.format(message.time)}</time>
               <button type="button" className="icon-button message-menu-button" title={t('messageActions')} aria-label={t('messageActions')} aria-expanded={messageMenu === message.id}

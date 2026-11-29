@@ -1,4 +1,4 @@
-import type { OkeyWinningHand } from '../../shared/src/index';
+import type { OkeyWinningHand, Tile } from '../../shared/src/index';
 import { effectiveFace, isOkey, jokerFace, publicTile, tileColors, type JokerFace, type NumberedTile, type PhysicalTile } from './tiles';
 
 export type WinningKind = 'melds' | 'pairs';
@@ -40,6 +40,74 @@ function groupsContainingEachFace(): number[][][] {
 }
 
 const meldsByFace = groupsContainingEachFace();
+const meldPatterns = [...new Set(meldsByFace.flat())];
+
+type Suggestion = { tiles: number[]; mask: number };
+type GroupPlan = { groups: Suggestion[]; complete: number; paired: number; lengthScore: number };
+
+export function suggestOkeyGroups(tiles: readonly Tile[], joker: JokerFace): Tile[][] {
+  const faces = tiles.map(tile => tile.joker ? -1 : faceIndex(tile.color === null ? joker : { color: tile.color, number: tile.number! }));
+  const byFace = Array.from({ length: faceCount }, (_, face) => faces.flatMap((value, index) => value === face ? [index] : []));
+  const wild = faces.flatMap((face, index) => face < 0 ? [index] : []);
+  const candidates = new Map<number, Suggestion>();
+  function add(tiles: number[], mask: number) {
+    if (!candidates.has(mask)) candidates.set(mask, { tiles, mask });
+  }
+
+  for (const pattern of meldPatterns) {
+    if (pattern.filter(face => !byFace[face]!.length).length > wild.length) continue;
+    const matching = pattern.map(face => [...byFace[face]!, ...wild]);
+    function assign(offset: number, chosen: number[], mask: number) {
+      if (offset === matching.length) {
+        add(chosen, mask);
+        return;
+      }
+      for (const index of matching[offset]!) {
+        const bit = 1 << index;
+        if (!(mask & bit)) assign(offset + 1, [...chosen, index], mask | bit);
+      }
+    }
+    assign(0, [], 0);
+  }
+
+  for (const [first, face] of faces.entries()) {
+    for (let second = first + 1; second < faces.length; second++) {
+      const other = faces[second]!;
+      const sameRank = face % ranks === other % ranks;
+      const sameColor = Math.floor(face / ranks) === Math.floor(other / ranks);
+      const distance = Math.abs(face - other);
+      if (face < 0 || other < 0 || sameRank || (sameColor && (distance === 1 || distance === 12))) {
+        add(distance === 12 && sameColor && face < other ? [second, first] : [first, second], (1 << first) | (1 << second));
+      }
+    }
+  }
+
+  const anchored = tiles.map((_, index) => [...candidates.values()].filter(candidate => candidate.mask & (1 << index)));
+  const memo = new Map<number, GroupPlan>([[0, { groups: [], complete: 0, paired: 0, lengthScore: 0 }]]);
+  // The deal contains at most 15 physical tiles. Each bit marks one still available to a group.
+  function plan(available: number): GroupPlan {
+    const cached = memo.get(available);
+    if (cached) return cached;
+    const anchor = available & -available;
+    let best = plan(available ^ anchor);
+    for (const candidate of anchored[31 - Math.clz32(anchor)]!) {
+      if ((candidate.mask & available) !== candidate.mask) continue;
+      const rest = plan(available ^ candidate.mask);
+      const size = candidate.tiles.length;
+      const complete = rest.complete + (size >= 3 ? size : 0);
+      const paired = rest.paired + (size === 2 ? size : 0);
+      const lengthScore = rest.lengthScore + size * size;
+      const improvement = complete - best.complete || paired - best.paired || lengthScore - best.lengthScore;
+      if (improvement > 0) best = { groups: [candidate, ...rest.groups], complete, paired, lengthScore };
+    }
+    memo.set(available, best);
+    return best;
+  }
+
+  return [...plan((1 << tiles.length) - 1).groups]
+    .sort((a, b) => b.tiles.length - a.tiles.length)
+    .map(group => group.tiles.map(index => tiles[index]!));
+}
 
 function partitionIntoMelds(counts: number[], wildcards: number, size: number): number[][] | null {
   const failed = new Set<string>();

@@ -172,20 +172,17 @@
 .table-surface.renk-table .spatial-seats li.seat-affected { border-color: var(--effect-ink, #f8c181); box-shadow: 0 0 0 1px var(--effect-ink, #f8c181); }
 .renk-table .table-direction svg { display: block; }
 .renk-table .table-direction[data-direction="-1"] { scale: -1 1; }
-.renk-table .seat-turn .seat-avatar::after {
-  content: ''; position: absolute; top: 50%; left: -10px; width: 7px; height: 10px; translate: 0 -50%;
-  clip-path: polygon(0 0, 100% 50%, 0 100%); background: #e1ffa9; pointer-events: none;
-}
-
 .uno-controls { justify-content: center; margin: 12px 0 0; }
 .uno-controls:empty { display: none; }
 .uno-game .hand-heading { margin: 8px 0 0; }
+.uno-hand-actions { display: flex; align-items: center; gap: 8px; }
+.button.uno-call { padding-inline: 12px; border-color: #e6bd64; background: #ffdb85; color: #30240b; font-weight: 850; }
+.button.uno-call[aria-pressed=true] { border-color: #437945; background: #d8edab; color: #213621; box-shadow: inset 0 0 0 1px #437945; }
 .uno-game .card-hand { min-height: 98px; padding: 12px 6px 15px; }
 .uno-game .card-hand.fan { justify-content: safe center; gap: 1px; }
 .uno-game .card-hand.fan .piece-target + .piece-target { margin-inline-start: -5px; }
 .uno-game .card-hand .renk-card { animation: none; }
 .uno-game .card-hand .renk-card.playable { translate: 0 -5px; outline: 2px solid #bdeb91; outline-offset: 1px; box-shadow: 0 5px 9px #091b126b; }
-.uno-game .card-hand .renk-card.play-pending { translate: 0 -9px; outline: 2px dashed var(--focus); outline-offset: 2px; }
 .uno-game:has(.seat-south.seat-turn) .card-hand .renk-card:not(.playable) { filter: saturate(.74); }
 .uno-game .card-hand .renk-card[aria-pressed=true] { translate: 0 -6px; outline: 2px solid var(--focus); outline-offset: 2px; }
 .uno-game .card-hand .piece-target:focus-within, .uno-game .card-hand .piece-target:has([aria-pressed=true]) { z-index: 3; }
@@ -298,7 +295,9 @@
   .renk-table .many-seats .uno-opponent-card + .uno-opponent-card { margin-left: clamp(-12px, calc(4px - var(--shown) * 2px), -4px); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .renk-table .seat-turn .seat-avatar::after { animation: uno-turn-in 140ms ease-out; }
   .uno-aftergame { animation: uno-turn-in 185ms ease-out; }
   @keyframes uno-turn-in { from { opacity: 0; translate: 0 3px; } }
 }
+
+.card-hand .piece-parked { visibility: hidden; }
+.renk-table .pending-discard { position: relative; z-index: 4; }

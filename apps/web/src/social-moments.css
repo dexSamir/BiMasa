@@ -1,0 +1,41 @@
+.moment-card { display: grid; gap: 11px; padding: clamp(13px, 3vw, 20px); border: 1px solid var(--border); border-radius: 15px; background: var(--surface); color: var(--text); min-width: 0; }
+.moment-card h2, .moment-card h3, .moment-common { display: flex; align-items: center; gap: 7px; }
+.moment-card h2 { font-size: clamp(17px, 3vw, 23px); }
+.moment-card :is(h2, h3) svg, .moment-common svg { flex: none; color: var(--accent); }
+.moment-card p { overflow-wrap: anywhere; }
+.moment-card .play-controls { margin: 0; }
+.moment-common { color: var(--muted); font-size: 13px; }
+.moment-answer { display: grid; gap: 7px; }
+.moment-composer { display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; }
+.moment-answer-label { font-size: 12px; font-weight: 700; color: var(--muted); }
+.moment-composer input { min-width: 0; width: 100%; min-height: 44px; padding: 7px 11px; border: 1px solid var(--field-border); border-radius: 11px; background: var(--bg); color: var(--text); }
+.moment-options { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.moment-options .button, .moment-options .icon-button, .moment-composer .icon-button { min-height: 44px; }
+.moment-options .icon-button { min-width: 44px; }
+.moment-options [aria-pressed=true] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+.challenge-card { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); margin-block: 8px; }
+.challenge-question { font-size: clamp(16px, 3vw, 20px); font-weight: 740; }
+.challenge-categories { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.challenge-categories .button { flex-direction: column; white-space: normal; min-height: 65px; padding: 5px; text-align: center; overflow-wrap: anywhere; }
+.challenge-categories .button svg { color: var(--accent); flex: none; }
+.moment-decline { justify-self: start; }
+.moment-reaction-bubble { position: absolute; z-index: 5; top: -12px; inset-inline-end: -9px; display: grid; place-items: center; width: 32px; height: 32px; pointer-events: none; border: 1px solid var(--border); border-radius: 50%; background: var(--surface); color: var(--text); }
+.lobby-seat .moment-reaction-bubble { top: 0; inset-inline-end: 15%; }
+.moment-reaction-picker { display: grid; gap: 4px; }
+.social-moment-turn { width: min(100%, 520px); margin: 6px 0; color: var(--muted); }
+.social-moment-turn summary { width: fit-content; cursor: pointer; padding-block: 9px; }
+.social-moment-turn .moment-card { margin-top: 4px; }
+.moment-challenge-setting { display: inline-flex; align-items: center; gap: 7px; margin-block: 5px 9px; color: var(--muted); min-height: 36px; }
+.moment-challenge-setting input { width: 16px; height: 16px; accent-color: var(--accent); }
+.message-content .challenge-follow-up { color: inherit; text-decoration: underline; min-height: 28px; }
+@media (max-width: 430px) {
+  .moment-composer { grid-template-columns: minmax(0, 1fr) auto; }
+  .moment-composer .button { grid-column: 1 / -1; justify-self: stretch; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .moment-reaction-bubble { animation: moment-pop 180ms ease-out both; }
+  @keyframes moment-pop { from { opacity: 0; scale: .78; translate: 0 3px; } }
+}
+.lobby-player-action { position: absolute; inset: 1px 0; width: 100%; border-radius: 10px; background: transparent; }
+.lobby-player-action:hover { box-shadow: inset 0 0 0 1px #bdefa270; }
+.challenge-message-actions { display: flex; flex-wrap: wrap; gap: 2px 9px; }

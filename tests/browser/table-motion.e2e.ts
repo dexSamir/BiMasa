@@ -87,7 +87,7 @@ test('authoritative Renk flights conceal draws, respect reduced motion and do no
     ]);
     expect((await trace(actor.page)).some(move => move.kind === 'draw')).toBe(false);
     const observed = renkBoard(await observer.wire.wait(view => (view.room?.board?.version ?? 0) > version));
-    expect(observed.move).toEqual({action:'draw',actor:actor.wire.view.profile.id,version:observed.version,draws:[{player:actor.wire.view.profile.id,count:1}]});
+    expect(observed.move).toEqual({action:'draw',actionId:command.actionId,actor:actor.wire.view.profile.id,version:observed.version,draws:[{player:actor.wire.view.profile.id,count:1}]});
     expect(await actor.wire.command(command)).toEqual({ok:true});
     const width = 390;
     await observer.page.setViewportSize({width,height:844});
@@ -195,7 +195,7 @@ test('UNO duel matchmaking, paused timer, and special-card effects track confirm
       }
 
       const toneCount = (await tones(observer.page)).length;
-      if (state.hand.length === 2) await actor.page.getByRole('button', { name: 'Last card!' }).click();
+      if (state.hand.length === 2) await actor.page.getByRole('button', { name: 'UNO!', exact: true }).click();
       await actor.page.locator(`[data-piece-id="${card.id}"]`).click();
       await actor.page.getByRole('button', { name: 'Play card', exact: true }).click();
       if (!card.color) {

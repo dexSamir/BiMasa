@@ -41,6 +41,7 @@ export function animateTableMove(
   move: TableMove,
   local: string,
   startDelay = 0,
+  alreadyPresented = false,
 ) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const animations: Animation[] = [];
@@ -142,12 +143,12 @@ export function animateTableMove(
   const actor = move.actor;
   if (actor && (move.action === 'play' || move.action === 'discard' || move.action === 'finish')) {
     const from = actor === local ? previous(before?.pieces.get(localRemovals[0]?.id ?? '')) ?? seat(actor) : previous(before?.opponents.get(actor)) ?? hand(actor);
-    const to = (board.kind === 'okey' ? discard(actor) : pile?.querySelector<HTMLElement>('.renk-card') ?? pile) ?? pile ?? previous(before?.central) ?? seat(actor);
+    const to = (board.kind === 'okey' ? (move.action === 'finish' ? find('[data-okey-finish] .okey-piece-target, [data-okey-finish]') : null) ?? discard(actor) : pile?.querySelector<HTMLElement>('.renk-card') ?? pile) ?? pile ?? previous(before?.central) ?? seat(actor);
     const card = move.card;
     const tile = board.kind === 'okey' ? board.discards[actor]?.at(-1) ?? board.winningHand?.discard : undefined;
     const symbols = {skip: '⊘', reverse: '↔', draw2: '+2', wild: '✦', wild4: '+4', number: ''};
     const face = card ? card.kind === 'number' ? String(card.number ?? '') : symbols[card.kind] : tile ? String(tile.number ?? '★') : undefined;
-    fly(from, to, 0, face, card?.color ?? tile?.color ?? (tile && board.kind === 'okey' ? board.joker.color ?? undefined : undefined));
+    if (!alreadyPresented) fly(from, to, 0, face, card?.color ?? tile?.color ?? (tile && board.kind === 'okey' ? board.joker.color ?? undefined : undefined));
     if (move.skipped) highlight(seat(move.skipped), true);
     if (move.penaltyTarget && !move.draws?.some(draw => draw.player === move.penaltyTarget)) highlight(seat(move.penaltyTarget), true);
     if (card?.kind === 'reverse' && move.direction) {
@@ -162,6 +163,7 @@ export function animateTableMove(
   }
   if (move.action === 'chooseColor') highlight(find('.active-color'), true);
   for (const draw of move.draws ?? []) {
+    if (alreadyPresented && draw.player === local && (move.action === 'draw' || move.action === 'take')) continue;
     const from = move.fromDiscard && draw.player === actor
       ? previous(before?.discard.get(move.fromDiscard)) ?? discard(move.fromDiscard) ?? previous(before?.central)
       : stock ?? previous(before?.stock);

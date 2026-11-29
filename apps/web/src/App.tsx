@@ -84,6 +84,7 @@ export function App() {
   const [busy, setBusy] = useState(false)
   const processing = useRef(false)
   const gameProcessing = useRef(false)
+  const [gameplayError, setGameplayError] = useState('')
   const [gameplayState, setGameplayState] = useState<'idle' | 'sending' | 'synchronizing' | 'confirmed' | 'rejected'>('idle')
   const [error, setError] = useState('')
   const [online, setOnline] = useState<number | null>(null)
@@ -99,7 +100,7 @@ export function App() {
   const visited = useRef(false)
   const { session, connected, expired, direct, invite, setInvite, clockOffset } = useConnection(profile)
   const room = session?.room
-  useEffect(() => setGameplayState('idle'), [room?.id])
+  useEffect(() => { setGameplayState('idle'); setGameplayError('') }, [room?.id])
   const current = session?.profile ?? profile
   useEffect(() => { setDrafts({}) }, [current?.id, expired])
   const socialFocus = useRef<HTMLElement | null>(null)
@@ -215,6 +216,7 @@ export function App() {
       if (gameProcessing.current) return false
       gameProcessing.current = true
       setGameplayState('sending')
+      setGameplayError('')
       try {
         let result = await sendCommand(value)
         if (!result.ok && result.error === 'ack_timeout') {
@@ -224,7 +226,7 @@ export function App() {
         if (result.ok) setGameplayState('confirmed')
         else {
           setGameplayState('rejected')
-          setError(result.error)
+          setGameplayError(result.error)
         }
         return result.ok
       } finally {
@@ -299,7 +301,7 @@ export function App() {
 
   async function findNew() {
     if (!room) return
-    const options: QueueOptions = { game: room.game, mode: room.mode, capacity: room.capacity, chat: room.chat, language: room.language, length: room.length }
+    const options: QueueOptions = { game: room.game, mode: room.mode, capacity: room.capacity, chat: room.chat, challenges: room.challenges, language: room.language, length: room.length }
     if (await sendCommand({ type: 'room.leave' }).then(({ ok }) => ok)) {
       await send({ type: 'queue.join', ...options })
     }
@@ -377,11 +379,11 @@ export function App() {
         </section>
       </main> : roomActive
         ? <Suspense fallback={<main id="main" className="site-main isolated" role="status">{t('loading')}</main>}>
-          <Table key={room.id} room={room} player={current} friends={session.friends} requests={session.requests} language={language} command={send} busy={busy} gameplayBusy={gameplayState === 'sending' || gameplayState === 'synchronizing' || !connected} gameplayState={connected ? gameplayState : 'reconnecting'} clockOffset={clockOffset} findNew={() => { void findNew() }} openDirect={player => show({ kind:'direct', player })} lobbyTransition={method => {
-            const options = { game: room.game, mode: room.mode, capacity: room.capacity, chat: room.chat, language: room.language, length: room.length }
+          <Table key={room.id} room={room} player={current} friends={session.friends} requests={session.requests} language={language} command={send} busy={busy} gameplayBusy={gameplayState === 'sending' || gameplayState === 'synchronizing' || !connected} gameplayState={connected ? gameplayState : 'reconnecting'} gameplayError={gameplayError} clockOffset={clockOffset} findNew={() => { void findNew() }} openDirect={player => show({ kind:'direct', player })} lobbyTransition={method => {
+            const options = { game: room.game, mode: room.mode, capacity: room.capacity, chat: room.chat, challenges: room.challenges, language: room.language, length: room.length }
             void (async () => {
               if (!await send({ type: 'queue.cancel' })) return
-              if (method === 'practice') await send({ ...options, type: 'room.practice' })
+              if (method === 'practice') await send({ ...options, type: 'room.practice', challenges: false })
               else if (method === 'invite') {
                 if (await send({ ...options, type: 'room.create' })) show({ kind: 'friends' })
               } else show({ kind: 'setup', method, game: options.game })
@@ -397,7 +399,7 @@ export function App() {
               const options = session.queue!
               void (async () => {
                 if (!await send({ type: 'queue.cancel' })) return
-                if (method === 'practice') await send({ ...options, type: 'room.practice' })
+                if (method === 'practice') await send({ ...options, type: 'room.practice', challenges: false })
                 else if (method === 'invite') {
                   if (await send({ ...options, type: 'room.create' })) show({ kind: 'friends' })
                 } else show({ kind: 'setup', method, game: options.game })
