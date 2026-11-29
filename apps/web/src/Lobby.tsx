@@ -5,6 +5,11 @@ import {
   Copy,
   DoorOpen,
   Hash,
+  ChevronDown,
+  Gamepad2,
+  Globe2,
+  Layers3,
+  Trophy,
   LoaderCircle,
   MessageCircle,
   Play,
@@ -24,6 +29,7 @@ import {
 } from "@bimasa/shared";
 import { Avatar } from "./Avatar";
 import type { PlayMethod } from "./Landing";
+import "./matchmaking.css";
 
 export const languageNames: Record<Language, string> = {
   tr: "Türkçe",
@@ -35,6 +41,29 @@ const optionsByGame: Record<GameId, ModeId[]> = {
   renk: ["duel", "trio", "classic", "teams"],
   okey: ["classic", "teams"],
 };
+
+const seating: Record<ModeId, readonly [number, number][]> = {
+  duel: [[32, 8], [32, 40]],
+  trio: [[32, 8], [12, 34], [52, 34]],
+  classic: [[32, 7], [55, 24], [32, 41], [9, 24]],
+  teams: [[32, 7], [55, 24], [32, 41], [9, 24]],
+};
+
+function SeatingPreview({ mode }: { mode: ModeId }) {
+  return <svg className="seating-preview" viewBox="0 0 64 48" aria-hidden="true">
+    <rect x="16" y="13" width="32" height="22" rx="10" className="seating-table" />
+    <rect x="28" y="20" width="6" height="9" rx="1" transform="rotate(-16 31 24)" className="seating-card" />
+    <rect x="33" y="20" width="6" height="9" rx="1" transform="rotate(16 36 24)" className="seating-card" />
+    {seating[mode].map(([x, y], index) => <g
+      key={index}
+      transform={`translate(${x} ${y})`}
+      className={mode === "teams" && index % 2 ? "seating-other-team" : "seating-player"}
+    >
+      <circle r="6.5" />
+      <path d="M-3.6 3a3.7 3.1 0 0 1 7.2 0M0-2.7h.01" />
+    </g>)}
+  </svg>;
+}
 
 export function GameSetup({
   game,
@@ -59,22 +88,20 @@ export function GameSetup({
 
   return (
     <form
-      className="form-stack"
+      className="form-stack matchmaking-form"
+      aria-busy={busy}
       onSubmit={(event) => {
         event.preventDefault();
         onStart({ game, mode, chat, language: chatLanguage, length });
       }}
     >
-      <div className="setup-summary">
+      <div className="matchmaking-game">
         <img src={`/art/${game}.svg`} width="112" height="70" alt="" />
-        <div>
-          <strong>{t(game)}</strong>
-          <span>{t(`${game}Desc`)}</span>
-        </div>
+        <strong>{t(game)}</strong>
       </div>
       <fieldset>
         <legend>{t("mode")}</legend>
-        <div className="segmented mode-options">
+        <div className="segmented mode-options visual-seating">
           {optionsByGame[game].map((option) => (
             <label key={option}>
               <input
@@ -84,7 +111,7 @@ export function GameSetup({
                 checked={mode === option}
                 onChange={() => setMode(option)}
               />
-              <span>{t(option)}</span>
+              <span><SeatingPreview mode={option} />{t(option)}</span>
             </label>
           ))}
         </div>
@@ -101,7 +128,7 @@ export function GameSetup({
                 checked={length === option}
                 onChange={() => setLength(option)}
               />
-              <span>{t(`${option}Match`)}</span>
+              <span>{option === "quick" ? <Layers3 size={17} aria-hidden="true" /> : <Trophy size={17} aria-hidden="true" />}{t(`${option}Match`)}</span>
             </label>
           ))}
         </div>
@@ -120,7 +147,7 @@ export function GameSetup({
                   onChange={() => setChat(true)}
                 />
                 <span>
-                  <MessageCircle size={16} />
+                  <MessageCircle size={17} aria-hidden="true" />
                   {t("chatEnabled")}
                 </span>
               </label>
@@ -131,12 +158,13 @@ export function GameSetup({
                   checked={!chat}
                   onChange={() => setChat(false)}
                 />
-                <span>{t("gameOnly")}</span>
+                <span><Gamepad2 size={17} aria-hidden="true" />{t("gameOnly")}</span>
               </label>
             </div>
           </fieldset>
           {chat && (
-            <label className="field">
+            <label className="matchmaking-language">
+              <Globe2 size={17} aria-hidden="true" />
               <span>{t("chatLanguage")}</span>
               <select
                 value={chatLanguage}
@@ -153,11 +181,12 @@ export function GameSetup({
                   </option>
                 ))}
               </select>
+              <ChevronDown size={15} aria-hidden="true" />
             </label>
           )}
         </>
       )}
-      <button className="button primary full-width" disabled={busy}>
+      <button className="button primary full-width matchmaking-submit" disabled={busy}>
         {busy ? (
           <LoaderCircle size={18} className="spinner" />
         ) : (

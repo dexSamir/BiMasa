@@ -20,6 +20,13 @@ test('the production page serves its JavaScript and CSS assets', async ({ reques
     const asset = await request.get(path);
     expect(asset.status(), path).toBe(200);
     expect(asset.headers()['content-type']).toContain(extension === 'js' ? 'javascript' : 'text/css');
+    if (extension === 'css') {
+      const css = await asset.text();
+      expect(css).not.toContain('data:font/');
+      const fonts = new Set([...css.matchAll(/url\((\/assets\/[^)]+\.woff2)\)/g)].map(([, font]) => font));
+      expect(fonts.size).toBeGreaterThan(0);
+      for (const font of fonts) expect((await request.get(font)).ok(), font).toBe(true);
+    }
   }
 });
 

@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowRight, Clock3, DoorOpen, Download, Ellipsis, Flag, Heart, MessageCircle, RotateCw, Sparkles, Trophy, UserRoundPlus, Volume2, VolumeX } from 'lucide-react'
+import { Ban, Repeat2, ArrowRight, Clock3, DoorOpen, Download, Ellipsis, Check, Clock, House, Flag, Heart, MessageCircle, RotateCw, Sparkles, Trophy, UserRoundPlus, Volume2, VolumeX } from 'lucide-react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
-import type { Friend, GameAction, GameResult, GameView, Language, Profile, RoomView, Seat } from '@bimasa/shared'
+import type { Friend, FriendRequest, GameAction, GameResult, GameView, Language, Profile, RoomView, Seat } from '@bimasa/shared'
 import { prompts } from '@bimasa/i18n'
 import { Avatar } from './Avatar'
 import { BlockButton, ReportDialog, RoomChat, type RunCommand } from './Conversation'
@@ -10,7 +10,9 @@ import { Dialog } from './Dialog'
 import { OkeyBoard, RenkBoard, WinningRack } from './GameBoards'
 import { WaitingRoom } from './Lobby'
 import { animateTableMove, readTableMotion, type TableMotionFrame } from './table-motion'
+import { AvatarClock, OpponentHand } from './UnoPieces'
 import './table.css'
+import './uno.css'
 
 const audioEnabled = () => localStorage.getItem('bimasa.sound') === 'on'
 let audio: AudioContext | undefined
@@ -182,11 +184,56 @@ function PlayerMenu({ player, close, command, aftergame, liked, isFriend }: {
   </Dialog>
 }
 
-function Aftergame({ room, player, command, language, openChat, friends, findNew }: {
-  room: RoomView; player: Profile; command: RunCommand; language: Language; openChat: (prompt?: number) => void; friends: Friend[]; findNew: () => void
+function UnoResults({ room, player, friends, requests, command, busy, openPlayer }: {
+  room: RoomView; player: Profile; friends: Friend[]; requests: FriendRequest[];
+  command: RunCommand; busy: boolean; openPlayer: (seat: Seat) => void
+}) {
+  const { t } = useTranslation()
+  const winners = room.board?.result?.winners ?? []
+  return <ul className="uno-results" aria-label={t('scores')}>
+    {room.players.map(seat => {
+      const won = winners.includes(seat.id)
+      const liked = room.liked.includes(seat.id)
+      const friend = friends.some(item => item.id === seat.id)
+      const request = requests.find(item => item.player.id === seat.id)
+      const unavailable = room.connectionUnavailable?.includes(seat.id)
+      const humanOpponent = !seat.bot && seat.id !== player.id
+      const connectLabel = unavailable ? 'connectionUnavailable'
+        : friend ? liked ? 'connectionMutual' : 'friends'
+        : request?.incoming ? 'friendAccept'
+        : liked || request ? 'requestPending'
+        : 'friendRequest'
+      const actionable = !unavailable && !friend && (!liked && !request || request?.incoming)
+      return <li key={seat.id} className={won ? 'uno-result-winner' : ''}>
+        <Avatar animal={seat.avatar} size={40}/>
+        <div className="uno-result-name">
+          <strong>{seat.nickname}</strong>
+          <small>{[
+            won ? t('matchWinner') : null,
+            seat.bot ? t('bot') : null,
+            room.length === 'standard' ? t('matchPoints', { count: room.board?.scores[seat.id] ?? 0 }) : null,
+          ].filter(Boolean).join(' · ')}</small>
+        </div>
+        {humanOpponent && <div className="uno-result-controls">
+          <button type="button" className="button secondary uno-connect" disabled={!actionable || busy}
+            onClick={() => { void command({ type: request?.incoming ? 'friend.accept' : 'social.like', player: seat.id }) }}>
+            {friend ? <Check size={16}/> : unavailable ? <Ban size={16}/> : !actionable ? <Clock size={16}/> : <UserRoundPlus size={16}/>}
+            {t(connectLabel)}
+          </button>
+          <button type="button" className="icon-button" title={t('playerActions', { name: seat.nickname })} aria-label={t('playerActions', { name: seat.nickname })} onClick={() => openPlayer(seat)}><Ellipsis size={18}/></button>
+        </div>}
+      </li>
+    })}
+  </ul>
+}
+
+function Aftergame({ room, player, command, language, openChat, friends, requests, findNew, openPlayer, busy, goHome }: {
+  room: RoomView; player: Profile; command: RunCommand; language: Language; openChat: (prompt?: number) => void; friends: Friend[]; requests: FriendRequest[]; findNew: () => void; openPlayer: (seat: Seat) => void; busy: boolean; goHome: () => void
 }) {
   const { t } = useTranslation()
   const result = room.board?.result
+  const uno = room.game === 'renk'
+  const canRematch = room.players.length === room.capacity
   const kind = result?.winners.length
     ? result.winners.includes(player.id) ? 'winner' : 'revenge'
     : 'icebreaker'
@@ -201,14 +248,14 @@ function Aftergame({ room, player, command, language, openChat, friends, findNew
   const switchVote = room.switchVotes?.[player.id]
   const humanCount = room.players.filter(seat => !seat.bot && seat.connected).length
   const switchCount = Object.values(room.switchVotes ?? {}).filter(game => game === nextGame).length
-  return <div className="aftergame lounge">
+  return <div className={`aftergame lounge ${uno ? "uno-aftergame" : ""}`}>
     <div className="result-heading"><div className="result-emblem"><Trophy size={34}/></div>
       <h1>{t('aftergame')}</h1><p>{roomTitle(result, room, t)}</p>
     </div>
-    {room.board && <ScoreList board={room.board} room={room}/>}
+    {!uno && room.board && <ScoreList board={room.board} room={room}/>}
     {room.board?.kind === 'okey' && <WinningRack board={room.board} room={room}/>}
     {room.board?.kind === 'okey' && room.board.drawCause === 'no_stock_progress' && <p>{t('stalledHand')}</p>}
-    {finalRoundWinner && <p className="muted">{t('roundHighlight', { name: finalRoundWinner.nickname })}</p>}
+    {!uno && finalRoundWinner && <p className="muted">{t('roundHighlight', { name: finalRoundWinner.nickname })}</p>}
     {room.players.some(({ id }) => [0, 1, 2, 3].some((award) => room.awards[`${id}:${award}`])) && <ul className="score-list" aria-label={t('award')}>
       {room.players.flatMap((seat) => [0, 1, 2, 3].map((award) => {
         const count = room.awards[`${seat.id}:${award}`] ?? 0
@@ -216,19 +263,22 @@ function Aftergame({ room, player, command, language, openChat, friends, findNew
       }))}
     </ul>}
     <div className="after-actions">
-      {chatAvailable && <button className="button primary" onClick={() => { openChat(); void command({type:'room.stay'}) }}><MessageCircle size={17}/>{t('stayChat')}</button>}
+      {!uno && chatAvailable && <button className="button primary" onClick={() => { openChat(); void command({type:'room.stay'}) }}><MessageCircle size={17}/>{t('stayChat')}</button>}
       {room.canContinue ? <>
-        <button className="button secondary" disabled={requested} onClick={() => { void command({ type: 'room.continue' }) }}><RotateCw size={17}/>{t(requested ? 'rematchRequested' : 'casualContinue')}</button>
+        <button className={`button ${uno ? "primary" : "secondary"}`} disabled={requested || busy} onClick={() => { void command({ type: 'room.continue' }) }}><RotateCw size={17}/>{t(requested ? 'rematchRequested' : 'casualContinue')}</button>
         <button className="button secondary" disabled={room.groupRequeueVotes?.includes(player.id)} onClick={() => { void command({ type: 'room.requeue' }) }}>{t('groupRequeue')}</button>
-        </> : room.players.length === room.capacity && <button className={`button ${chatAvailable ? 'secondary' : 'primary'}`} disabled={requested} onClick={() => { void command({ type: 'room.rematch' }) }}><RotateCw size={17}/>{t(requested ? 'rematchRequested' : 'rematch')}</button>}
-      <button className="button secondary" onClick={findNew}><ArrowRight size={17}/>{t('findNew')}</button>
+        </> : canRematch && <button className={`button ${!uno && chatAvailable ? 'secondary' : 'primary'}`} disabled={requested || busy} onClick={() => { void command({ type: 'room.rematch' }) }}><RotateCw size={17}/>{t(requested ? 'rematchRequested' : 'rematch')}</button>}
+      {uno && chatAvailable && <button className={`button ${canRematch || room.canContinue ? 'secondary' : 'primary'}`} onClick={() => { openChat(); void command({ type: 'room.stay' }) }}><MessageCircle size={17}/>{t('stayChat')}</button>}
+      {uno && <button className="button secondary" disabled={busy} onClick={goHome}><House size={17}/>{t('leaveForHome')}</button>}
+      <button className={`button ${uno ? "quiet-button" : "secondary"}`} disabled={busy} onClick={findNew}><ArrowRight size={17}/>{t('findNew')}</button>
       <button className="quiet-button" onClick={() => resultCard(t('resultCard'), t(room.game), room.board)}><Download size={17}/>{t('shareResult')}</button>
     </div>
+    {uno && <UnoResults room={room} player={player} friends={friends} requests={requests} command={command} busy={busy} openPlayer={openPlayer}/>}
     {room.canContinue && <p className="muted">{t('casualConsent')}</p>}
     {chatAvailable && !room.canContinue && humanCount >= 2 && <button className="quiet-button" disabled={switchVote === nextGame} onClick={() => { void command({ type: 'room.switch', game: nextGame }) }}>
       {t('switchGame', { game: t(nextGame) })}{switchCount > 0 ? ` · ${switchCount}/${humanCount}` : ''}
     </button>}
-    {chatAvailable && room.players.some(seat => !seat.bot && seat.id !== player.id) && <section className="connection-card">
+    {!uno && chatAvailable && room.players.some(seat => !seat.bot && seat.id !== player.id) && <section className="connection-card">
       <h3><Heart size={17}/>{t('tableConnection')}</h3>
       <p>{t('connectionHint')}</p>
       <ul>{room.players.filter(seat => !seat.bot && seat.id !== player.id).map(seat => {
@@ -248,9 +298,9 @@ function Aftergame({ room, player, command, language, openChat, friends, findNew
   </div>
 }
 
-export default function Table({ room, player, friends, language, command, busy, gameplayBusy = false, gameplayState = 'idle', clockOffset = 0, findNew }: {
-  room: RoomView; player: Profile; friends: Friend[]; language: Language
-  command: RunCommand; busy: boolean; gameplayBusy?: boolean; gameplayState?: string; clockOffset?: number; findNew: () => void
+export default function Table({ room, player, friends, requests, language, command, busy, gameplayBusy = false, gameplayState = 'idle', clockOffset = 0, findNew, goHome }: {
+  room: RoomView; player: Profile; friends: Friend[]; requests: FriendRequest[]; language: Language
+  command: RunCommand; busy: boolean; gameplayBusy?: boolean; gameplayState?: string; clockOffset?: number; findNew: () => void; goHome: () => void
 }) {
   const { t } = useTranslation()
   const [sound, setSound] = useState(audioEnabled)
@@ -264,7 +314,7 @@ export default function Table({ room, player, friends, language, command, busy, 
   const previousStatus = useRef(room.status)
   const stopMotion = useRef<(() => void) | undefined>(undefined)
   const gameFrame = useRef<HTMLElement>(null)
-  const [moveCue, setMoveCue] = useState<{text:string; version:number} | null>(null)
+  const [moveCue, setMoveCue] = useState<{text:string; version:number; effect?: 'skip' | 'reverse' | 'draw2' | 'wild4' | 'wild'; target?: string} | null>(null)
   useEffect(() => () => stopMotion.current?.(), [])
   useLayoutEffect(() => {
     const previous = prior.current
@@ -274,6 +324,7 @@ export default function Table({ room, player, friends, language, command, busy, 
     if (!board || !frame || gameplayState === 'reconnecting') {
       stopMotion.current?.()
       prior.current = null
+      setMoveCue(null)
       return
     }
     if (previous?.board.version === board.version && previous.board.kind === board.kind) return
@@ -288,13 +339,28 @@ export default function Table({ room, player, friends, language, command, busy, 
     }
     stopMotion.current = animateTableMove(frame, previous, board, move, player.id)
     const name = room.players.find(seat => seat.id === move.actor)?.nickname
-    const key = move.action === 'play'
-      ? move.card?.kind === 'skip' ? 'playedSkip' : move.card?.kind === 'reverse' ? 'playedReverse' : 'playedCard'
+    const target = move.skipped ?? move.penaltyTarget
+    const targetName = room.players.find(seat => seat.id === target)?.nickname
+    const cardKind = move.card?.kind
+    const effect = cardKind === 'skip' && move.skipped ? 'skip'
+      : cardKind === 'reverse' && board.kind === 'renk' && previous?.board.kind === 'renk' && previous.board.direction !== board.direction ? 'reverse'
+      : cardKind === 'draw2' || cardKind === 'wild4' || cardKind === 'wild' ? cardKind
+      : move.action === 'chooseColor' ? 'wild'
+      : undefined
+    const color = board.kind === 'renk' && board.color ? t(board.color) : ''
+    const key = effect === 'skip' ? 'unoSkipped'
+      : effect === 'draw2' || effect === 'wild4' ? targetName ? 'unoPenaltyTarget' : 'unoPenalty'
+      : effect === 'wild' ? 'unoColorChanged'
+      : effect === 'reverse' ? 'playedReverse'
+      : move.action === 'play' ? 'playedCard'
       : move.action === 'draw' ? board.kind === 'renk' ? 'drewCard' : 'drewTile'
       : move.action === 'take' ? 'tookDiscard'
       : move.action === 'discard' || move.action === 'finish' ? 'discardedTile'
       : undefined
-    setMoveCue(key && name ? {text:t(key,{name}), version:board.version} : null)
+    setMoveCue(key ? {
+      text: t(key, { name, target: targetName, amount: effect === 'draw2' ? 2 : 4, color }),
+      version: board.version, effect, target,
+    } : null)
     if (sound) {
       if (move.completed) moveSound('finish')
       else if (move.action === 'take' || move.action === 'draw' || move.draws?.length) moveSound(board.kind === 'renk' ? 'draw' : 'tile')
@@ -302,6 +368,11 @@ export default function Table({ room, player, friends, language, command, busy, 
       else if (move.action === 'discard') moveSound('discard')
     }
   }, [board, gameplayState, player.id, room.players, room.status, sound, t])
+  useEffect(() => {
+    if (!moveCue) return
+    const timeout = window.setTimeout(() => setMoveCue(null), moveCue.effect ? 1700 : 1200)
+    return () => clearTimeout(timeout)
+  }, [moveCue])
   const active = room.status === 'playing' || room.status === 'aftergame'
 
   function gameAction(action: GameAction) {
@@ -331,7 +402,7 @@ export default function Table({ room, player, friends, language, command, busy, 
   const roomChat = room.chat && !room.practice
   function wrap(content: ReactNode) {
     return <div className={`room-layout ${roomChat ? 'with-chat' : ''} ${roomChat && chat ? 'chat-open' : ''}`}>{content}
-      {roomChat && <RoomChat foldOnTurn={foldOnTurn} setFoldOnTurn={(fold) => { setFoldOnTurn(fold); localStorage.setItem('bimasa.foldChat', fold ? 'yes' : 'no') }} promptReply={promptReply} clearPromptReply={() => setPromptReply(undefined)} historyRevision={chatRevision} room={room} player={player} command={command} open={chat} setOpen={setChat}/>}
+      {roomChat && <RoomChat foldOnTurn={foldOnTurn} setFoldOnTurn={(fold) => { setFoldOnTurn(fold); localStorage.setItem('bimasa.foldChat', fold ? 'yes' : 'no') }} promptReply={promptReply} clearPromptReply={() => setPromptReply(undefined)} historyRevision={chatRevision} connected={gameplayState !== 'reconnecting'} room={room} player={player} command={command} open={chat} setOpen={setChat}/>}
     </div>
   }
 
@@ -341,46 +412,71 @@ export default function Table({ room, player, friends, language, command, busy, 
     </div>)}
   </main>
 
+  const uno = room.game === 'renk'
+  const liveBoard = room.status === 'playing' && board && !board.roundResult
   const currentTurn = room.players.find(({ id }) => id === board?.turn)
+  const timerDeadline = gameplayState === 'reconnecting' ? null : room.deadline
+  const effect = moveCue?.effect
+    ? <p key={moveCue.version} className="uno-effect" data-effect={moveCue.effect} role="status">
+      {moveCue.effect === 'skip' ? <Ban size={17} aria-hidden="true"/>
+        : moveCue.effect === 'reverse' ? <Repeat2 size={17} aria-hidden="true"/>
+        : moveCue.effect === 'wild' ? <span className="uno-wild-mark" aria-hidden="true"><i/><i/><i/><i/></span>
+        : <strong aria-hidden="true">{moveCue.effect === 'draw2' ? '+2' : '+4'}</strong>}
+      {moveCue.text}
+    </p>
+    : null
   const seats = <ul className="table-seats spatial-seats">
         {room.players.map((_, index) => {
           const local = Math.max(0, room.players.findIndex(({ id }) => id === player.id))
           const seat = room.players[(local + index) % room.players.length]
           const position = room.players.length === 4 ? ['south', 'west', 'north', 'east'][index]
             : room.players.length === 3 ? ['south', 'west', 'east'][index] : ['south', 'north'][index]
+          const turn = Boolean(liveBoard && board?.turn === seat.id)
+          const count = board?.counts[seat.id] ?? 0
+          const opponent = seat.id !== player.id
+          const affected = Boolean(moveCue?.effect && moveCue.target === seat.id)
           const partner = room.mode === 'teams' && index === 2
-          return <li className={`seat-${position} ${board?.turn === seat.id && !board.roundResult ? 'seat-turn' : ''}`} key={seat.id} data-seat-id={seat.id}>
-          <Avatar animal={seat.avatar} size={33}/>
-          <div><strong>{seat.nickname}</strong><small>{seat.bot ? t('bot') + ' · ' : !seat.connected ? t('notOnline') + ' · ' : ''}{board ? t('playerPieces', { count: board.counts[seat.id] ?? 0 }) : ''}</small>{board?.move?.version === board?.version && board?.move?.declared && board.move.actor === seat.id &&
-            <span className="seat-effect" aria-label={t('motionDeclared')} title={t('motionDeclared')}><Flag size={14}/></span>}
-          {board?.move?.version === board?.version && board?.move?.skipped === seat.id &&
-            <span className="seat-effect" aria-label={t('motionSkipped')} title={t('motionSkipped')}>⊘</span>}
-          {partner && <small className="seat-partner">{t('partnerSeat')}</small>}{!seat.connected && <small><Timer deadline={seat.reconnectUntil ?? null} clockOffset={clockOffset}/></small>}</div>
-          {seat.id !== player.id && !seat.bot && <button className="icon-button" aria-label={t('playerActions', { name: seat.nickname })} onClick={() => setSelectedPlayer(seat)}><Ellipsis size={17}/></button>}
+          return <li className={`seat-${position} ${turn ? 'seat-turn' : ''} ${affected ? 'seat-affected' : ''}`} key={seat.id} data-seat-id={seat.id}>
+          <span className={uno ? 'seat-avatar' : undefined}>
+            <Avatar animal={seat.avatar} size={33}/>
+            {uno && turn && <AvatarClock deadline={timerDeadline} duration={room.turnDurationMs ?? 45_000} clockOffset={clockOffset}/>}
+          </span>
+          <div className="seat-info">
+            <strong title={seat.nickname}>{seat.nickname}</strong>
+            <small>{seat.bot ? t('bot') + ' · ' : !seat.connected ? t('notOnline') + ' · ' : ''}{board ? t(uno ? 'unoCardCount' : 'playerPieces', { count }) : ''}</small>
+            {board?.move?.version === board?.version && board?.move?.declared && board.move.actor === seat.id &&
+              <span className="seat-effect" aria-label={t('motionDeclared')} title={t('motionDeclared')}><Flag size={14}/></span>}
+            {affected && moveCue?.effect === 'skip' &&
+              <span className="seat-effect" aria-label={t('motionSkipped')} title={t('motionSkipped')}><Ban size={14}/></span>}
+            {partner && <small className="seat-partner">{t('partnerSeat')}</small>}
+            {!seat.connected && <small><Timer deadline={seat.reconnectUntil ?? null} clockOffset={clockOffset}/></small>}
+          </div>
+          {uno && liveBoard && opponent && <OpponentHand count={count}/>}
+          {opponent && !seat.bot && <button className="icon-button" aria-label={t('playerActions', { name: seat.nickname })} title={t('playerActions', { name: seat.nickname })} onClick={() => setSelectedPlayer(seat)}><Ellipsis size={17}/></button>}
         </li> })}
       </ul>
   return <main id="main" className="site-main table-main">
-    {wrap(<section ref={gameFrame} className="game-board">
+    {wrap(<section ref={gameFrame} className={`game-board ${uno ? "uno-game" : ""}`}>
       <header className="table-header">
         <div><span className="table-game-label">{t(room.game)} · {t(room.mode)}{room.practice || room.casualRestart ? ' · ' + t('practice') : ''}</span>
           {room.status !== 'aftergame' && <h1 role="status">{board
-            ? t(board.turn === player.id ? 'yourTurn' : 'otherTurn', { name: currentTurn?.nickname ?? '' })
+            ? t(uno && board.roundResult ? 'gameOver' : board.turn === player.id ? 'yourTurn' : 'otherTurn', { name: currentTurn?.nickname ?? '' })
             : t('gameStarting')}</h1>}
         </div>
         <div className="table-buttons">
-          {board && room.status === 'playing' && <Timer deadline={board.roundResult ? null : room.deadline} clockOffset={clockOffset}/>}
+          {!uno && board && room.status === 'playing' && <Timer deadline={board.roundResult ? null : room.deadline} clockOffset={clockOffset}/>}
           <button className="icon-button" onClick={toggleSound} aria-label={t(sound ? 'soundOff' : 'soundOn')} title={t(sound ? 'soundOff' : 'soundOn')}>{sound ? <Volume2 size={19}/> : <VolumeX size={19}/>}</button>
-          <button className="icon-button" onClick={() => { void command({ type: 'room.leave' }) }} disabled={busy} aria-label={t('leave')} title={t('leave')}><DoorOpen size={19}/></button>
+          {(!uno || room.status !== 'aftergame') && <button className="icon-button" onClick={() => { void command({ type: 'room.leave' }) }} disabled={busy} aria-label={t('leave')} title={t('leave')}><DoorOpen size={19}/></button>}
         </div>
       </header>
       {room.status === 'playing' && <div className="table-notices">
         <p className="game-receipt" role="status">{gameplayState !== 'idle' ? t(`action_${gameplayState}`) : ''}</p>
-        <p key={moveCue?.version} className="move-cue" role="status">{moveCue?.text}</p>
+        <p key={moveCue?.version} className="move-cue" role="status">{!effect && moveCue?.text}</p>
       </div>}
-      {room.status === 'aftergame' && <div className="result-seats">{seats}</div>}
-      {room.status === 'aftergame' ? <Aftergame room={room} player={player} command={command} language={language} openChat={openChat} friends={friends} findNew={findNew}/>
+      {!uno && room.status === 'aftergame' && <div className="result-seats">{seats}</div>}
+      {room.status === 'aftergame' ? <Aftergame room={room} player={player} command={command} language={language} openChat={openChat} friends={friends} requests={requests} findNew={findNew} openPlayer={setSelectedPlayer} busy={busy} goHome={goHome}/>
         : board && <>
-          {board.kind === 'renk' ? <RenkBoard clockOffset={clockOffset} board={board} room={room} player={player.id} action={gameAction} busy={gameplayBusy} seats={seats}/>
+          {board.kind === 'renk' ? <RenkBoard clockOffset={clockOffset} board={board} room={room} player={player.id} action={gameAction} busy={gameplayBusy} seats={seats} effect={effect}/>
             : <OkeyBoard board={board} room={room} action={gameAction} busy={gameplayBusy} seats={seats}/>}
           {board.roundResult && <div className="round-summary">
             <h2>{roomTitle(board.roundResult, room, t)}</h2>

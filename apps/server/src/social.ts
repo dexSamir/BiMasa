@@ -95,13 +95,20 @@ export class SocialRooms extends GameRooms {
 
   override view(room: Room, id: string): RoomView {
     const view = super.view(room, id);
+    const authors = new Set(room.messages.map(message => message.author.id));
+    const hiddenMessageAuthors = [...authors].filter(author => this.blocked(id, author) || room.mutedBy[id]?.includes(author));
     return {
       ...view,
       promptHidden: room.prompt !== null && this.hiddenPrompts.get(room)?.get(id) === room.prompt,
       messages: this.tableMessages(room, id).slice(-40),
+      ...(hiddenMessageAuthors.length > 0 && { hiddenMessageAuthors }),
       typing: Object.entries(room.typingUntil).filter(([other, until]) =>
         other !== id && until > this.now() && !this.blocked(id, other) && !room.mutedBy[id]?.includes(other)).map(([other]) => other),
       liked: room.likedBy[id] ?? [],
+      ...(room.status === 'aftergame' && {
+        connectionUnavailable: room.players.filter(seat => !seat.bot && seat.id !== id &&
+          this.blocked(id, seat.id)).map(seat => seat.id),
+      }),
       revengeRepresentative: room.revengeRepresentative,
       revengeVote: room.revengeVotes[id],
     };

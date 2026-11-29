@@ -37,7 +37,7 @@ const copy = {
   join: ["Kodla katıl", "Kodla qoşul", "Join with a code"],
   chooseTable: ["Masanı seç", "Masanı seç", "Pick a table"],
   chooseGame: ["Oyun seç", "Oyun seç", "Choose a game"],
-  renk: ["Renk", "Rəng", "Renk"],
+  renk: ["UNO", "UNO", "UNO"],
   okey: ["Okey", "Okey", "Okey"],
   renkCat: ["Kart oyunu", "Kart oyunu", "Card game"],
   okeyCat: ["Taş oyunu", "Daş oyunu", "Tile game"],

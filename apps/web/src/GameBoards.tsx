@@ -12,9 +12,7 @@ import {
 import {
   ArrowDownUp,
   ArrowLeft,
-  ArrowLeftRight,
   ArrowRight,
-  Ban,
   ChevronDown,
   Circle,
   Flag,
@@ -39,50 +37,9 @@ import type {
   TileColor,
 } from "@bimasa/shared";
 import { Dialog } from "./Dialog";
+import { UnoFace, unoColorMarks } from "./UnoPieces";
 
 const colors: Color[] = ["red", "yellow", "green", "blue"];
-const symbols = {
-  red: "◆",
-  yellow: "■",
-  green: "●",
-  blue: "▲",
-  black: "✦",
-  wild: "✦",
-};
-
-function CardMark({ card }: { card: Card }) {
-  switch (card.kind) {
-    case "number":
-      return card.number;
-    case "skip":
-      return <Ban aria-hidden="true" />;
-    case "reverse":
-      return <ArrowLeftRight aria-hidden="true" />;
-    case "draw2":
-      return "+2";
-    case "wild":
-      return <Sparkles aria-hidden="true" />;
-    case "wild4":
-      return "+4";
-  }
-}
-
-function CardFace({ card }: { card: Card }) {
-  return (
-    <>
-      <span className="card-corner" aria-hidden="true">
-        {symbols[card.color ?? "wild"]}
-      </span>
-      <span className="card-center" aria-hidden="true">
-        <CardMark card={card} />
-      </span>
-      <span className="card-corner card-corner-end" aria-hidden="true">
-        {symbols[card.color ?? "wild"]}
-      </span>
-    </>
-  );
-}
-
 function DragPiece({
   id,
   className,
@@ -169,6 +126,7 @@ export function RenkBoard({
   action,
   busy,
   seats,
+  effect,
   clockOffset,
 }: {
   board: RenkView;
@@ -177,11 +135,13 @@ export function RenkBoard({
   action: (value: CardAction) => void;
   busy: boolean;
   seats: ReactNode;
+  effect: ReactNode;
   clockOffset: number;
 }) {
   const { t } = useTranslation();
   const [selected, setSelected] = useState<string | null>(null);
-  const [wild, setWild] = useState<Card | null>(null);
+  const [wildChoice, setWild] = useState<{ card: Card; version: number } | null>(null);
+  const wild = wildChoice?.version === board.version ? wildChoice.card : null;
   const [expanded, setExpanded] = useState(false);
   const [declared, setDeclared] = useState(false);
   const sensors = useSensors(
@@ -215,7 +175,7 @@ export function RenkBoard({
   function playCard(card: Card) {
     if (moveBusy || !board.playable.includes(card.id)) return;
     if (!card.color) {
-      setWild(card);
+      setWild({ card, version: board.version });
       return;
     }
     action({ type: "play", id: card.id, declare: eligibleDeclare && declared });
@@ -259,35 +219,35 @@ export function RenkBoard({
         <div className="table-center">
           <div className="table-pile">
             <button
-              className="stock-card"
+              className="stock-card uno-back"
               onClick={() => action({ type: "draw" })}
               disabled={moveBusy || !board.legal.includes("draw")}
               title={t("drawCard")}
               aria-label={`${t("drawCard")} · ${board.stock}`}
             >
-              <img src="/art/mark.svg" alt="" width="36" height="36" />
-              <span>{board.stock}</span>
+              <span aria-hidden="true">{board.stock}</span>
             </button>
-            <small>{t("deck")}</small>
+            <small>{t(board.legal.includes("draw") ? "drawCard" : "deck")}</small>
           </div>
           <DropZone id="discard" className="table-pile target-pile">
             <div
-              className={`renk-card card-${board.top.color ?? "wild"} last-play`}
+              className={`renk-card card-${board.top.color ?? "wild"}`}
               aria-label={describe(board.top)}
               key={board.top.id}
               role="img"
             >
-              <CardFace card={board.top} />
+              <UnoFace card={board.top} />
             </div>
             <small>{t("discardPile")}</small>
           </DropZone>
         </div>
         {board.color && (
           <span className={`active-color color-${board.color}`}>
-            <i aria-hidden="true">{symbols[board.color]}</i>
+            <i aria-hidden="true">{unoColorMarks[board.color]}</i>
             {t(board.color)}
           </span>
         )}
+        {effect}
         {board.lastChallenge && (
           <p className="table-feedback" role="status">
             {t(
@@ -303,17 +263,7 @@ export function RenkBoard({
       </div>
 
       {notice && <p className="game-receipt" role="status">{t("declarationNotice")}</p>}
-      <div className="play-controls">
-        {board.legal.includes("draw") && (
-          <button
-            className="button secondary"
-            disabled={moveBusy}
-            onClick={() => action({ type: "draw" })}
-          >
-            <Layers3 size={17} />
-            {t("drawCard")}
-          </button>
-        )}
+      <div className="play-controls uno-controls">
         {board.legal.includes("pass") && (
           <button
             className="button secondary"
@@ -370,7 +320,7 @@ export function RenkBoard({
           <button
             className="button primary"
             disabled={moveBusy}
-            onClick={() => setWild(board.top)}
+            onClick={() => setWild({ card: board.top, version: board.version })}
           >
             {t("chooseColor")}
           </button>
@@ -397,7 +347,7 @@ export function RenkBoard({
           {t(expanded ? "compactHand" : "expandHand")}
         </button>
       </div>
-      <div className={`card-hand ${expanded ? "expanded" : "fan"}`}>
+      <div className={`card-hand ${expanded ? "expanded" : "fan"}`} aria-label={t("yourHand")}>
         {board.hand.map((card, index) => {
           const playable = board.playable.includes(card.id);
           return (
@@ -415,7 +365,7 @@ export function RenkBoard({
                 } else setSelected(card.id);
               }}
             >
-              <CardFace card={card} />
+              <UnoFace card={card} />
             </DragPiece>
           );
         })}
@@ -477,6 +427,8 @@ function tileLabel(
   return `${tile.joker ? t("trueJoker") + " · " : tile.color === null ? t("falseJoker") + " ★ · " : ""}${color} ${number}`;
 }
 
+const tileColorMarks = { red: "◆", yellow: "■", blue: "▲", black: "✦", wild: "✦" };
+
 function TileFace({ tile, joker }: { tile: Tile; joker: OkeyView["joker"] }) {
   const face = actualFace(tile, joker);
   return (
@@ -485,7 +437,7 @@ function TileFace({ tile, joker }: { tile: Tile; joker: OkeyView["joker"] }) {
       aria-hidden="true"
     >
       <b>{tile.color === null ? "★" : tile.number}</b>
-      <small>{tile.joker ? "✧" : symbols[face.color ?? "wild"]}</small>
+      <small>{tile.joker ? "✧" : tileColorMarks[face.color ?? "wild"]}</small>
     </span>
   );
 }

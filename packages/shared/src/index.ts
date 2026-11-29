@@ -44,6 +44,7 @@ export type TableMove = {
   draws?: Array<{player: string; count: number}>;
   fromDiscard?: string;
   skipped?: string;
+  penaltyTarget?: string;
   card?: Pick<Card, 'kind' | 'color' | 'number'>;
   declared?: boolean;
   completed?: boolean;
@@ -117,12 +118,15 @@ export type RoomView = QueueOptions & {
   players: Seat[];
   board: GameView | null;
   messages: Message[];
+  hiddenMessageAuthors?: string[];
   typing: string[];
   deadline: number | null;
+  turnDurationMs?: number;
   rematch: string[];
   prompt: number | null;
   promptKind: 'icebreaker' | 'winner' | 'revenge' | null;
   liked: string[];
+  connectionUnavailable?: string[];
   revengeRepresentative?: string;
   revengeVote?: string;
   awards: Record<string, number>;

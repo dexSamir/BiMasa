@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { addRenkPlayer, fitsViewport, planMove, renkBoard, room, screenshot, type Player } from './helpers';
+import { addRenkPlayer, fitsViewport, planMove, renkBoard, room, screenshot, WireSession, type Player } from './helpers';
 
 type Trace = {kind: string; text: string; ariaHidden: string | null; hasId: boolean};
 declare global { interface Window { tableFlightTrace?: Trace[]; } }
@@ -107,6 +107,116 @@ test('authoritative Renk flights conceal draws, respect reduced motion and do no
     await screenshot(observer.page,info,'renk-expanded-20-card-mobile-dark');
   } finally {
     for (const {wire,context} of peers) {
+      wire.close();
+      await context.close();
+    }
+  }
+});
+
+test('UNO duel matchmaking, paused timer, and special-card effects track confirmed moves', async ({ browser, baseURL }, info) => {
+  const peers: Player[] = [];
+  try {
+    for (const name of ['Ekin', 'Irmak']) peers.push(await addRenkPlayer(browser, baseURL!, name));
+    const [a, b] = peers;
+    for (const { page } of peers) {
+      const setup = page.getByRole('dialog', { name: 'Take a seat' });
+      await setup.getByText('2 players', { exact: true }).click();
+      await expect(setup.getByRole('radio', { name: '2 players' })).toBeChecked();
+      if (page === a.page) {
+        await page.setViewportSize({ width: 375, height: 812 });
+        await fitsViewport(page);
+        await expect.poll(() => setup.evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
+        await screenshot(page, info, 'uno-matchmaking-mobile');
+        await page.setViewportSize({ width: 1280, height: 900 });
+      }
+      await setup.getByRole('button', { name: 'Quick play' }).click();
+    }
+    await Promise.all(peers.map(({ page }) => page.getByRole('button', { name: 'I’m ready' }).click()));
+    await Promise.all(peers.map(({ wire }) => wire.wait(view => view.room?.board?.kind === 'renk')));
+    const active = peers.find(peer => peer.wire.view.profile.id === renkBoard(a.wire.view).turn)!;
+    const watching = active === a ? b : a;
+    const turnId = active.wire.view.profile.id;
+    const tableId = room(a.wire.view).id;
+    const clock = watching.page.locator(`[data-seat-id="${turnId}"] .avatar-clock`);
+    await expect(clock).toHaveAttribute('data-deadline', String(room(a.wire.view).deadline));
+    await active.page.getByRole('textbox', { name: 'Write a message' }).fill('A draft for the table');
+    active.wire.close();
+    await active.page.goto('about:blank');
+    await watching.wire.wait(view => view.room?.deadline === null);
+    await expect(clock).toHaveAttribute('aria-label', 'Turn paused');
+    await active.page.goto('/');
+    active.wire = await WireSession.connect(active.page);
+    await expect(active.page.getByRole('textbox', { name: 'Write a message' })).toHaveValue('A draft for the table');
+    await watching.wire.wait(view => view.room?.deadline !== null);
+    await expect(clock).toHaveAttribute('data-deadline', String(room(watching.wire.view).deadline));
+
+    const wanted = new Set(['number', 'skip', 'reverse', 'draw2', 'wild', 'wild4']);
+    for (let step = 0; wanted.size && step < 320; step++) {
+      const publicBoard = renkBoard(a.wire.view);
+      if (publicBoard.result) {
+        for (const { wire } of peers) expect(await wire.command({ type: 'room.rematch' })).toEqual({ ok: true });
+        await a.wire.wait(view => view.room?.status === 'playing');
+        continue;
+      }
+      const actor = peers.find(peer => peer.wire.view.profile.id === publicBoard.turn)!;
+      const observer = actor === a ? b : a;
+      const version = publicBoard.version;
+      const state = renkBoard(await actor.wire.wait(view => view.room?.board?.version === version));
+      const card = state.hand.find(({ id, kind }) =>
+        state.hand.length > 1 && wanted.has(kind) && state.playable.includes(id));
+      if (!card) {
+        const action = state.hand.length === 1 && state.legal.includes('draw')
+          ? { type: 'draw' as const }
+          : planMove(state);
+        expect(await actor.wire.command({ type: 'game.action', roomId: tableId, version, actionId: randomUUID(), action })).toEqual({ ok: true });
+        await a.wire.wait(view => (view.room?.board?.version ?? 0) > version);
+        continue;
+      }
+
+      if (state.hand.length === 2) await actor.page.getByRole('button', { name: 'Last card!' }).click();
+      await actor.page.locator(`[data-piece-id="${card.id}"]`).click();
+      await actor.page.getByRole('button', { name: 'Play card', exact: true }).click();
+      if (!card.color) {
+        await actor.page.getByRole('dialog', { name: 'Choose color' }).getByRole('button', { name: 'Blue' }).click();
+      }
+
+      const confirmed = renkBoard(await a.wire.wait(view => (view.room?.board?.version ?? 0) > version));
+      expect(confirmed.top.id).toBe(card.id);
+      if (card.kind !== 'number') {
+        const effect = observer.page.locator(`.uno-effect[data-effect="${card.kind}"]`);
+        await expect(effect).toBeVisible();
+        if (card.kind === 'skip') {
+          expect(confirmed.turn).toBe(actor.wire.view.profile.id);
+          await expect(observer.page.locator('.seat-affected .seat-effect')).toBeVisible();
+        }
+        if (card.kind === 'reverse') {
+          expect(confirmed.direction).toBe(-state.direction);
+          expect(confirmed.turn).toBe(actor.wire.view.profile.id);
+        }
+        if (!card.color) {
+          await expect(observer.page.locator('.active-color')).toHaveText(/Blue/);
+        }
+        if (card.kind === 'draw2' || card.kind === 'wild4') {
+          const target = observer.wire.view.profile.id;
+          expect(confirmed.move?.penaltyTarget).toBe(target);
+          await expect(observer.page.locator(`[data-seat-id="${target}"]`)).toHaveClass(/seat-affected/);
+          if (card.kind === 'wild4') {
+            await observer.page.getByRole('button', { name: 'Accept penalty', exact: true }).click();
+            const settled = renkBoard(await a.wire.wait(view => (view.room?.board?.version ?? 0) > confirmed.version));
+            expect(settled.move?.draws).toEqual([{ player: target, count: 4 }]);
+          } else {
+            expect(confirmed.move?.draws).toEqual([{ player: target, count: 2 }]);
+          }
+        }
+      }
+      const opponentId = actor.wire.view.profile.id;
+      const shown = Math.min(renkBoard(observer.wire.view).counts[opponentId], 9);
+      await expect(observer.page.locator(`[data-seat-id="${opponentId}"] .uno-opponent-card`)).toHaveCount(shown);
+      wanted.delete(card.kind);
+    }
+    expect([...wanted], 'all ordinary and special card types exercised through the browser').toEqual([]);
+  } finally {
+    for (const { wire, context } of peers) {
       wire.close();
       await context.close();
     }

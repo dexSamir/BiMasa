@@ -78,6 +78,7 @@ export default function DirectConversation({
       ) : (
         <Conversation
           recent={messages}
+          connected={connected}
           player={player}
           direct={id}
           command={command}

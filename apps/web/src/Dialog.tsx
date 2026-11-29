@@ -7,25 +7,46 @@ export function Dialog({
   onClose,
   children,
   className = "",
+  animated = false,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   className?: string;
+  animated?: boolean;
 }) {
   const { t } = useTranslation();
   const panel = useRef<HTMLDialogElement>(null);
   const heading = useId();
+  const exiting = useRef<Animation>(null);
   useEffect(() => {
     const dialog = panel.current;
     const trigger = document.activeElement;
     dialog?.showModal();
     return () => {
+      exiting.current?.cancel();
       dialog?.close();
       if (trigger instanceof HTMLElement && trigger.isConnected)
         trigger.focus({ preventScroll: true });
     };
   }, []);
+
+  function dismiss() {
+    const dialog = panel.current;
+    if (!animated || !dialog || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      onClose();
+      return;
+    }
+    if (exiting.current) return;
+    const current = getComputedStyle(dialog);
+    const animation = dialog.animate(
+      [{ opacity: current.opacity, translate: current.translate }, { opacity: 0, translate: "0 8px" }],
+      { duration: 135, easing: "ease-out", fill: "forwards" },
+    );
+    exiting.current = animation;
+    void animation.finished.then(onClose, () => {});
+  }
+
   return (
     <dialog
       ref={panel}
@@ -33,10 +54,10 @@ export function Dialog({
       aria-labelledby={heading}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        dismiss();
       }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) dismiss();
       }}
     >
       <div className="dialog-inner">
@@ -46,7 +67,8 @@ export function Dialog({
             type="button"
             className="icon-button"
             aria-label={t("close")}
-            onClick={onClose}
+            title={t("close")}
+            onClick={dismiss}
           >
             <X size={19} />
           </button>

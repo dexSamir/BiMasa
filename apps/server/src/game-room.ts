@@ -65,7 +65,7 @@ export class GameRooms extends Rooms {
   override view(room: Room, id: string): RoomView {
     const board = this.board(room, id);
     const paused = room.status === "playing" && !board?.roundResult && board?.turn && !this.members(room, board.turn)?.connected;
-    return { ...super.view(room, id), deadline: paused ? null : room.deadline, board };
+    return { ...super.view(room, id), deadline: paused ? null : room.deadline, turnDurationMs: this.turnMs, board };
   }
 
   override command(id: string, command: Command) {
@@ -197,14 +197,18 @@ export class GameRooms extends Rooms {
       ? {kind: after.top.kind, color: after.top.color, number: after.top.number}
       : undefined;
     const actorIndex = room.players.findIndex(player => player.id === id);
-    const skipped = card?.kind === "skip" && before.kind === "renk" && actorIndex !== -1
+    const skipped = card?.kind === "skip" && !after.roundResult && !after.result && before.kind === "renk" && actorIndex !== -1
       ? room.players[(actorIndex + before.direction + room.players.length) % room.players.length]?.id
+      : undefined;
+    const penaltyTarget = after.kind === "renk" && (card?.kind === "draw2" || card?.kind === "wild4")
+      ? after.penalty ? after.turn : draws[0]?.player
       : undefined;
     match.move = {
       version: match.version, actor: id, action: action.type,
       ...(draws.length > 0 && {draws}),
       ...(card && {card}),
       ...(skipped && {skipped}),
+      ...(penaltyTarget && {penaltyTarget}),
       ...(before.kind === "okey" && action.type === "take" && {fromDiscard: before.takingFrom}),
       ...((action.type === "declare" || (action.type === "play" && action.declare && after.counts[id] === 1)) && {declared: true}),
       ...((after.result || after.roundResult) && {completed: true}),

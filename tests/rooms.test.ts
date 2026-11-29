@@ -146,6 +146,7 @@ describe('multiplayer privacy and social consent', () => {
     expect(await a.send({type:'social.block',player:bob})).toEqual({ok:true});
     expect(await b.send({type:'dm.send',player:alice,text:'Merhaba!'})).toEqual({ok:false,error:'friend_required'});
     expect(a.view().room?.messages).toHaveLength(0);
+    expect(a.view().room?.hiddenMessageAuthors).toEqual([bob]);
   });
 });
 

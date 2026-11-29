@@ -6,6 +6,7 @@ export type TableMotionFrame = {
   bounds: DOMRect;
   pieces: Map<string, DOMRect>;
   discard: Map<string, DOMRect>;
+  opponents: Map<string, DOMRect>;
   stock?: DOMRect;
   central?: DOMRect;
 };
@@ -20,6 +21,10 @@ export function readTableMotion(frame: HTMLElement, board: GameView): TableMotio
     bounds: frame.getBoundingClientRect(),
     pieces: boxes('data-piece-id'),
     discard: boxes('data-discard-owner'),
+    opponents: new Map([...frame.querySelectorAll<HTMLElement>('[data-seat-id]')].flatMap(node => {
+      const card = node.querySelector('.uno-opponent-card:last-child');
+      return card ? [[node.dataset.seatId!, card.getBoundingClientRect()] as const] : [];
+    })),
     stock: frame.querySelector('.stock-card, .stock-tile')?.getBoundingClientRect(),
     central: frame.querySelector('.target-pile')?.getBoundingClientRect(),
   };
@@ -44,6 +49,7 @@ export function animateTableMove(
   const discard = (id: string) => find(`[data-discard-owner="${CSS.escape(id)}"]`);
   const stock = find('.stock-card, .stock-tile');
   const pile = find('.target-pile');
+  const hand = (id: string) => seat(id)?.querySelector<HTMLElement>('.uno-opponent-card:last-child') ?? seat(id);
   const row = find(board.kind === 'renk' ? '.card-hand' : '.okey-rack');
   const bounds = frame.getBoundingClientRect();
   const piece = (id: string) => find(`[data-piece-id="${CSS.escape(id)}"]`);
@@ -62,7 +68,13 @@ export function animateTableMove(
     ghost.dataset.flightKind = move.action;
     ghost.setAttribute('aria-hidden', 'true');
     if (color && /^[a-z]+$/.test(color)) ghost.dataset.color = color;
-    if (face) ghost.textContent = face;
+    if (board.kind === 'renk') {
+      if (face) {
+        ghost.classList.add('renk-card', `card-${color ?? 'wild'}`);
+        const print = pile?.querySelector('.uno-face');
+        if (print) ghost.append(print.cloneNode(true));
+      } else ghost.classList.add('uno-back');
+    } else if (face) ghost.textContent = face;
     const width = board.kind === 'renk' ? 42 : 33;
     const height = board.kind === 'renk' ? 59 : 43;
     const x = from.left + (from.width - width) / 2;
@@ -97,13 +109,13 @@ export function animateTableMove(
     for (let step = 0; step < largestHand; step++) {
       players.forEach((id, index) => {
         if (step >= board.counts[id]) return;
-        fly(stock, id === local ? piece(board.hand[step]?.id ?? '') ?? row : seat(id), step * 22 + index * 8);
+        fly(stock, id === local ? piece(board.hand[step]?.id ?? '') ?? row : hand(id), step * 22 + index * 8);
       });
     }
   }
   const actor = move.actor;
   if (actor && (move.action === 'play' || move.action === 'discard' || move.action === 'finish')) {
-    const from = actor === local ? previous(before?.pieces.get(localRemovals[0]?.id ?? '')) ?? seat(actor) : seat(actor);
+    const from = actor === local ? previous(before?.pieces.get(localRemovals[0]?.id ?? '')) ?? seat(actor) : previous(before?.opponents.get(actor)) ?? hand(actor);
     const to = (board.kind === 'okey' ? discard(actor) : pile) ?? pile ?? previous(before?.central) ?? seat(actor);
     const card = move.card;
     const tile = board.kind === 'okey' ? board.discards[actor]?.at(-1) ?? board.winningHand?.discard : undefined;
@@ -111,6 +123,7 @@ export function animateTableMove(
     const face = card ? card.kind === 'number' ? String(card.number ?? '') : symbols[card.kind] : tile ? String(tile.number ?? '✦') : undefined;
     fly(from, to, 0, face, card?.color ?? tile?.color ?? undefined);
     if (move.skipped) highlight(seat(move.skipped), true);
+    if (move.penaltyTarget && !move.draws?.some(draw => draw.player === move.penaltyTarget)) highlight(seat(move.penaltyTarget), true);
     if (card?.kind === 'reverse') {
       const arrow = find('.table-direction svg');
       if (arrow) animations.push(arrow.animate([
@@ -131,7 +144,7 @@ export function animateTableMove(
       ? before.board.discards[move.fromDiscard]?.at(-1)
       : undefined;
     for (let item = 0; item < count; item++) {
-      const destination = draw.player === local ? piece(localAdditions[item]?.id ?? '') ?? row ?? seat(local) : seat(draw.player);
+      const destination = draw.player === local ? piece(localAdditions[item]?.id ?? '') ?? row ?? seat(local) : hand(draw.player);
       fly(from, destination, item * 35 + (move.action === 'play' ? 95 : 0),
         pickedTile ? String(pickedTile.number ?? '★') : undefined, pickedTile?.color ?? undefined);
     }

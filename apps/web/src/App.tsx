@@ -393,7 +393,11 @@ export function App() {
         </section>
       </main> : roomActive
         ? <Suspense fallback={<main id="main" className="site-main isolated" role="status">{t('loading')}</main>}>
-          <Table key={room.id} room={room} player={current} friends={session.friends} language={language} command={send} busy={busy} gameplayBusy={gameplayState === 'sending' || gameplayState === 'synchronizing' || !connected} gameplayState={connected ? gameplayState : 'reconnecting'} clockOffset={clockOffset} findNew={() => { void findNew() }}/>
+          <Table key={room.id} room={room} player={current} friends={session.friends} requests={session.requests} language={language} command={send} busy={busy} gameplayBusy={gameplayState === 'sending' || gameplayState === 'synchronizing' || !connected} gameplayState={connected ? gameplayState : 'reconnecting'} clockOffset={clockOffset} findNew={() => { void findNew() }} goHome={() => {
+            void send({ type: 'room.leave' }).then(ok => {
+              if (ok) { navigate('/'); window.scrollTo({ top: 0 }) }
+            })
+          }}/>
         </Suspense>
         : session?.queue
           ? <Queue queue={session.queue} clockOffset={clockOffset} busy={busy} cancel={() => { void send({ type: 'queue.cancel' }) }} transition={(method) => {
@@ -418,7 +422,7 @@ export function App() {
         <button className="quiet-button" onClick={() => show({ kind: 'privacy' })}>{t('betaPrivacy')}</button>
       </footer>
 
-      {modal && modalTitle && (!betaBlocked || modal.kind === 'rules' || modal.kind === 'guidelines' || modal.kind === 'privacy') && <Dialog key={socialOpen ? 'social' : modal.kind} className={socialOpen ? 'social-workspace' : undefined} title={t(modalTitle === 'privacy' ? 'betaPrivacy' : modalTitle)} onClose={() => show(null)}>
+      {modal && modalTitle && (!betaBlocked || modal.kind === 'rules' || modal.kind === 'guidelines' || modal.kind === 'privacy') && <Dialog key={socialOpen ? 'social' : modal.kind} className={socialOpen ? 'social-workspace' : modal.kind === 'setup' ? 'matchmaking-dialog' : undefined} animated={modal.kind === 'setup'} title={t(modalTitle === 'privacy' ? 'betaPrivacy' : modalTitle)} onClose={() => show(null)}>
         {modal.kind === 'survey' && room?.status === 'aftergame' && room.board && <BetaSurvey roomId={room.id} resultVersion={room.board.version} onSent={() => { setSurveySent(`${room.id}:${room.board?.version}`); show(null) }}/>}
         {modal.kind === 'feedback' && (feedbackSent ? <p role="status">{t('betaThanks')}</p> : <form className="form-stack" onSubmit={(event) => {
           event.preventDefault()

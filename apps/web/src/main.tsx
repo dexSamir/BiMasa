@@ -1,4 +1,3 @@
-import '@fontsource-variable/manrope'
 import '@fontsource-variable/manrope/wght.css'
 import './i18n'
 import './styles.css'

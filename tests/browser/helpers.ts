@@ -112,7 +112,7 @@ export async function addRenkPlayer(browser: Browser, baseURL: string, nickname:
     await profile.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(profile).toBeHidden();
 
-    await page.getByRole('button', { name: 'Renk · Take a seat' }).click();
+    await page.getByRole('button', { name: 'UNO · Take a seat' }).click();
     const gameSetup = setup(page);
     await gameSetup.getByText('4 players', { exact: true }).click();
     await expect(gameSetup.getByRole('radio', { name: '4 players', exact: true })).toBeChecked();
