@@ -210,7 +210,7 @@ test('four independent guests complete UNO, keep chatting, and rematch', async (
     await Promise.all(players.map(({ page }) =>
       expect(page.locator('.aftergame').getByRole('heading', { name:winnerHeading, exact:true })).toBeVisible()));
     await expect(two.page.getByText('Good luck at this table!', { exact: true })).toBeVisible();
-    await two.page.getByRole('button', { name: 'Stay and chat', exact: true }).click();
+    await expect(two.page.locator('.aftergame-chat').getByRole('textbox', {name:'Write a message'})).toBeVisible();
     await sendMessage(two.page, 'That was a close hand.');
     await expect(one.page.getByText('That was a close hand.', { exact: true })).toBeVisible();
     const [first, second, spectator] = players.filter(candidate => candidate !== winner);
@@ -228,17 +228,21 @@ test('four independent guests complete UNO, keep chatting, and rematch', async (
     await expect(spectator.page.getByRole('list', {name:'Choices at the table'})).toHaveCount(0);
     const oneId = one.wire.view.profile.id;
     const twoId = two.wire.view.profile.id;
-    const twoResult = one.page.locator('.uno-results li').filter({ hasText: 'Masa İki' });
-    const oneResult = two.page.locator('.uno-results li').filter({ hasText: 'Masa Bir' });
-    await twoResult.getByRole('button', { name: 'Add friend' }).click();
-    await expect(twoResult.getByRole('button', { name: 'Request sent' })).toBeDisabled();
+    await one.page.locator('.aftergame-participants').getByRole('button', { name:'Player options · Masa İki' }).click();
+    const twoProfile = one.page.getByRole('dialog', { name:'Player options · Masa İki' });
+    await twoProfile.getByRole('button', { name:'Add friend', exact:true }).click();
+    await expect(twoProfile.getByRole('button', { name:'Request sent', exact:true })).toBeDisabled();
     expect(room(one.wire.view).liked).toContain(twoId);
     expect(room(two.wire.view).liked).not.toContain(oneId);
     expect(two.wire.view.friends).toHaveLength(0);
     expect((await two.page.request.get(`/api/dm/${oneId}`)).status()).toBe(403);
-    await oneResult.getByRole('button', { name: 'Add friend' }).click();
-    await expect(oneResult.getByRole('button', { name: 'Connected' })).toBeDisabled();
-    await expect(twoResult.getByRole('button', { name: 'Connected' })).toBeDisabled();
+    await two.page.locator('.aftergame-participants').getByRole('button', { name:'Player options · Masa Bir' }).click();
+    const oneProfile = two.page.getByRole('dialog', { name:'Player options · Masa Bir' });
+    await oneProfile.getByRole('button', { name:'Add friend', exact:true }).click();
+    await expect(oneProfile.getByRole('button', { name:'Direct message', exact:true })).toBeVisible();
+    await expect(twoProfile.getByRole('button', { name:'Direct message', exact:true })).toBeVisible();
+    await oneProfile.getByRole('button', { name:'Close', exact:true }).click();
+    await twoProfile.getByRole('button', { name:'Close', exact:true }).click();
     await one.wire.wait((view) => view.friends.some(({id}) => id === twoId));
     const latestOwn = room(one.wire.view).messages.findLast(message => message.author.id === oneId)!;
     await expect.poll(() => Date.now() - latestOwn.time).toBeGreaterThanOrEqual(500);
@@ -248,7 +252,7 @@ test('four independent guests complete UNO, keep chatting, and rematch', async (
     expect((await direct.json()).messages[0].text).toBe('See you at another table.');
     await screenshot(one.page, info, 'renk-aftergame-and-chat-desktop-dark');
     await two.page.setViewportSize({ width: 390, height: 844 });
-    await two.page.getByRole('button', { name: 'Close chat', exact: true }).click();
+    await expect(two.page.locator('.aftergame-chat').getByRole('textbox', {name:'Write a message'})).toBeVisible();
     await fitsViewport(two.page);
     await screenshot(two.page, info, 'renk-aftergame-mobile-dark');
 

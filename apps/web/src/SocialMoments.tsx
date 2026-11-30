@@ -128,8 +128,8 @@ function ActivityChoices({ options, prediction, busy, submit }: {
   </form>
 }
 
-export function AftergameChallenge({ room, player, language, command, openChat, busy }: {
-  room: RoomView; player: string; language: Language; command: RunCommand; openChat: () => void; busy: boolean
+export function AftergameChallenge({ room, player, language, command, showAnswers, busy }: {
+  room: RoomView; player: string; language: Language; command: RunCommand; showAnswers: () => void; busy: boolean
 }) {
   const { t } = useTranslation()
   const heading = useId()
@@ -183,11 +183,7 @@ export function AftergameChallenge({ room, player, language, command, openChat, 
       })}
     </div></>
   } else if (prompt && challengeId && (view.stage === 'active' || view.stage === 'shared')) {
-    const submit = async (answer: ChallengeAnswer) => {
-      const ok = await act({ type:'challenge.answer', matchId, challengeId, ...answer })
-      if (ok && !predicting) openChat()
-      return ok
-    }
+    const submit = (answer: ChallengeAnswer) => act({ type:'challenge.answer', matchId, challengeId, ...answer })
     const textResponse = prompt.format === 'text' || prompt.format === 'creative'
     detail = <>
       <div className="challenge-prompt">
@@ -215,7 +211,7 @@ export function AftergameChallenge({ room, player, language, command, openChat, 
         : <ActivityChoices key={challengeId} options={options} prediction={predicting} busy={busy} submit={submit}/>)}
       {view.submitted && !predicting && <p className="muted" role="status">{t('challengeShared')}</p>}
       <div className="moment-options challenge-actions">
-        {view.stage === 'shared' && <button type="button" className="button secondary" onClick={openChat}><MessageCircle size={16} aria-hidden="true"/>{t('challengeDiscuss')}</button>}
+        {view.stage === 'shared' && <button type="button" className="button secondary" onClick={showAnswers}><MessageCircle size={16} aria-hidden="true"/>{t('challengeDiscuss')}</button>}
         {view.stage === 'shared' && canChoose && <button type="button" className="quiet-button" onClick={() => setCategoryMenu(challengeId)}>{t('challengeNextCategory')}</button>}
         {view.canReroll && <button type="button" className="quiet-button" disabled={busy} onClick={() => void act({ type:'challenge.reroll', matchId, challengeId })}>
           <Dice5 size={16} aria-hidden="true"/>{t('challengeAnother')}

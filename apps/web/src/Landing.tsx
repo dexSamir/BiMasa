@@ -9,7 +9,8 @@ import {
   UsersRound,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { GameId } from "@bimasa/shared";
+import type { GameId, Profile } from "@bimasa/shared";
+import { DailyTable } from "./DailyTable";
 
 export type PlayMethod = "quick" | "private" | "practice";
 
@@ -19,12 +20,14 @@ export function Landing({
   join,
   rules,
   count,
+  profile,
 }: {
   play: (game: GameId) => void;
   choose: (method: PlayMethod) => void;
   join: () => void;
   rules: () => void;
   count: number | null;
+  profile: Profile | null;
 }) {
   const { t } = useTranslation();
   return (
@@ -62,6 +65,7 @@ export function Landing({
           {t("presence", { count })}
         </span>
       )}
+      <DailyTable key={profile?.id ?? 'guest'} profile={profile} play={play} playAny={() => choose('quick')} playWithFriends={() => choose('private')}/>
       <section
         className="games-section"
         id="oyunlar"

@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { Ban, ChevronDown, ChevronUp, Ellipsis, Flag, MessageCircle, Reply, Send, Smile, Zap, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { Command, Message, Profile, RoomView } from '@bimasa/shared'
@@ -12,6 +12,8 @@ export type RunCommand = (command: Command) => Promise<boolean>
 const reactions = ['👏', '💚', '😄', '✨']
 const emojis = ['😀', '😄', '😂', '😉', '🥳', '😮', '🤔', '👋', '👍', '👏', '🙌', '💚', '❤️', '✨', '🎉', '🔥']
 const quickMessages = ['hello', 'niceMove', 'goodGame', 'surprise', 'almost', 'revengeMessage', 'oneMore', 'thankYou'] as const
+const aftergameQuickMessages = ['aftergameGoodGame', 'aftergameRematch', 'oneMore'] as const
+const moreAftergameMessages = ['aftergameWellPlayed', 'aftergameAlmost', 'thankYou'] as const
 
 export function ReportDialog({ onClose, onReport }: { onClose: () => void; onReport: (reason: string) => Promise<boolean> }) {
   const { t } = useTranslation()
@@ -31,8 +33,8 @@ export function ReportDialog({ onClose, onReport }: { onClose: () => void; onRep
   </Dialog>
 }
 
-export function Conversation({ recent, player, command, direct, room, promptReply, clearPromptReply, historyRevision = 0, draft, onDraft, visible = true, connected = true }: {
-  recent: Message[]; player: Profile; command: RunCommand; direct?: string; room?: RoomView; promptReply?: number; clearPromptReply?: () => void; historyRevision?: number; draft?: string; onDraft?: (value: string) => void; visible?: boolean; connected?: boolean
+export function Conversation({ recent, player, command, direct, room, promptReply, clearPromptReply, historyRevision = 0, draft, onDraft, visible = true, connected = true, aftergame = false, activity }: {
+  recent: Message[]; player: Profile; command: RunCommand; direct?: string; room?: RoomView; promptReply?: number; clearPromptReply?: () => void; historyRevision?: number; draft?: string; onDraft?: (value: string) => void; visible?: boolean; connected?: boolean; aftergame?: boolean; activity?: ReactNode
 }) {
   const { t, i18n } = useTranslation()
   const language = i18n.language === 'az' || i18n.language === 'en' ? i18n.language : 'tr'
@@ -91,7 +93,7 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
     previousLast.current = lastId
     if (nearBottom.current || (isNew && lastAuthor === player.id)) scrollToLatest()
     else if (isNew) setUnread(true)
-  }, [lastId, lastAuthor, player.id, visible])
+  }, [lastId, lastAuthor, player.id, visible, aftergame])
 
   useLayoutEffect(() => {
     if (!scrollAnchor.current || !log.current) return
@@ -230,6 +232,7 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
         }} onPointerDown={startSwipe} onPointerMove={moveSwipe}
           onPointerUp={event => finishSwipe(event, message)} onPointerCancel={finishSwipe}
           onPointerLeave={event => { if (!swipe.current?.active) finishSwipe(event) }}
+          id={message.challenge ? `chat-message-${message.id}` : undefined} tabIndex={message.challenge ? -1 : undefined}
           onLostPointerCapture={event => { if (event.target === event.currentTarget) finishSwipe(event) }}>
           <Reply className="swipe-reply-icon" size={18} aria-hidden="true"/>
           {!mine && !grouped && <Avatar animal={message.author.avatar} size={25}/>}
@@ -253,12 +256,17 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
             </div>}
             <div className="message-meta">
               <time dateTime={new Date(message.time).toISOString()}>{formatter.format(message.time)}</time>
+              {aftergame && !mine && !message.challenge && <button type="button" className="icon-button message-menu-button"
+                title={t('react')} aria-label={t('react')} aria-expanded={reactionMenu === message.id} onClick={() => {
+                  setReactionMenu(reactionMenu === message.id ? null : message.id)
+                  setMessageMenu(null)
+                }}><Smile size={15}/></button>}
               <button type="button" className="icon-button message-menu-button" title={t('messageActions')} aria-label={t('messageActions')} aria-expanded={messageMenu === message.id}
                 onClick={() => { setMessageMenu(messageMenu === message.id ? null : message.id); setReactionMenu(null) }}><Ellipsis size={15}/></button>
             </div>
             {messageMenu === message.id && <div className="message-actions">
               <button className="icon-button" title={t('reply')} aria-label={t('reply')} onClick={() => startReply(message)}><Reply size={16}/></button>
-              {!direct && <button className="icon-button" title={t('react')} aria-label={t('react')} aria-expanded={reactionMenu === message.id} onClick={() => setReactionMenu(reactionMenu === message.id ? null : message.id)}><Smile size={16}/></button>}
+              {!direct && (!aftergame || mine) && <button className="icon-button" title={t('react')} aria-label={t('react')} aria-expanded={reactionMenu === message.id} onClick={() => setReactionMenu(reactionMenu === message.id ? null : message.id)}><Smile size={16}/></button>}
               {!mine && <button className="icon-button" title={t('reportMessage')} aria-label={t('reportMessage')} onClick={() => setReport(message)}><Flag size={15}/></button>}
             </div>}
             {!direct && reactionList.length > 0 && <div className="reaction-row">
@@ -272,6 +280,7 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
           </div>
         </article>
       })}
+      {activity}
     </div>
     {unread && <button type="button" className="quiet-button history-button" onClick={scrollToLatest}><ChevronDown size={16}/>{t('newMessages')}</button>}
     {typingPlayer && <p className="typing" role="status">{t('typing', { name: typingPlayer.nickname })}</p>}
@@ -284,7 +293,11 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
       <div><span>{prompts[promptReply]?.text[language]}</span></div>
       <button type="button" className="icon-button" onClick={clearPromptReply} aria-label={t('cancelReply')} title={t('cancelReply')}><X size={16}/></button>
     </div>}
-    {tools === 'quick' && <div className="quick-messages">{quickMessages.map((key) => <button type="button" key={key} disabled={!connected || pending} onClick={() => { void submit(t(key), false) }}>{t(key)}</button>)}</div>}
+    {aftergame && <div className="quick-messages aftergame-quick-messages" role="group" aria-label={t('quickMessages')}>
+      {aftergameQuickMessages.map(key => <button type="button" key={key} disabled={!connected || pending} onClick={() => void submit(t(key), false)}>{t(key)}</button>)}
+    </div>}
+    {tools === 'quick' && <div className="quick-messages">{(aftergame ? moreAftergameMessages : quickMessages).map(key =>
+      <button type="button" key={key} disabled={!connected || pending} onClick={() => void submit(t(key), false)}>{t(key)}</button>)}</div>}
     {tools === 'emoji' && <div className="emoji-picker" role="group" aria-label={t('chooseEmoji')}>
       {emojis.map(emoji => <button key={emoji} type="button" disabled={pending} onClick={() => insertEmoji(emoji)}>{emoji}</button>)}
     </div>}
@@ -301,8 +314,8 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
   </div>
 }
 
-export function RoomChat({ room, player, command, open, setOpen, historyRevision, promptReply, clearPromptReply, foldOnTurn, setFoldOnTurn, connected }: {
-  room: RoomView; player: Profile; command: RunCommand; open: boolean; setOpen: (open: boolean) => void; historyRevision: number; promptReply?: number; clearPromptReply: () => void; foldOnTurn: boolean; setFoldOnTurn: (next: boolean) => void; connected: boolean
+export function RoomChat({ room, player, command, open, setOpen, historyRevision, promptReply, clearPromptReply, foldOnTurn, setFoldOnTurn, connected, aftergame = false, participants, activity }: {
+  room: RoomView; player: Profile; command: RunCommand; open: boolean; setOpen: (open: boolean) => void; historyRevision: number; promptReply?: number; clearPromptReply: () => void; foldOnTurn: boolean; setFoldOnTurn: (next: boolean) => void; connected: boolean; aftergame?: boolean; participants?: ReactNode; activity?: ReactNode
 }) {
   const { t } = useTranslation()
   const draftKey = `bimasa.chat.${player.id}.${room.id}`
@@ -325,7 +338,7 @@ export function RoomChat({ room, player, command, open, setOpen, historyRevision
   useEffect(() => {
     const viewport = window.visualViewport
     const element = panel.current
-    if (!open || !viewport || !element) return
+    if (aftergame || !open || !viewport || !element) return
     function position() {
       if (!viewport || !element) return
       const keyboard = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
@@ -341,23 +354,23 @@ export function RoomChat({ room, player, command, open, setOpen, historyRevision
       element.style.removeProperty('--chat-keyboard')
       element.style.removeProperty('--chat-height')
     }
-  }, [open])
+  }, [open, aftergame])
   const seenIndex = room.messages.findIndex(message => message.id === seen.id)
   const unseen = seenIndex >= 0 ? room.messages.slice(seenIndex + 1) : room.messages.filter(message => message.time > seen.time)
   const unread = unseen.filter(message => message.author.id !== player.id).length
-  return <aside ref={panel} className={`room-chat ${open ? 'open' : ''}`} onKeyDown={(event) => {
-    if (event.key !== 'Escape' || !open || event.defaultPrevented) return
+  return <aside ref={panel} className={`room-chat ${open ? 'open' : ''} ${aftergame ? 'aftergame-chat' : ''}`} aria-label={t('chat')} onKeyDown={(event) => {
+    if (event.key !== 'Escape' || !open || aftergame || event.defaultPrevented) return
     event.preventDefault()
     setOpen(false)
     toggle.current?.focus()
   }}>
     <header className="chat-heading"><h2><MessageCircle size={19}/>{t('chat')}{!open && unread > 0 && <span className="unread" aria-label={`${t('newMessages')} · ${unread}`}>{unread}</span>}</h2>
-      <button ref={toggle} type="button" className="icon-button" aria-expanded={open} aria-controls={panelId} aria-label={t(open ? 'closeChat' : 'openChat')} title={t(open ? 'closeChat' : 'openChat')} onClick={() => setOpen(!open)}>{open ? <ChevronDown size={18}/> : <ChevronUp size={18}/>}</button>
+      {aftergame ? participants : <button ref={toggle} type="button" className="icon-button" aria-expanded={open} aria-controls={panelId} aria-label={t(open ? 'closeChat' : 'openChat')} title={t(open ? 'closeChat' : 'openChat')} onClick={() => setOpen(!open)}>{open ? <ChevronDown size={18}/> : <ChevronUp size={18}/>}</button>}
     </header>
     {open && room.status === 'playing' && <p className="chat-turn" role="status">{t(room.board?.roundResult ? 'gameOver' : room.board?.turn === player.id ? 'yourTurn' : 'otherTurn', { name: room.players.find(seat => seat.id === room.board?.turn)?.nickname ?? '' })}</p>}
     {open && room.status === 'playing' && <label className="chat-fold-setting"><input type="checkbox" checked={foldOnTurn} onChange={event => setFoldOnTurn(event.target.checked)}/>{t('foldChatOnTurn')}</label>}
     {!open && room.messages.at(-1) && <p className="chat-preview">{room.messages.at(-1)?.text}</p>}
-    <div id={panelId} className="chat-state" hidden={!open}><Conversation connected={connected} visible={open} draft={draft} onDraft={updateDraft} historyRevision={historyRevision} recent={room.messages} room={room} promptReply={promptReply} clearPromptReply={clearPromptReply} player={player} command={command}/></div>
+    <div id={panelId} className="chat-state" hidden={!open}><Conversation connected={connected} visible={open} aftergame={aftergame} activity={activity} draft={draft} onDraft={updateDraft} historyRevision={historyRevision} recent={room.messages} room={room} promptReply={promptReply} clearPromptReply={clearPromptReply} player={player} command={command}/></div>
   </aside>
 }
 

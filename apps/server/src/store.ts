@@ -2,6 +2,7 @@ import {existsSync, readFileSync} from 'node:fs';
 import {mkdir, rename, writeFile} from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { Room } from './rooms';
+import type { MatchProgress } from './retention';
 import type {SurveyAnswers} from './beta-feedback';
 import type { Message, PlayerStatistics, Profile, ProfileDetails } from '../../../packages/shared/src/index';
 
@@ -26,6 +27,7 @@ export type SocialData = {
   profiles: Record<string, Profile>;
   profileDetails?: Record<string, ProfileDetails>;
   statistics?: Record<string, PlayerStatistics>;
+  matchProgress?: Record<string, MatchProgress>;
   playerSessions: Record<string, PlayerSession>;
   legacySessionsDisabled: Record<string, boolean>;
   revokedProviderSessions: Record<string, boolean>;

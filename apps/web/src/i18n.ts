@@ -2,9 +2,11 @@ import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import { languages, type Language } from "@bimasa/shared";
 import { tableCopy } from "./table-copy";
+import { retentionCopy } from "./retention-copy";
 
 const copy = {
   ...tableCopy,
+  ...retentionCopy,
   home: ["Ana sayfa", "Ana səhifə", "Home"],
   games: ["Oyunlar", "Oyunlar", "Games"],
   how: ["Nasıl oynanır?", "Necə oynanır?", "How to play"],
@@ -141,9 +143,9 @@ const copy = {
   ],
   cancel: ["İptal et", "Ləğv et", "Cancel"],
   privateWaiting: [
-    "Oda kodunu paylaşarak diğer oyuncuları davet et.",
-    "Otaq kodunu paylaşaraq digər oyunçuları dəvət et.",
-    "Share the room code to invite the other players.",
+    "Diğer oyuncuları davet etmek için masa bağlantısını paylaş.",
+    "Digər oyunçuları dəvət etmək üçün masa keçidini paylaş.",
+    "Share the table link to invite other players.",
   ],
   readyCheck: ["Masaya hazır mısın?", "Masaya hazırsan?", "Ready to play?"],
   ready: ["Hazırım", "Hazıram", "I’m ready"],

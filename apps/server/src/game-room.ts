@@ -17,6 +17,7 @@ import type {
 } from "../../../packages/shared/src/index";
 import { Rooms, type Room } from "./rooms";
 import type { Store } from "./store";
+import { recordMatchProgress } from "./retention";
 
 export type ActiveGame = {
   state: unknown;
@@ -26,6 +27,7 @@ export type ActiveGame = {
   declarationUntil?: number;
   move?: TableMove;
   moves?: TableMove[];
+  rematch?: boolean;
 };
 
 export function gameDriver<State>(plugin: GamePlugin<State, GameView>) {
@@ -84,7 +86,7 @@ export class GameRooms extends Rooms {
       case "room.next":
         return this.nextRound(this.requireRoom(id));
       case "room.switch":
-        return this.switchGame(id, command.game);
+        return this.switchGame(id, command);
       case "room.requeue":
         return this.requeue(id);
       case "room.continue":
@@ -96,7 +98,7 @@ export class GameRooms extends Rooms {
     }
   }
 
-  private board(room: Room, id: string) {
+  protected board(room: Room, id: string) {
     if (!room.match || room.status === "waiting" || room.status === "ready") return null;
     const { state, version } = room.match;
     const projected = { ...this.games[room.game]!.project(state, id, version), move: room.match.move };
@@ -148,6 +150,7 @@ export class GameRooms extends Rooms {
     room.rematch = [];
     room.groupRequeueVotes = [];
     room.switchVotes = {};
+    delete room.switchPollUntil;
     room.prompt = null;
     room.promptKind = null;
     room.awards = {};
@@ -178,13 +181,14 @@ export class GameRooms extends Rooms {
     const match = room.match;
     if (!match) throw new RuleError("no_game");
     const actions = match.actionIds[id] ?? [];
-    if (actions.includes(command.actionId)) return;
+    if (actions.includes(command.actionId)) return false;
     if (room.status !== "playing" || room.interrupted)
       throw new RuleError("no_game");
     if (match.version !== command.version) throw new RuleError("stale_state");
     if (match.declarationUntil === undefined && room.deadline !== null && room.deadline <= this.now()) throw new RuleError("turn_expired");
     this.apply(room, id, command.action, command.actionId);
     match.actionIds[id] = [...actions.slice(-63), command.actionId];
+    return true;
   }
 
   private apply(room: Room, id: string, action: RoomGameAction, actionId?: string) {
@@ -253,13 +257,7 @@ export class GameRooms extends Rooms {
         this.suggestPrompt(room);
         this.store.track("match_completed", this.now(), room.matchId);
         if (after.result.reason !== 'abandoned' && room.players.every(seat => !seat.bot)) {
-          const statistics = this.store.data.statistics ??= {};
-          for (const seat of room.players) {
-            const games = statistics[seat.id] ??= {};
-            const game = games[room.game] ??= { played: 0, wins: 0 };
-            game.played++;
-            if (after.result.winners.includes(seat.id)) game.wins++;
-          }
+          recordMatchProgress(this.store.data, room, after.result, now);
         }
         this.recordRecent(room);
       }
@@ -321,15 +319,26 @@ export class GameRooms extends Rooms {
     room.promptKind = null;
   }
 
-  private switchGame(id: string, game: Room["game"]) {
+  private switchGame(id: string, {game, stay, poll}: Extract<Command, {type: "room.switch"}>) {
     const room = this.requireRoom(id);
     if (room.status !== "aftergame" || room.practice || room.game === game || !this.compatible(room)) {
       throw new RuleError("rematch_unavailable");
     }
     const humans = room.players.filter(player => !player.bot);
     if (humans.length < 2 || (game === "okey" && humans.length > 4) || humans.some(player => !player.connected)) throw new RuleError("rematch_unavailable");
+    const now = this.now();
+    const activePoll = room.switchPollUntil !== undefined && room.switchPollUntil > now;
+    if (poll !== undefined && (!activePoll || poll !== room.switchPollUntil)) throw new RuleError("stale_state");
+    if (!activePoll) {
+      if (stay) throw new RuleError("stale_state");
+      room.switchVotes = {};
+      room.switchPollUntil = now + 90_000;
+    }
     const votes = room.switchVotes ??= {};
-    votes[id] = game;
+    const choice = stay ? room.game : game;
+    if (votes[id] === choice) return;
+    votes[id] = choice;
+    room.updated = now;
     if (!humans.every(player => votes[player.id] === game)) return;
     room.game = game;
     room.capacity = game === "okey" ? 4 : humans.length;
@@ -343,7 +352,7 @@ export class GameRooms extends Rooms {
     room.rematch = [];
     room.groupRequeueVotes = [];
     room.switchVotes = {};
-    room.updated = this.now();
+    delete room.switchPollUntil;
   }
 
   private requeue(id: string) {
@@ -391,6 +400,7 @@ export class GameRooms extends Rooms {
       } else if (!room.practice)
         this.store.track("rematch_accepted", this.now(), room.matchId);
       this.begin(room);
+      if (room.match && !continuation && !room.practice) room.match.rematch = true;
     } else if (!room.practice) {
       this.store.track("aftergame_participation", this.now(), room.matchId);
     }

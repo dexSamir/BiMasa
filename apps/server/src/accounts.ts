@@ -121,6 +121,7 @@ function deleteProfile(store:Store, player:string) {
   delete data.profiles[player];
   if (data.profileDetails) delete data.profileDetails[player];
   if (data.statistics) delete data.statistics[player];
+  if (data.matchProgress) delete data.matchProgress[player];
   if (data.verifiedSocialProfiles) delete data.verifiedSocialProfiles[player];
   if (data.lastHumanPlayDay) delete data.lastHumanPlayDay[player];
   delete data.legacySessionsDisabled[player];

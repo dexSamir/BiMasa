@@ -26,10 +26,11 @@ const gameAction = z.union([
 export const commandSchema = z.union([
   z.object({type: z.enum(['queue.join', 'room.create', 'room.practice']), ...options}),
   z.object({type: z.enum(['queue.cancel', 'room.leave', 'room.ready', 'room.start', 'room.bot.add', 'room.bot.fill', 'room.rematch', 'room.next', 'chat.typing', 'prompt.dismiss', 'prompt.clear', 'room.continue', 'room.requeue', 'room.stay'])}),
-  z.object({type: z.literal('room.switch'), game: z.enum(['renk','okey'])}),
+  z.object({type: z.literal('room.switch'), game: z.enum(['renk','okey']), stay: z.boolean().optional(), poll: z.number().int().positive().optional()}),
   z.object({type: z.literal('room.challenges'), enabled: z.boolean()}),
+  z.object({type: z.literal('room.spectators'), roomId: sid, enabled: z.boolean()}),
   z.object({type: z.literal('room.bot.remove'), bot: sid}),
-  z.object({type: z.literal('room.join'), code: z.string().trim().toUpperCase().regex(/^[A-Z2-9]{6}$/), viaLink: z.boolean().optional()}),
+  z.object({type: z.literal('room.join'), code: z.string().trim().toUpperCase().regex(/^[A-Z2-9]{6}$/), viaLink: z.boolean().optional(), inviteRoom: sid.optional()}),
   z.object({type: z.literal('game.action'), roomId: sid, version: z.number().int().nonnegative(), actionId: sid, action: gameAction}),
   z.object({type: z.literal('chat.send'), text, replyTo: sid.optional(), prompt: promptId.optional()}),
   z.object({type: z.literal('chat.react'), message: sid, reaction: z.enum(['👏', '💚', '😄', '✨'])}),
@@ -60,6 +61,7 @@ const profileDetails = z.object({
   playStyle: z.enum(playStyles).optional(),
   tone: z.enum(profileTones),
   share: z.boolean(),
+  weeklyRanking: z.boolean().optional(),
 });
 export const profileSchema = z.object({
   nickname: z.string().trim().min(2).max(24).regex(/^[\p{L}\p{M}\p{N}]+(?:[ _.-][\p{L}\p{M}\p{N}]+)*$/u),

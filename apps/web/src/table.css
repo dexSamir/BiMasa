@@ -106,17 +106,13 @@
 .composer input { min-width: 0; flex: 1; min-height: 44px; outline-offset: 1px; border: 1px solid var(--field-border); border-radius: 8px; background: var(--bg); color: var(--text); font-size: 16px; padding: 6px; }
 .send-button { padding: 0; width: 44px; min-width: 44px; min-height: 44px; }
 .round-summary, .aftergame { display: grid; gap: 13px; padding-top: 17px; }
-.round-summary h2, .result-heading h1 { font-size: clamp(24px, 6vw, 40px); letter-spacing: -.055em; font-weight: 850; }
+.round-summary h2 { font-size: clamp(24px, 6vw, 40px); letter-spacing: -.055em; font-weight: 850; }
 .round-summary > button { justify-self: start; }
-.result-heading { display: grid; justify-items: center; gap: 7px; text-align: center; padding: 5px 0; }
-.result-heading p { color: var(--muted); font-weight: 750; }
-.result-emblem { display: grid; place-items: center; width: 65px; height: 65px; border-radius: 50%; color: var(--accent); border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 13%, var(--bg)); animation: arrive 240ms ease-out both; }
 .score-list { display: grid; gap: 5px; padding: 0; list-style: none; }
 .score-list li { display: flex; align-items: center; gap: 9px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); }
 .score-list li span { flex: 1; font-size: 13px; overflow-wrap: anywhere; }
 .score-list li strong { font-variant-numeric: tabular-nums; }
 .score-list li > svg:not(.avatar) { color: var(--accent); }
-.after-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .prompt-card { padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
 .prompt-card h3 { display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 800; }
 .prompt-card h3 svg { color: var(--accent); }
@@ -186,8 +182,6 @@
 .table-surface:has(.seat-west) { padding-bottom: 130px; }
 .spatial-seats li strong { font-size: 12px; }
 .spatial-seats li small { font-size: 11px; }
-.result-seats .spatial-seats { display: flex; flex-wrap: wrap; }
-.result-seats .spatial-seats li { flex: 1 1 130px; }
 .piece-total { font-variant-numeric: tabular-nums; font-size: 12px; margin-inline-start: 5px; color: var(--muted); }
 @media (min-width: 630px) {
   .table-surface .seat-west { top: 44%; left: 18px; }

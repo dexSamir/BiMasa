@@ -7,7 +7,6 @@
 .social-workspace .friend-seat { align-items: flex-start; flex-wrap: wrap; }
 .social-workspace .friend-name { min-width: 0; overflow-wrap: anywhere; }
 .social-workspace .quiet-button { min-height: 44px; }
-.survey-entry { padding-block: 12px; }
 .survey-fields select { min-height: 44px; }
 .survey-fields textarea { resize: vertical; }
 @media (max-width: 680px) {

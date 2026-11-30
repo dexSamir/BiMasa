@@ -8,9 +8,10 @@ import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import {Server as SocketServer} from 'socket.io';
 import {createClient} from '@supabase/supabase-js';
-import {avatars, type Ack} from '../../../packages/shared/src/index';
-import {RuleError} from '../../../packages/game-core/src/index';
+import {avatars, type Ack, type GameView} from '../../../packages/shared/src/index';
+import {RuleError, type GamePlugin} from '../../../packages/game-core/src/index';
 import {commandSchema, guestSchema, profileSchema, visitSchema} from './protocol';
+import {activityView} from './retention';
 import {gameDriver} from './game-room';
 import {cleanMessage, SocialRooms} from './social';
 import type {Room} from './rooms';
@@ -20,6 +21,7 @@ import {Store, type SocialData} from './store';
 import {playerSessions, providerMarker, registerAccounts, sessionCookie} from './accounts';
 import {registerModeration, type ModeratorAccount} from './moderation';
 import {betaFeedbackInput, surveyReceipt} from './beta-feedback';
+import {recordPerformance, type PerformanceObserver, type PerformanceSample} from './performance-metrics';
 
 const animals = ['Tilki', 'Panda', 'Kuş', 'Kedi', 'Ayı', 'Tavşan'];
 const descriptors = ['Gizemli', 'Sakin', 'Neşeli', 'Uykucu', 'Kahveli', 'Meraklı', 'Gezgin', 'Nazik', 'Şanslı'];
@@ -37,7 +39,7 @@ export type ServerOptions = {
   betaInvite?: string;
   betaFeedback?: boolean;
   riskVerification?: boolean;
-  observe?: (sample: {kind: 'queue' | 'persist'; ms: number; depth: number}) => void;
+  observe?: PerformanceObserver;
   supabase?: {url: string; key: string; google: boolean};
   moderatorAccounts?: ModeratorAccount[];
   database?: {load: () => Promise<Partial<SocialData> | undefined>; save: (data: SocialData) => Promise<void>; close: () => Promise<void>};
@@ -71,7 +73,7 @@ export async function createServer(options: ServerOptions) {
     const [version, expiry] = signed.value?.split('.') ?? [];
     return signed.valid && version === betaDigest.toString('hex') && Number(expiry) > now();
   }
-  const rooms = new SocialRooms(store, now, options.grace, {renk: gameDriver(renk), okey: gameDriver(okey)}, options.turnMs);
+  const rooms: SocialRooms = new SocialRooms(store, now, options.grace, {renk: measuredGame(renk), okey: measuredGame(okey)}, options.turnMs);
   rooms.riskVerification = options.riskVerification === true;
   const requests = new Map<string, {count: number; expiry: number}>();
 
@@ -111,23 +113,39 @@ export async function createServer(options: ServerOptions) {
   let queueDepth = 0;
   let analyticsDirty = false;
   let analyticsFlushAt = 0;
+  const observe = options.observe;
+  function measure(kind: PerformanceSample['kind'], started: number | undefined) {
+    if (observe && started !== undefined) {
+      recordPerformance(observe, {kind, ms: performance.now() - started, depth: queueDepth, rooms: rooms.rooms.size});
+    }
+  }
+  function measuredGame<State>(plugin: GamePlugin<State, GameView>) {
+    const driver = gameDriver(plugin);
+    if (!options.observe) return driver;
+    return {...driver, apply(...args: Parameters<typeof driver.apply>) {
+      const started = performance.now();
+      try { return driver.apply(...args); }
+      finally { measure('engine', started); }
+    }};
+  }
   function recordVisit(name: string) {
     store.track(name, now());
     analyticsDirty = true;
   }
   type GameWork = {
-    run: (audience: Set<string>) => void;
+    entered?: number;
+    run: (audience: Set<string>) => boolean;
     finish: (result: Ack) => void;
   };
   let gameBatch: GameWork[] | undefined;
   function serialize<T>(operation: () => Promise<T>) {
     // Any other queued operation is an ordering barrier for subsequent moves.
     gameBatch = undefined;
-    const entered = performance.now();
+    const entered = observe && performance.now();
     queueDepth++;
     const next = pending.then(async () => {
       try {
-        options.observe?.({kind: 'queue', ms: performance.now() - entered, depth: queueDepth});
+        measure('queue', entered);
         if (storageFailed) throw new RuleError('storage_unavailable');
         return await operation();
       } finally {
@@ -139,18 +157,21 @@ export async function createServer(options: ServerOptions) {
   }
 
   async function persist() {
+    const constructing = observe && performance.now();
     store.data.rooms = [...rooms.rooms.values()];
-    const started = performance.now();
+    measure('snapshot', constructing);
+    const started = observe && performance.now();
     analyticsDirty = false;
     analyticsFlushAt = now() + 30_000;
     try {
       if (options.database) await options.database.save(store.data);
       else await store.save();
-      options.observe?.({kind: 'persist', ms: performance.now() - started, depth: queueDepth});
     } catch (error) {
       storageFailed = true;
       app.log.error(error);
       throw new RuleError('storage_unavailable');
+    } finally {
+      measure('persist', started);
     }
   }
   function activeSocket(id: string) {
@@ -164,6 +185,7 @@ export async function createServer(options: ServerOptions) {
   }
 
   const publish = (audience: Iterable<string> = clients.keys()) => {
+    const started = observe && performance.now();
     for (const id of audience) {
       const sockets = clients.get(id);
       if (!sockets?.size) continue;
@@ -173,6 +195,7 @@ export async function createServer(options: ServerOptions) {
       for (const socket of active) socket.emit('session', view);
     }
     scheduleUnoActions();
+    measure('broadcast', started);
   };
 
   function queueGame(run: GameWork['run']): Promise<Ack> {
@@ -185,17 +208,22 @@ export async function createServer(options: ServerOptions) {
         if (gameBatch === work) gameBatch = undefined;
         const audience = new Set<string>();
         const accepted: GameWork[] = [];
+        let changed = false;
         for (const item of work) {
+          measure('action.queue', item.entered);
+          const started = observe && performance.now();
           try {
-            item.run(audience);
+            changed = item.run(audience) || changed;
             accepted.push(item);
           } catch (error) {
             if (!(error instanceof RuleError)) app.log.error(error);
             item.finish({ok: false, error: error instanceof RuleError ? error.code : 'internal_error'});
+          } finally {
+            measure('mutation', started);
           }
         }
         if (accepted.length) {
-          await persist();
+          if (changed) await persist();
           publish(audience);
           for (const item of accepted) item.finish({ok: true});
         }
@@ -209,7 +237,8 @@ export async function createServer(options: ServerOptions) {
       batch = work;
     }
     const queued = batch;
-    return new Promise(resolve => queued.push({run, finish:resolve}));
+    const entered = observe && performance.now();
+    return new Promise(resolve => queued.push({entered, run, finish:resolve}));
   }
 
   let presenceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -254,14 +283,20 @@ export async function createServer(options: ServerOptions) {
     });
     socket.on('command', async (payload: unknown, acknowledgement: unknown) => {
       if (typeof acknowledgement !== 'function') return;
-      const ack = acknowledgement as (result: Ack) => void;
+      const ack = (result: Ack) => {
+        const started = observe && performance.now();
+        (acknowledgement as (result: Ack) => void)(result);
+        measure('ack', started);
+      };
       if (!sessions.active(socket.data.profileId,socket.data.sessionId,socket.data.expires) || !betaAllowed(socket.data.betaCookie)) {
         ack({ok:false,error:'unauthorized'});
         activeSocket(socket.id);
         return;
       }
       if (limited(`socket:${id}`, 100, 10_000)) return ack({ok: false, error: 'rate_limit'});
+      const validation = observe && performance.now();
       const parsed = commandSchema.safeParse(payload);
+      measure('validation', validation);
       if (!parsed.success) return ack({ok: false, error: 'invalid_payload'});
       if (parsed.data.type === 'room.join' && limited(`code:${id}`, 12, 60_000)) return ack({ok: false, error: 'rate_limit'});
       try {
@@ -279,18 +314,22 @@ export async function createServer(options: ServerOptions) {
         if (command.type === 'game.action') {
           return ack(await queueGame(audience => {
             requireConnection();
-            rooms.command(id, command);
+            const changed = rooms.command(id, command);
             for (const player of rooms.roomFor(id)?.players ?? []) audience.add(player.id);
+            return changed === true;
           }));
         }
         await serialize(async () => {
           requireConnection();
           const cohort = new Set([id, ...((rooms.roomFor(id)?.players ?? []).map(player => player.id))]);
           if ('player' in command) cohort.add(command.player);
+          const mutating = observe && performance.now();
           const result = rooms.command(id, command);
+          measure('mutation', mutating);
           if (command.type === 'dm.read' && result === false) return;
           for (const player of rooms.roomFor(id)?.players ?? []) cohort.add(player.id);
-          if (command.type !== 'chat.typing') await persist();
+          // Typing and avatar reactions only update ephemeral room signals.
+          if (command.type !== 'chat.typing' && command.type !== 'social.react') await persist();
           publish(cohort);
           for (const {to, invite} of rooms.takeInvites()) {
             for (const socketId of clients.get(to) ?? []) activeSocket(socketId)?.emit('invite', invite);
@@ -489,6 +528,23 @@ export async function createServer(options: ServerOptions) {
       return {profile, authMode};
     });
   });
+  app.get('/api/activity', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return serialize(async () => activityView(store.data, now(), profileFor(request.cookies[sessionCookie])?.id));
+  });
+  app.get<{Params: {player: string}}>('/api/watch/:player', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const viewer = profileFor(request.cookies[sessionCookie]);
+    if (!viewer) return reply.code(401).send({error:'unauthorized'});
+    if (limited(`watch:${viewer.id}`, 36, 60_000)) return reply.code(429).send({error:'rate_limit'});
+    const target = z.string().uuid().safeParse(request.params.player);
+    if (!target.success) return reply.code(404).send({error:'watchUnavailable'});
+    return serialize(async () => {
+      if (profileFor(request.cookies[sessionCookie])?.id !== viewer.id) return reply.code(401).send({error:'unauthorized'});
+      const view = rooms.spectatorView(viewer.id, target.data);
+      return view ?? reply.code(404).send({error:'watchUnavailable'});
+    });
+  });
   app.get<{Params: {player: string}}>('/api/profile/:player', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     return serialize(async () => {
@@ -517,6 +573,7 @@ export async function createServer(options: ServerOptions) {
           interests: [...new Set(details.interests.map(cleanMessage))],
           preferredLanguages: [...new Set(details.preferredLanguages)],
           favorites: [...new Set(details.favorites)],
+          ...(details.weeklyRanking !== undefined && {weeklyRanking:details.share && details.weeklyRanking}),
         };
       } catch (error) {
         if (error instanceof RuleError) return reply.code(400).send({error: error.code});

@@ -24,11 +24,31 @@ export type ProfileDetails = {
   playStyle?: typeof playStyles[number];
   tone: typeof profileTones[number];
   share: boolean;
+  weeklyRanking?: boolean;
 };
-export type PlayerStatistics = Partial<Record<GameId, {played: number; wins: number}>>;
+export type MatchStatistics = {played: number; wins: number};
+export type PlayerStatistics = Partial<Record<GameId, MatchStatistics>>;
+export type RecentMatchStats = {
+  since: number;
+  friendMatches: number;
+  rematches: number;
+  lastMatch: {game: GameId; result: 'win' | 'loss' | 'draw'; time: number};
+};
+export type DailyTask = GameId | 'friend' | 'human';
+export type ActivityView = {
+  serverNow: number;
+  daily: {task: DailyTask; resetAt: number; completed: boolean};
+  weekly: {
+    start: number;
+    enabled: boolean;
+    rows: Array<{player: Pick<Profile, 'id' | 'nickname' | 'avatar'>; stats: MatchStatistics; games: PlayerStatistics; self: boolean}>;
+  };
+};
 export type SocialProfile = Pick<Profile, 'id' | 'nickname' | 'avatar'> & {
   details?: ProfileDetails;
   statistics?: PlayerStatistics;
+  recentStats?: RecentMatchStats;
+  watchable?: true;
 };
 export type Profile = { id: string; nickname: string; avatar: Avatar; language: Language; recentAllowed?: boolean };
 export type SessionResponse = {profile: Profile | null; authMode: 'local' | 'supabase'};
@@ -164,6 +184,16 @@ export type OkeyView = GameBase & {
   drawCause?: 'empty_stock' | 'no_stock_progress';
 };
 export type GameView = RenkView | OkeyView;
+export type SpectatorView = {
+  game: GameId;
+  players: Array<Pick<Seat, 'id' | 'nickname' | 'avatar' | 'bot'>>;
+  turn: string | null;
+  result: Pick<GameResult, 'winners' | 'reason'> | null;
+  roundComplete?: true;
+  lastMove?: Pick<TableMove, 'action'> & {actor: string};
+  board: {top: Pick<Card, 'kind' | 'color' | 'number'>} |
+    {indicator: Pick<Tile, 'color' | 'number'>; discards: Record<string, Pick<Tile, 'color' | 'number'>>};
+};
 export type RoomView = QueueOptions & {
   id: string;
   code: string | null;
@@ -175,6 +205,7 @@ export type RoomView = QueueOptions & {
   canContinue?: boolean;
   groupRequeueVotes?: string[];
   switchVotes?: Record<string, GameId>;
+  switchPollUntil?: number;
   previousInterruption?: {game: GameId; scores: Record<string, number>};
   promptHidden?: boolean;
   status: 'waiting' | 'ready' | 'playing' | 'aftergame';
@@ -184,6 +215,7 @@ export type RoomView = QueueOptions & {
   hiddenMessageAuthors?: string[];
   socialMoments?: SocialMoments;
   aftergameChallenge?: AftergameChallenge;
+  spectatorsAllowedByYou?: boolean;
   typing: string[];
   deadline: number | null;
   turnDurationMs?: number;
@@ -214,8 +246,9 @@ export type Command =
   | { type: 'queue.cancel' | 'room.leave' | 'room.ready' | 'room.start' | 'room.bot.add' | 'room.bot.fill' | 'room.rematch' | 'room.next' | 'chat.typing' | 'prompt.dismiss' | 'prompt.clear' | 'room.continue' | 'room.requeue' | 'room.stay' }
   | { type: 'room.bot.remove'; bot: string }
   | { type: 'room.challenges'; enabled: boolean }
-  | { type: 'room.join'; code: string; viaLink?: boolean }
-  | { type: 'room.switch'; game: GameId }
+  | { type: 'room.spectators'; roomId: string; enabled: boolean }
+  | { type: 'room.join'; code: string; viaLink?: boolean; inviteRoom?: string }
+  | { type: 'room.switch'; game: GameId; stay?: boolean; poll?: number }
   | { type: 'game.action'; roomId: string; version: number; actionId: string; action: GameAction }
   | { type: 'chat.send'; text: string; replyTo?: string; prompt?: number }
   | { type: 'chat.react'; message: string; reaction: string }

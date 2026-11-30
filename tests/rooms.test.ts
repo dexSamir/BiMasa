@@ -77,6 +77,37 @@ describe('guest identity and table membership', () => {
     expect(rejoined.view().room?.id).toBe(a.view().room?.id);
   });
 
+  it('binds invitation links to the intended room and enforces expiry, capacity and privacy', async () => {
+    let now = Date.now();
+    const {guest, connect} = await fixture({now:() => now});
+    const host = await connect((await guest()).cookie);
+    const invitedAccount = await guest();
+    const invited = await connect(invitedAccount.cookie);
+    const other = await connect((await guest()).cookie);
+    expect(await host.send({type:'room.create',game:'renk',mode:'duel',chat:true,language:'en'})).toEqual({ok:true});
+    let table = host.view().room!;
+    const valid = {type:'room.join',code:table.code!,inviteRoom:table.id} as const;
+    expect(await invited.send({...valid,inviteRoom:'00000000-0000-4000-8000-000000000001'}))
+      .toEqual({ok:false,error:'invite_unavailable'});
+    expect(await invited.send(valid)).toEqual({ok:true});
+    expect(await invited.send(valid)).toEqual({ok:true});
+    expect(await other.send(valid)).toEqual({ok:false,error:'room_full'});
+    expect(await host.send({type:'room.start'})).toEqual({ok:true});
+    expect(await other.send(valid)).toEqual({ok:false,error:'invite_started'});
+    invited.client.disconnect();
+    const reconnected = await connect(invitedAccount.cookie);
+    expect(reconnected.view().room?.id).toBe(table.id);
+    expect(await reconnected.send(valid)).toEqual({ok:true});
+
+    await host.send({type:'room.leave'});
+    await reconnected.send({type:'room.leave'});
+    expect(await other.send(valid)).toEqual({ok:false,error:'invite_unavailable'});
+    expect(await host.send({type:'room.create',game:'renk',mode:'duel',chat:true,language:'en'})).toEqual({ok:true});
+    table = host.view().room!;
+    now += 30 * 60_000 + 1;
+    expect(await other.send({type:'room.join',code:table.code!,inviteRoom:table.id})).toEqual({ok:false,error:'invite_unavailable'});
+  });
+
   it('joins private rooms by code and transfers ownership when the host leaves', async () => {
     const {guest, connect} = await fixture();
     const a = await connect((await guest()).cookie);
@@ -147,6 +178,23 @@ describe('multiplayer privacy and social consent', () => {
     expect(await b.send({type:'dm.send',player:alice,text:'Merhaba!'})).toEqual({ok:false,error:'friend_required'});
     expect(a.view().room?.messages).toHaveLength(0);
     expect(a.view().room?.hiddenMessageAuthors).toEqual([bob]);
+  });
+
+  it('delivers ephemeral table reactions without rewriting the durable runtime snapshot', async () => {
+    let writes = 0;
+    const {guest, connect} = await fixture({database:{
+      load:async () => undefined, save:async () => {writes++;}, close:async () => {},
+    }});
+    const a = await connect((await guest()).cookie);
+    const b = await connect((await guest()).cookie);
+    await a.send({type:'room.create',game:'renk',mode:'duel',chat:true,language:'en'});
+    await b.send({type:'room.join',code:a.view().room!.code!});
+    const reaction = {type:'social.react',player:b.view().profile.id,reaction:'👏'} as const;
+    const before = writes;
+    expect(await a.send(reaction)).toEqual({ok:true});
+    await expect.poll(() => b.view().room?.socialMoments?.reactions[0]?.reaction).toBe('👏');
+    expect(await a.send(reaction)).toEqual({ok:false,error:'rate_limit'});
+    expect(writes).toBe(before);
   });
 
   it('isolates direct notifications and synchronizes explicit message cursors across tabs and reconnects', async () => {
@@ -417,15 +465,46 @@ describe('continuation roster changes', () => {
 });
 
 describe('durable game batches', () => {
+  it('fails an uncommitted game action without publishing it or allowing a reconnect', async () => {
+    let unavailable = false;
+    const {app, guest, connect} = await fixture({
+      database: {
+        async load() { return undefined; },
+        async save() { if (unavailable) throw new Error('controlled write failure'); },
+        async close() {},
+      },
+      observe() { throw new Error('observer unavailable'); },
+    });
+    const a = await guest();
+    const clients = [await connect(a.cookie), await connect((await guest()).cookie)];
+    for (const client of clients) await client.send({type:'queue.join',game:'renk',mode:'duel',chat:false,language:'tr'});
+    for (const client of clients) await client.send({type:'room.ready'});
+    await expect.poll(() => clients.every(client => client.view().room?.board?.kind === 'renk')).toBe(true);
+    const active = clients.find(client => client.view().room?.board?.turn === client.view().profile.id)!;
+    const room = active.view().room!;
+    const version = room.board!.version;
+    unavailable = true;
+    expect(await active.send({
+      type: 'game.action', roomId: room.id, version,
+      actionId: '00000000-0000-4000-8000-000000000095',
+      action: room.board!.legal.includes('chooseColor') ? {type: 'chooseColor', color: 'green'} : {type: 'draw'},
+    })).toEqual({ok: false, error: 'storage_unavailable'});
+    expect(clients.map(client => client.view().room?.board?.version)).toEqual([version, version]);
+    expect((await app.inject('/api/ready')).statusCode).toBe(503);
+    await expect(connect(a.cookie)).rejects.toThrow('storage_unavailable');
+  });
+
   it('keeps adjacent rooms private until their shared durable write succeeds', async () => {
     let blockNext = false;
     let release = () => {};
     let observeCommit = () => {};
     let savedPositions: Array<{id: string; version?: number}> = [];
+    let writes = 0;
     const {app, guest, connect} = await fixture({database:{
       async load() { return undefined; },
       async close() {},
       async save(data) {
+        writes++;
         if (blockNext) {
           blockNext = false;
           await new Promise<void>(resolve => {
@@ -469,7 +548,9 @@ describe('durable game batches', () => {
     expect((await profile).statusCode).toBe(200);
     expect(await Promise.all(acknowledgments)).toEqual([{ok:true},{ok:true}]);
     for (const move of moves) expect(savedPositions.find(item=>item.id===move.roomId)?.version).toBe(move.version+1);
+    const committedWrites = writes;
     expect(await active[0].send(moves[0])).toEqual({ok:true});
+    expect(writes).toBe(committedWrites);
     expect(savedPositions.find(item=>item.id===moves[0].roomId)?.version).toBe(moves[0].version+1);
   });
 });

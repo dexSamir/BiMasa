@@ -5,10 +5,11 @@ import {prompts} from '../../../packages/i18n/src/prompts';
 import {challengeEmojis} from '../../../packages/shared/src/index';
 import type {
   AftergameChallenge, ChallengeCategory, Command, Friend, GameResult, Invite, Message, RoomView,
-  SessionView, SocialMoments, SocialProfile, TableReaction,
+  SessionView, SocialMoments, SocialProfile, SpectatorView, TableReaction,
 } from '../../../packages/shared/src/index';
 import {GameRooms} from './game-room';
 import type {ChallengeMatch, Room} from './rooms';
+import {mutualFriend} from './retention';
 
 const day = 86_400_000;
 const reactionLifetime = 4_000;
@@ -65,6 +66,7 @@ export class SocialRooms extends GameRooms {
         }
         return;
       }
+      case 'room.spectators': return this.setSpectators(id, command.roomId, command.enabled);
       case 'chat.send': return this.sendTable(id, command.text, command.replyTo, command.prompt);
       case 'chat.typing': return this.typing(id);
       case 'chat.react': return this.react(id, command.message, command.reaction);
@@ -124,6 +126,9 @@ export class SocialRooms extends GameRooms {
     const hiddenMessageAuthors = [...authors].filter(author => this.blocked(id, author) || room.mutedBy[id]?.includes(author));
     return {
       ...view,
+      ...(room.chat && !room.practice && !room.interrupted && ['playing', 'aftergame'].includes(room.status) && {
+        spectatorsAllowedByYou: Boolean(room.spectatorConsent?.includes(id)),
+      }),
       ...(socialMoments && {socialMoments}),
       ...(aftergameChallenge && {aftergameChallenge}),
       ...(!socialMoments && {prompt:null, promptKind:null}),
@@ -240,7 +245,57 @@ export class SocialRooms extends GameRooms {
     const { id, avatar, nickname } = this.store.data.profiles[player]!;
     const details = this.store.data.profileDetails?.[player];
     const canSeeDetails = viewer === player || details?.share;
-    return { id, avatar, nickname, ...(canSeeDetails && { details, statistics: this.store.data.statistics?.[player] }) };
+    return {id, avatar, nickname,
+      ...(canSeeDetails && {
+        details: details && {...details, ...(viewer !== player && {weeklyRanking:undefined})},
+        statistics: this.store.data.statistics?.[player],
+        recentStats: this.store.data.matchProgress?.[player]?.summary,
+      }),
+      ...(this.watchableRoom(viewer, player) && {watchable:true}),
+    };
+  }
+
+  private setSpectators(id: string, roomId: string, enabled: boolean) {
+    const room = this.requireRoom(id);
+    if (room.id !== roomId) throw new RuleError('stale_state');
+    if (!room.chat || room.practice || room.interrupted || !['playing', 'aftergame'].includes(room.status)) {
+      throw new RuleError('watchUnavailable');
+    }
+    const consent = room.spectatorConsent ?? [];
+    room.spectatorConsent = enabled ? [...new Set([...consent, id])] : consent.filter(player => player !== id);
+  }
+
+  private watchableRoom(viewer: string, player: string) {
+    if (this.roomFor(viewer) || this.queue.has(viewer) || !this.canSocialize(viewer) ||
+        !mutualFriend(this.store.data, viewer, player)) return;
+    const room = this.roomFor(player);
+    if (!room?.chat || room.practice || room.interrupted || !this.members(room, player)?.connected ||
+        !['playing', 'aftergame'].includes(room.status)) return;
+    if (room.players.some(seat => !seat.bot && (!room.spectatorConsent?.includes(seat.id) ||
+        this.blocked(viewer, seat.id) || room.mutedBy[seat.id]?.includes(viewer) || !this.canSocialize(seat.id)))) return;
+    return room;
+  }
+
+  spectatorView(viewer: string, player: string): SpectatorView | undefined {
+    const room = this.watchableRoom(viewer, player);
+    const board = room && this.board(room, player);
+    if (!room || !board) return;
+    const result = board.result;
+    return {
+      game:board.kind,
+      players:room.players.map(({id, nickname, avatar, bot}) => ({id,nickname,avatar,bot})),
+      turn:room.status === 'playing' && !board.roundResult ? board.turn : null,
+      ...(board.roundResult && !result && {roundComplete:true}),
+      result:result ? {winners:result.winners, reason:result.reason} : null,
+      board:board.kind === 'renk' ? {top:{kind:board.top.kind, color:board.top.color, number:board.top.number}} : {
+        indicator:{color:board.indicator.color, number:board.indicator.number},
+        discards:Object.fromEntries(Object.entries(board.discards).flatMap(([id, pile]) => {
+          const tile = pile.at(-1);
+          return tile ? [[id, {color:tile.color, number:tile.number}]] : [];
+        })),
+      },
+      ...(board.move?.actor && {lastMove:{actor:board.move.actor, action:board.move.action}}),
+    };
   }
 
   private requireFriend(id: string, other: string) {

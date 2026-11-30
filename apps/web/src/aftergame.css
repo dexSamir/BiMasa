@@ -1,0 +1,102 @@
+.room-layout.aftergame-layout {
+  width: min(100%, 900px);
+  margin-inline: auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.room-layout.aftergame-layout > .game-board {
+  width: 100%;
+  padding: 0;
+  border: 0;
+}
+
+.aftergame-layout .aftergame { gap: 6px; padding: 0; }
+.aftergame-top, .aftergame-result, .aftergame-actions { display: flex; align-items: center; gap: 10px; }
+.aftergame-top { justify-content: space-between; flex-wrap: wrap; padding: 3px 0; }
+.aftergame-result { min-width: 0; flex: 1 1 210px; }
+.aftergame-result > .avatar, .aftergame-result-mark { flex: none; }
+.aftergame-result > div { min-width: 0; }
+.aftergame-result p { color: var(--muted); font-size: 12px; font-weight: 700; }
+.aftergame-result h1 { font-size: clamp(21px, 3.2vw, 30px); font-weight: 800; letter-spacing: -.037em; line-height: 1.12; overflow-wrap: anywhere; }
+.aftergame-result-mark { display: grid; place-items: center; width: 44px; height: 44px; background: var(--panel); color: var(--accent); border-radius: 12px; }
+.aftergame-actions { gap: 3px; max-width: 100%; }
+.aftergame-actions .button, .aftergame-actions .icon-button { min-height: 44px; }
+.aftergame-actions .button { text-wrap: balance; }
+.aftergame-actions .aftergame-leave { width: auto; padding-inline: 7px; gap: 5px; font-size: 13px; white-space: nowrap; }
+.aftergame-result-link { justify-self: start; }
+.aftergame-options .quiet-button { justify-content: flex-start; gap: 9px; text-align: start; }
+.aftergame-results .winning-rack { margin-block: 16px 0; }
+
+.aftergame-layout .room-chat.aftergame-chat {
+  position: static;
+  display: grid;
+  grid-template-rows: auto auto;
+  gap: 6px;
+  max-height: none;
+  padding: clamp(8px, 1.55vw, 16px);
+  box-shadow: none;
+  animation: none;
+}
+
+.aftergame-chat .chat-heading { min-width: 0; gap: 8px; flex-wrap: wrap; align-items: center; }
+.aftergame-chat .chat-heading h2 { flex: none; }
+.aftergame-layout .room-chat.aftergame-chat .chat-state { grid-row: auto; }
+.aftergame-layout .room-chat.aftergame-chat .chat-log {
+  min-height: min(35dvh, 335px);
+  max-height: min(52dvh, 480px);
+  gap: 9px;
+  padding: 10px clamp(5px, 1.6vw, 14px);
+  scrollbar-gutter: stable;
+}
+
+.aftergame-chat .chat-message { max-width: min(calc(100% - 33px), 560px); }
+.aftergame-chat .typing { min-height: 0; margin-block: 1px; }
+.aftergame-chat .composer { padding-block: 2px 0; }
+.aftergame-chat .composer input { font-size: 16px; }
+.aftergame-chat .aftergame-quick-messages { padding: 1px 0; gap: 4px; }
+.aftergame-quick-messages button { min-height: 44px; padding-inline: 9px; }
+.aftergame-participants { display: flex; flex-wrap: wrap; align-items: center; gap: 1px; margin: 0; padding: 0; list-style: none; }
+.aftergame-participant {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+}
+button.aftergame-participant:hover { background: var(--panel); }
+.aftergame-connection {
+  position: absolute;
+  inset: auto 3px 3px auto;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  color: var(--accent);
+  background: var(--surface);
+}
+
+.aftergame-system { display: grid; gap: 2px; max-width: 620px; width: 100%; margin: 4px auto 0; flex-shrink: 0; }
+.aftergame-system-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 27px; }
+.aftergame-system-meta > span { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; font-weight: 800; }
+.aftergame-system-meta svg { color: var(--accent); }
+.aftergame-system .challenge-card { padding: clamp(9px, 2vw, 16px); border-radius: 16px; }
+.aftergame-system .challenge-heading h2 { font-size: clamp(16px, 3.2vw, 21px); }
+.aftergame-system .challenge-question { font-size: clamp(16px, 3.8vw, 20px); }
+.aftergame-system .prompt-card { margin: 0; }
+.aftergame-poll { display: grid; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 15px; padding: 12px; }
+.aftergame-poll h3 { font-size: 17px; }
+.aftergame-vote-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.aftergame-vote-options button { min-height: 44px; flex: 1 1 auto; }
+.aftergame-vote-options button span { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.aftergame-vote-options button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); opacity: 1; }
+
+@media (max-width: 599px) {
+  .aftergame-top { gap: 6px; }
+  .aftergame-result > .avatar, .aftergame-result-mark { width: 37px; height: 37px; }
+  .aftergame-actions { justify-content: flex-start; flex: 1 1 auto; flex-wrap: wrap; }
+  .aftergame-chat .chat-heading { min-height: 44px; }
+  .aftergame-layout .room-chat.aftergame-chat .chat-log { min-height: min(35dvh, 280px); max-height: min(47dvh, 400px); }
+}

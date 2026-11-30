@@ -6,6 +6,7 @@ import {parseModeratorAccounts} from './moderation';
 import {openPostgres} from './postgres';
 import {databaseCaFromEnv} from './database-ca';
 import {deploymentOrigin, validateProduction} from './staging-policy';
+import {performanceMetrics} from './performance-metrics';
 
 const importsMs = performance.now();
 if (existsSync('.env')) process.loadEnvFile('.env');
@@ -50,9 +51,10 @@ function numberSetting(name: string, fallback: number, minimum: number, maximum:
 }
 
 const port = numberSetting('PORT', 3001, 1, 65_535);
+const metrics = process.env.BIMASA_PERF_LOG === 'true' ? performanceMetrics() : undefined;
 const beforeDatabase = performance.now();
 const database = process.env.DATABASE_URL
-  ? await openPostgres(process.env.DATABASE_URL, databaseCaFromEnv(process.env))
+  ? await openPostgres(process.env.DATABASE_URL, databaseCaFromEnv(process.env), metrics?.observe)
   : undefined;
 const beforeSetup = performance.now();
 const server = await createServer({
@@ -66,6 +68,7 @@ const server = await createServer({
   betaInvite: process.env.BETA_INVITE?.trim(),
   betaFeedback: process.env.BETA_FEEDBACK === 'true',
   riskVerification: process.env.BETA_RISK_VERIFY === 'true',
+  observe: metrics?.observe,
   database,
   supabase: address && publicKey ? {url: address, key: publicKey, google: process.env.SUPABASE_GOOGLE === 'true'} : undefined,
   grace: numberSetting('RECONNECT_GRACE_MS', 60_000, 10_000, 600_000),
@@ -88,5 +91,5 @@ for (const signal of ['SIGINT','SIGTERM'] as const) process.once(signal, () => {
   void server.close().catch(() => {
     console.error('BiMasa could not finish a graceful shutdown.');
     process.exitCode = 1;
-  });
+  }).finally(() => metrics?.close());
 });

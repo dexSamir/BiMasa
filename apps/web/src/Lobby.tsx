@@ -32,6 +32,7 @@ import {
   type QueueOptions,
   type SessionView,
 } from "@bimasa/shared";
+import { roomInviteLink } from "./room-invite";
 import { ReactionBubble } from './TableReactionBubble'
 import { Avatar } from "./Avatar";
 import type { PlayMethod } from "./Landing";
@@ -364,9 +365,7 @@ export function WaitingRoom({
   async function copyCode() {
     if (!room.code) return;
     try {
-      const link = new URL("/", window.location.origin);
-      link.searchParams.set("join", room.code);
-      await navigator.clipboard.writeText(link.href);
+      await navigator.clipboard.writeText(roomInviteLink(room.code, room.id));
       setCopyState("success");
     } catch {
       setCopyState("failure");
@@ -401,6 +400,10 @@ export function WaitingRoom({
           </div>
         )}
         {copyState !== "idle" && <p role="status">{t(copyState === "success" ? "inviteLinkCopied" : "inviteCopyFailed")}</p>}
+        {copyState === "failure" && room.code && <label className="field">
+          <span>{t("copyInviteLink")}</span>
+          <input readOnly value={roomInviteLink(room.code, room.id)} onFocus={event => event.currentTarget.select()}/>
+        </label>}
         <div className="lobby-table">
           {seatRow(0, split)}
           <p className="lobby-occupancy" role="status"><UsersRound size={19} aria-hidden="true"/>{t("lobbyOccupancy", { occupied: room.players.filter(seat => seat.connected).length, capacity: room.capacity })}</p>

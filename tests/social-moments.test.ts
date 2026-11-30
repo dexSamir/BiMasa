@@ -93,6 +93,37 @@ describe('social moments', () => {
   });
 });
 
+describe('aftergame game switch polls', () => {
+  it('keeps votes through reconnect, expires the poll and requires each current player to agree', () => {
+    const {players:[host, guest], rooms, room, finish, view, advance, restore} = setup();
+    finish();
+    const propose = {type:'room.switch', game:'okey'} as const;
+    rooms.command(host, propose);
+    const poll = view().switchPollUntil!;
+    expect(view(guest).switchVotes).toEqual({[host]:'okey'});
+    rooms.command(guest, {...propose, stay:true, poll});
+    rooms.command(guest, {...propose, stay:true, poll});
+    expect(view().switchVotes).toEqual({[host]:'okey', [guest]:'renk'});
+    expect(room.game).toBe('renk');
+    expect(restore().session(guest).room?.switchVotes).toEqual(view().switchVotes);
+    rooms.disconnect(guest);
+    expect(() => rooms.command(host, {...propose, poll})).toThrow('rematch_unavailable');
+    rooms.connect(guest);
+    expect(view(guest).switchPollUntil).toBe(poll);
+    advance(90_000);
+    expect(view().switchPollUntil).toBeUndefined();
+    expect(view().switchVotes).toEqual({});
+    expect(() => rooms.command(guest, {...propose, poll})).toThrow('stale_state');
+    rooms.command(host, propose);
+    expect(view().switchPollUntil).not.toBe(poll);
+    rooms.command(guest, {...propose, poll:view().switchPollUntil});
+    expect(room.status).toBe('waiting');
+    expect(room.game).toBe('okey');
+    expect(room.capacity).toBe(4);
+    expect(view().switchPollUntil).toBeUndefined();
+  });
+});
+
 describe('verified aftergame challenges', () => {
   it('preserves the host setting when another player joins a public matchmaking lobby', () => {
     const store = new Store();

@@ -5,6 +5,7 @@ import { avatars, languages, playStyles, profileTones, type Friend, type GameId,
 import { Avatar } from './Avatar'
 import { BlockButton, ReportDialog, type RunCommand } from './Conversation'
 import { languageNames } from './Lobby'
+import { SpectatorPreview } from './Spectator'
 import './profile.css'
 
 const emptyDetails: ProfileDetails = {
@@ -56,12 +57,18 @@ function ProfileIdentity({ profile, tone, status }: {
   </div>
 }
 
-function Statistics({ statistics }: { statistics: SocialProfile['statistics'] }) {
+function Statistics({ statistics, recent }: {
+  statistics: SocialProfile['statistics']; recent?: SocialProfile['recentStats']
+}) {
   const { t, i18n } = useTranslation()
   const percentage = new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 0 })
   const rows = games.map(game => statistics?.[game])
   const played = rows.reduce((total, stats) => total + (stats?.played ?? 0), 0)
   const wins = rows.reduce((total, stats) => total + (stats?.wins ?? 0), 0)
+  const unoPlayed = statistics?.renk?.played ?? 0
+  const okeyPlayed = statistics?.okey?.played ?? 0
+  const mostPlayed = unoPlayed === okeyPlayed ? undefined : unoPlayed > okeyPlayed ? 'renk' : 'okey'
+  const date = new Intl.DateTimeFormat(i18n.language, { dateStyle:'medium', timeZone:'Europe/Istanbul' })
   const line = (matches: number, wins: number) => t('profileStatsLine', { matches, wins, rate:percentage.format(wins / matches) })
   return <section className="profile-statistics">
     <h3>{t('profileStats')}</h3>
@@ -72,7 +79,19 @@ function Statistics({ statistics }: { statistics: SocialProfile['statistics'] })
           return <li key={game}><strong>{t(game)}</strong><span>{stats && stats.played > 0
             ? line(stats.played, stats.wins) : t('profileStatsUnavailable')}</span></li>
         })}
+        {mostPlayed && <li><strong>{t('profileMostPlayed')}</strong><span>{t(mostPlayed)}</span></li>}
       </ul>
+      {recent && <details className="profile-details">
+        <summary>{t('profileRecentActivity')}</summary>
+        <ul>
+          <li><strong>{t('profileFriendMatches')}</strong><span>{recent.friendMatches}</span></li>
+          <li><strong>{t('profileRematches')}</strong><span>{recent.rematches}</span></li>
+          <li><strong>{t('profileLastMatch')}</strong><span>{t(recent.lastMatch.game)} · {t({
+            win:'profileWin', loss:'profileLoss', draw:'profileDraw',
+          }[recent.lastMatch.result])} · {date.format(recent.lastMatch.time)}</span></li>
+        </ul>
+        <p>{t('profileActivitySince', {date:date.format(recent.since)})}</p>
+      </details>}
       <p>{t('profileStatsCoverage')}</p>
     </> : <p className="muted">{t('profileStatsUnavailable')}</p>}
   </section>
@@ -99,7 +118,8 @@ export function ProfileOverview({ player, viewer, bot = false, unavailable = fal
     {(unavailable || loaded === false) && <p className="muted">{t('connectionUnavailable')}</p>}
     {details?.bio && <p className="profile-bio">{details.bio}</p>}
     {tags.length > 0 && <ul className="profile-tags">{tags.map((tag, index) => <li key={index}>{tag}</li>)}</ul>}
-    {loaded && (details || loaded.statistics) && <Statistics statistics={loaded.statistics}/>}
+    {loaded && (details || loaded.statistics) && <Statistics statistics={loaded.statistics} recent={loaded.recentStats}/>}
+    {loaded && loaded.watchable && <SpectatorPreview player={player.id}/>}
   </section>
 }
 
@@ -185,9 +205,14 @@ function ProfileEditor({ profile, current, onSave, busy, children }: {
         }}>{profileTones.map(tone => <option key={tone} value={tone}>{t(`profileTone_${tone}`)}</option>)}</select></label>
       </div>
     </details>
-    <label className="checkbox-row"><input type="checkbox" checked={details.share} onChange={event => setDetails({ ...details, share: event.target.checked })}/>{t('profileShare')}</label>
+    <label className="checkbox-row"><input type="checkbox" checked={details.share} onChange={event => {
+      const share = event.currentTarget.checked
+      setDetails({ ...details, share, ...(!share && {weeklyRanking:false}) })
+    }}/>{t('profileShare')}</label>
+    {details.share && <label className="checkbox-row"><input type="checkbox" checked={Boolean(details.weeklyRanking)}
+      onChange={event => setDetails({ ...details, weeklyRanking:event.currentTarget.checked })}/>{t('weeklyOptIn')}</label>}
     <label className="checkbox-row"><input type="checkbox" checked={recent} onChange={event => setRecent(event.target.checked)}/>{t('recentAllowed')}</label>
-    <Statistics statistics={current.statistics}/>
+    <Statistics statistics={current.statistics} recent={current.recentStats}/>
     <button type="submit" className="button primary full-width" disabled={busy || nickname.trim().length < 2 || invalidInterests}><Check size={17}/>{t('save')}</button>
     {children}
   </form>

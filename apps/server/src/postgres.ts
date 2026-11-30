@@ -2,6 +2,7 @@ import postgres, { type TransactionSql } from 'postgres';
 import type { Profile } from '../../../packages/shared/src/index';
 import type { SocialData } from './store';
 import { verifiedDatabaseCa } from './database-ca';
+import {recordPerformance, type PerformanceObserver} from './performance-metrics';
 
 const formatVersion = 2;
 const postgresOids = { bigint: 20, smallint: 21, text: 25 } as const;
@@ -151,7 +152,7 @@ async function syncStableRows(tx: TransactionSql, rows: StableRows) {
   `;
 }
 
-export async function openPostgres(url: string, ca?: string): Promise<PostgresStore> {
+export async function openPostgres(url: string, ca?: string, observe?: PerformanceObserver): Promise<PostgresStore> {
   let protocol: string;
   try {
     protocol = new URL(url).protocol;
@@ -227,6 +228,7 @@ export async function openPostgres(url: string, ca?: string): Promise<PostgresSt
   async function commit(encoded: string, stable: string) {
     let saved: { revision: string } | undefined;
     const rows = connections === stable ? undefined : stableRows(JSON.parse(stable) as StableData);
+    const started = observe && performance.now();
     try {
       // A snapshot-only write commits in its implicit PostgreSQL transaction.
       // Changes to normalized rows still commit atomically with the snapshot.
@@ -241,6 +243,8 @@ export async function openPostgres(url: string, ca?: string): Promise<PostgresSt
       const code = errorCode(error);
       // Database error details may contain the entire snapshot.
       throw new Error(`BiMasa could not save its database snapshot${code ? ` (${code})` : ''}.`);
+    } finally {
+      if (observe && started !== undefined) recordPerformance(observe, {kind: 'database', ms: performance.now() - started});
     }
 
     if (!saved) {
@@ -262,9 +266,13 @@ export async function openPostgres(url: string, ca?: string): Promise<PostgresSt
 
     async save(data) {
       if (closing) throw new Error('BiMasa database is closing.');
+      const started = observe && performance.now();
       const { profiles, authUsers, friends, blocks, ...runtime } = data;
       const encoded = JSON.stringify(runtime);
       const stable = JSON.stringify({ profiles, authUsers, friends, blocks });
+      if (observe && started !== undefined) {
+        recordPerformance(observe, {kind: 'serialize', ms: performance.now() - started, bytes: Buffer.byteLength(encoded)});
+      }
       const writing = pending.then(() => commit(encoded, stable));
       pending = writing.catch(() => undefined);
       await writing;

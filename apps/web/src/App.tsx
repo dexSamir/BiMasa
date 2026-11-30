@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom'
 import { Avatar } from './Avatar'
 import AccountControls from './AccountControls'
 import { Dialog } from './Dialog'
+import { clearRoomInvitation, readRoomInvitation, rememberRoomInvitation } from './room-invite'
 import { BrowserMessageSetting, useDirectAlerts } from './DirectNotification'
 import { Landing, type PlayMethod } from './Landing'
 import { GameSetup, JoinForm, Queue, languageNames } from './Lobby'
@@ -25,7 +26,7 @@ type ActionDialog =
   | { kind: 'chooser'; method: PlayMethod }
   | { kind: 'setup'; method: PlayMethod; game: GameId }
   | { kind: 'profile' | 'friends' }
-  | { kind: 'join'; code?: string; viaLink?: boolean }
+  | { kind: 'join'; code?: string; viaLink?: boolean; inviteRoom?: string }
   | { kind: 'direct' | 'contact'; player: Friend }
 type Modal = ActionDialog | { kind: 'rules' | 'guidelines' | 'feedback' | 'privacy' | 'survey' } | { kind: 'age'; next: ActionDialog }
 
@@ -134,7 +135,11 @@ export function App() {
       const canRestore = !result.profile && localStorage.getItem('bimasa.adult') === 'yes'
       const restored = isCallback || canRestore ? await restoreGoogleSession() : null
       setProfile(restored?.profile ?? result.profile)
-      if (isCallback) history.replaceState({}, '', window.location.pathname)
+      if (isCallback) {
+        const url = new URL(window.location.href)
+        url.searchParams.delete('code')
+        history.replaceState(history.state, '', url)
+      }
       setAuthError('')
     } catch (failure) {
       setAuthError(failure instanceof Error ? failure.message : 'error')
@@ -259,14 +264,21 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    if (loading || room || modal || session?.queue) return
-    const code = new URLSearchParams(window.location.search).get('join')
-    if (!code || !/^[A-Z2-9]{6}$/.test(code)) return
-    const url = new URL(window.location.href)
-    url.searchParams.delete('join')
-    window.history.replaceState(null, '', url)
-    setModal(current ? { kind: 'join', code, viaLink: true } : { kind: 'age', next: { kind: 'join', code, viaLink: true } })
-  }, [current, loading, modal, room, session?.queue])
+    if (loading || modal || session?.queue || (beta?.enabled && !beta.admitted)) return
+    const invitation = readRoomInvitation()
+    if (!invitation) return
+    if (invitation === 'invalid') {
+      clearRoomInvitation()
+      setError('invite_invalid')
+      return
+    }
+    if (room) {
+      if (room.code === invitation.code && (!invitation.inviteRoom || room.id === invitation.inviteRoom)) clearRoomInvitation()
+      return
+    }
+    const next = { kind:'join' as const, ...invitation, viaLink:true }
+    setModal(current ? next : { kind:'age', next })
+  }, [beta, current, loading, modal, room, session?.queue])
 
   function setup(game: GameId, method: PlayMethod) {
     void fetch('/api/visit', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({event:'game_selected'})}).catch(() => {})
@@ -298,6 +310,9 @@ export function App() {
     setBusy(true)
     try {
       localStorage.setItem('bimasa.adult', 'yes')
+      if (modal?.kind === 'age' && modal.next.kind === 'join' && modal.next.code) {
+        rememberRoomInvitation(modal.next.code, modal.next.inviteRoom)
+      }
       await googleAccount(link)
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'auth_failed')
@@ -328,6 +343,7 @@ export function App() {
   const socialOpen = modal?.kind === 'friends' || modal?.kind === 'direct'
   const modalTitle = modal?.kind === 'survey' ? 'surveyTitle' : modal?.kind === 'feedback' ? 'betaFeedback' : modal?.kind === 'age' ? 'adultTitle' : modal?.kind === 'rules' ? 'rules' : modal?.kind === 'guidelines' ? 'guidelines' : modal?.kind === 'chooser' ? 'chooseGame' : modal?.kind === 'setup' ? 'goTable' : modal?.kind === 'join' ? 'join' : modal?.kind === 'direct' ? 'directMessage' : modal?.kind === 'contact' ? 'profile' : modal?.kind
   const roomActive = room && current
+  const canEvaluateTable = beta?.feedback && room?.status === 'aftergame' && (room.board?.result?.reason === 'finish' || room.board?.result?.reason === 'draw') && !room.practice && !room.casualRestart && surveySent !== `${room.id}:${room.board?.version}`
   const betaBlocked = beta?.enabled && !beta.admitted
   return (
     <>
@@ -390,7 +406,7 @@ export function App() {
         </section>
       </main> : roomActive
         ? <Suspense fallback={<main id="main" className="site-main isolated" role="status">{t('loading')}</main>}>
-          <Table key={room.id} room={room} player={current} friends={session.friends} requests={session.requests} language={language} command={send} busy={busy} gameplayBusy={gameplayState === 'sending' || gameplayState === 'synchronizing' || !connected} gameplayState={connected ? gameplayState : 'reconnecting'} gameplayError={gameplayError} clockOffset={clockOffset} findNew={() => { void findNew() }} openDirect={player => show({ kind:'direct', player })} lobbyTransition={method => {
+          <Table key={room.id} room={room} player={current} friends={session.friends} requests={session.requests} language={language} command={send} busy={busy} gameplayBusy={gameplayState === 'sending' || gameplayState === 'synchronizing' || !connected} gameplayState={connected ? gameplayState : 'reconnecting'} gameplayError={gameplayError} clockOffset={clockOffset} findNew={() => { void findNew() }} evaluateTable={canEvaluateTable ? () => show({kind:'survey'}) : undefined} openDirect={player => show({ kind:'direct', player })} lobbyTransition={method => {
             const options = { game: room.game, mode: room.mode, capacity: room.capacity, chat: room.chat, challenges: room.challenges, language: room.language, length: room.length }
             void (async () => {
               if (!await send({ type: 'queue.cancel' })) return
@@ -416,10 +432,10 @@ export function App() {
                 } else show({ kind: 'setup', method, game: options.game })
               })()
             }}/>
-          : <Landing play={(game) => setup(game, 'quick')} choose={(method) => show({ kind: 'chooser', method })} join={() => withGuest({ kind: 'join' })} rules={() => show({ kind: 'rules' })} count={count}/>}
+          : <Landing profile={profile} play={(game) => setup(game, 'quick')} choose={(method) => show({ kind: 'chooser', method })} join={() => withGuest({ kind: 'join' })} rules={() => show({ kind: 'rules' })} count={count}/>}
 
 
-      {beta?.feedback && room?.status === 'aftergame' && (room.board?.result?.reason === 'finish' || room.board?.result?.reason === 'draw') && !room.practice && !room.casualRestart && surveySent !== `${room.id}:${room.board?.version}` && <div className="site-main survey-entry"><button className="button secondary" onClick={() => show({kind:'survey'})}>{t('surveyTitle')}</button></div>}
+
       <footer className="site-footer">
         {beta?.feedback && current && <button className="quiet-button" onClick={() => { setFeedbackSent(false); show({ kind: 'feedback' }) }}>{t('betaFeedback')}</button>}
         <span>BiMasa</span>
@@ -428,7 +444,10 @@ export function App() {
         <button className="quiet-button" onClick={() => show({ kind: 'privacy' })}>{t('betaPrivacy')}</button>
       </footer>
 
-      {modal && modalTitle && (!betaBlocked || modal.kind === 'rules' || modal.kind === 'guidelines' || modal.kind === 'privacy') && <Dialog key={socialOpen ? 'social' : modal.kind} className={socialOpen ? 'social-workspace' : modal.kind === 'setup' ? 'matchmaking-dialog' : undefined} animated={modal.kind === 'setup'} title={t(modalTitle === 'privacy' ? 'betaPrivacy' : modalTitle)} onClose={() => show(null)}>
+      {modal && modalTitle && (!betaBlocked || modal.kind === 'rules' || modal.kind === 'guidelines' || modal.kind === 'privacy') && <Dialog key={socialOpen ? 'social' : modal.kind} className={socialOpen ? 'social-workspace' : modal.kind === 'setup' ? 'matchmaking-dialog' : undefined} animated={modal.kind === 'setup'} title={t(modalTitle === 'privacy' ? 'betaPrivacy' : modalTitle)} onClose={() => {
+        if (modal.kind === 'join' || (modal.kind === 'age' && modal.next.kind === 'join')) clearRoomInvitation()
+        show(null)
+      }}>
         {modal.kind === 'survey' && room?.status === 'aftergame' && room.board && <BetaSurvey roomId={room.id} resultVersion={room.board.version} onSent={() => { setSurveySent(`${room.id}:${room.board?.version}`); show(null) }}/>}
         {modal.kind === 'feedback' && (feedbackSent ? <p role="status">{t('betaThanks')}</p> : <form className="form-stack" onSubmit={(event) => {
           event.preventDefault()
@@ -459,7 +478,13 @@ export function App() {
           </button>)}
         </div>}
         {modal.kind === 'setup' && <GameSetup game={modal.game} method={modal.method} language={language} onStart={start} busy={busy || !connected}/>}
-        {modal.kind === 'join' && <JoinForm initialCode={modal.code} onJoin={(code) => { void send({ type: 'room.join', code, viaLink: modal.viaLink && code === modal.code }, true) }} busy={busy || !connected}/>}
+        {modal.kind === 'join' && <JoinForm initialCode={modal.code} onJoin={async code => {
+          const viaLink = modal.viaLink && code === modal.code
+          if (await send({ type:'room.join', code, viaLink, inviteRoom:viaLink ? modal.inviteRoom : undefined })) {
+            clearRoomInvitation()
+            show(null)
+          }
+        }} busy={busy || !connected}/>}
         {modal.kind === 'profile' && current && <><ProfileForm profile={current} busy={busy} save={(fields) => { void save(fields) }} google={google} link={() => { void useGoogle(true) }}/><AccountControls onSignedOut={() => { setProfile(null); show(null); navigate('/') }}/></>}
         {modal.kind === 'contact' && <Suspense fallback={<p role="status">{t('loading')}</p>}><ContactProfile player={modal.player} session={session}
           command={send} close={() => show({kind:'friends'})} openDirect={() => show({kind:'direct', player:modal.player})}/></Suspense>}

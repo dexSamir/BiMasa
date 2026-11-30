@@ -116,12 +116,23 @@ test('four isolated guests finish a standard Okey match and can switch games tog
     expect(checkedRoundVictory).toBe(true);
     expect(final.result?.reason).toBe('finish');
     const results = firstPage.locator('.aftergame');
-    await expect(results.getByRole('heading', {name:'Table Challenges'})).toBeVisible();
-    await expect(results.locator('.winning-piece')).toHaveCount(14);
+    const conversation = firstPage.locator('.aftergame-chat');
+    await expect(conversation.getByRole('log').getByRole('heading', {name:'Table Challenges'})).toBeVisible();
+    await results.getByRole('button', {name:'View winning hand'}).click();
+    const details = firstPage.getByRole('dialog', {name:'Results'});
+    await expect(details.locator('.winning-piece')).toHaveCount(14);
+    await details.getByRole('button', {name:'Close', exact:true}).click();
     await screenshot(firstPage, info, 'okey-standard-aftergame-desktop-dark');
-    for (const [index, {wire}] of players.entries()) {
-      expect(await wire.command({type:'room.switch',game:'renk'})).toEqual({ok:true});
-      if (index < players.length-1) expect(wire.view.room?.game).toBe('okey');
+    await results.getByRole('button', {name:'More table actions'}).click();
+    await firstPage.getByRole('dialog', {name:'More table actions'}).getByRole('button', {name:'Suggest switching to UNO'}).click();
+    const poll = conversation.getByRole('log').getByRole('region', {name:'Game switch vote'});
+    await expect(poll.getByRole('button', {name:'Switch 1/4'})).toBeDisabled();
+    const otherPoll = players[1].page.getByRole('log').getByRole('region', {name:'Game switch vote'});
+    await otherPoll.getByRole('button', {name:'Stay with Okey 0/4'}).click();
+    await expect(poll.getByRole('button', {name:'Stay with Okey 1/4'})).toBeVisible();
+    expect(observer.view.room?.game).toBe('okey');
+    for (const {wire} of players.slice(1)) {
+      expect(await wire.command({type:'room.switch', game:'renk', poll:wire.view.room?.switchPollUntil})).toEqual({ok:true});
     }
     const switched = await observer.wait(view=>view.room?.game==='renk' && view.room.status==='waiting');
     expect(switched.room?.id).toBe(roomId);

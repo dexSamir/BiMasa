@@ -32,6 +32,7 @@ export type Room = Omit<RoomView, 'board' | 'liked' | 'socialMoments' | 'afterga
   match?: ActiveGame;
   matchId?: string;
   interrupted?: boolean;
+  spectatorConsent?: string[];
   likedBy: Record<string, string[]>;
   mutedBy: Record<string, string[]>;
   usedPrompts: number[];
@@ -44,6 +45,7 @@ export type Room = Omit<RoomView, 'board' | 'liked' | 'socialMoments' | 'afterga
   disconnected: Record<string, number>;
 };
 
+const roomIdleMs = 30 * 60_000;
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const botNames = ['Ada', 'Deniz', 'Mavi', 'Ekin', 'Yağmur', 'Toprak', 'Irmak', 'Kaya', 'Yıldız'];
 const botAvatars = ['panda', 'owl', 'cat', 'fox', 'bear', 'rabbit'] as const;
@@ -152,7 +154,8 @@ export class Rooms {
         ...player,
         reconnectUntil: room.disconnected[player.id] === undefined ? undefined : room.disconnected[player.id]! + this.grace,
       })), casualRestart: room.casualRestart, canContinue: room.interrupted === true && room.players.length < room.capacity,
-      groupRequeueVotes: room.groupRequeueVotes, switchVotes: room.switchVotes, previousInterruption: room.previousInterruption,
+      groupRequeueVotes: room.groupRequeueVotes, switchVotes: room.switchVotes, switchPollUntil: room.switchPollUntil,
+      previousInterruption: room.previousInterruption,
       board: null, messages: room.messages,
       typing: room.typing, deadline: room.deadline, rematch: room.rematch, prompt: room.prompt,
       promptKind: room.promptKind, liked: [], awards: room.awards,
@@ -168,7 +171,7 @@ export class Rooms {
         return;
       case 'room.create': return this.createPrivate(id, command);
       case 'room.practice': return this.createPractice(id, command);
-      case 'room.join': return this.join(id, command.code, command.viaLink);
+      case 'room.join': return this.join(id, command.code, command.viaLink, command.inviteRoom);
       case 'room.leave': return this.leave(id);
       case 'room.ready': return this.ready(id);
       case 'room.challenges': return this.setChallenges(id, command.enabled);
@@ -233,20 +236,26 @@ export class Rooms {
     this.begin(room);
   }
 
-  private join(id: string, code: string, viaLink?: boolean) {
-    if (this.roomFor(id)?.code === code) return;
+  private join(id: string, code: string, viaLink?: boolean, inviteRoom?: string) {
+    const current = this.roomFor(id);
+    if (current?.code === code && (!inviteRoom || inviteRoom === current.id)) return;
     this.ensureNoRoom(id);
-    const room = [...this.rooms.values()].find(candidate => candidate.code === code);
-    if (!room || room.status !== 'waiting' || room.players.some(player => this.blocked(id, player.id))) throw new RuleError('room_not_found');
+    const room = inviteRoom ? this.rooms.get(inviteRoom) : [...this.rooms.values()].find(candidate => candidate.code === code);
+    if (!room || room.code !== code || room.players.some(player => this.blocked(id, player.id))) {
+      throw new RuleError(inviteRoom ? 'invite_unavailable' : 'room_not_found');
+    }
+    if (room.status !== 'waiting') throw new RuleError(inviteRoom ? 'invite_started' : 'room_not_found');
+    if (this.now() - room.updated >= roomIdleMs) throw new RuleError(inviteRoom ? 'invite_unavailable' : 'room_not_found');
     if (room.players.length >= room.capacity) throw new RuleError('room_full');
     this.addSeat(room, id);
-    if (viaLink) this.store.track('voluntary_referral_redeemed', this.now(), room.matchId);
+    if (viaLink || inviteRoom) this.store.track('voluntary_referral_redeemed', this.now(), room.matchId);
   }
 
   private addSeat(room: Room, id: string) {
     this.queue.delete(id);
     this.membership.set(id, room.id);
     room.players.push(this.seat(id));
+    delete room.spectatorConsent;
     room.updated = this.now();
   }
 
@@ -394,9 +403,11 @@ export class Rooms {
     this.membership.delete(id);
     delete room.disconnected[id];
     room.players = room.players.filter(player => player.id !== id);
+    delete room.spectatorConsent;
     room.rematch = [];
     room.groupRequeueVotes = [];
     room.switchVotes = {};
+    delete room.switchPollUntil;
     const human = room.players.find(player => !player.bot);
     if (!human) {
       this.rooms.delete(room.id);
@@ -444,11 +455,17 @@ export class Rooms {
         }
       }
       if (!this.rooms.has(room.id)) continue;
+      if (room.switchPollUntil !== undefined && room.switchPollUntil <= now) {
+        room.switchVotes = {};
+        delete room.switchPollUntil;
+        room.updated = now;
+        changed = true;
+      }
       if (room.status === 'ready' && room.deadline !== null && room.deadline <= now) {
         this.expireReady(room);
         changed = true;
       }
-      if (room.status !== 'playing' && now - room.updated >= 30 * 60_000) {
+      if (room.status !== 'playing' && now - room.updated >= roomIdleMs) {
         this.deleteRoom(room);
         changed = true;
       }

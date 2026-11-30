@@ -54,6 +54,7 @@ test('two players share a lobby moment and carry a challenge into aftergame chat
     await a.page.getByRole('button', { name:'Start game' }).click();
     for (const peer of peers) await peer.page.getByRole('button', { name:'I’m ready' }).click();
     await a.wire.wait(value => value.room?.board?.kind === 'renk');
+    for (const peer of peers) await peer.page.getByRole('button', {name:'Close chat', exact:true}).click();
     for (let n = 0; n < 500 && !renkBoard(a.wire.view).result; n++) {
       const publicBoard = renkBoard(a.wire.view);
       const actor = peers.find(peer => peer.wire.view.profile.id === publicBoard.turn)!;
@@ -67,17 +68,29 @@ test('two players share a lobby moment and carry a challenge into aftergame chat
     expect(finished.result?.reason).toBe('finish');
     const winner = peers.find(peer => finished.result!.winners.includes(peer.wire.view.profile.id))!;
     const loser = peers.find(peer => peer !== winner)!;
-    await winner.page.getByRole('button', { name:'Join challenge' }).click();
     await loser.page.setViewportSize({ width:390, height:844 });
     await loser.page.emulateMedia({ reducedMotion:'reduce' });
-    await loser.page.getByRole('button', { name:'Close chat', exact:true }).click();
+    const desktopChat = winner.page.locator('.room-chat');
+    const mobileChat = loser.page.locator('.room-chat');
+    await expect(mobileChat.getByRole('textbox', { name:'Write a message' })).toBeVisible();
+    await expect(mobileChat.getByRole('textbox', { name:'Write a message' })).not.toBeFocused();
+    await expect(desktopChat.getByRole('log').getByRole('heading', { name:'Table Challenges' })).toBeVisible();
+    expect((await desktopChat.boundingBox())!.width).toBeGreaterThan(600);
+    await expect(mobileChat.getByRole('button', {name:'Close chat', exact:true})).toHaveCount(0);
+    await mobileChat.getByRole('button', {name:'Good game! 👏', exact:true}).click();
+    await expect(desktopChat.getByRole('log').getByText('Good game! 👏', {exact:true})).toBeVisible();
+    const mobileComposer = mobileChat.getByRole('textbox', {name:'Write a message'});
+    await mobileComposer.fill('A draft');
+    await expect(desktopChat.getByRole('status').filter({hasText:'is typing'})).toBeVisible();
+    await mobileComposer.clear();
+    await winner.page.getByRole('button', { name:'Join challenge' }).click();
     await loser.page.getByRole('button', { name:'Volunteer to answer' }).click();
     const categories = winner.page.getByRole('group', { name:'Choose a challenge category' });
     await expect(categories.getByRole('button')).toHaveCount(6);
     for (const theme of ['light', 'dark']) {
       await winner.page.getByRole('button', {name:`Switch to ${theme} theme`}).click();
       await expect(winner.page.locator('html')).toHaveAttribute('data-theme', theme);
-      const accessibility = await new AxeBuilder({page:winner.page}).include('.challenge-card').withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
+      const accessibility = await new AxeBuilder({page:winner.page}).include('.aftergame-chat').withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
       expect(accessibility.violations.map(({id,nodes}) => ({id,targets:nodes.map(({target}) => target)}))).toEqual([]);
     }
     await screenshot(winner.page, info, 'aftergame-challenge-categories');
@@ -101,6 +114,8 @@ test('two players share a lobby moment and carry a challenge into aftergame chat
     await expect(winner.page.getByRole('heading', {name:'Masa Görevleri'})).toBeVisible();
     await screenshot(winner.page, info, 'aftergame-prediction-reveal');
     await winner.page.getByRole('combobox', {name:'Dil', exact:true}).selectOption('en');
+    await desktopChat.getByRole('button', {name:'See answers in chat', exact:true}).click();
+    await expect(desktopChat.locator('.chat-message').filter({hasText:'Preference'})).toBeFocused();
     await winner.page.getByRole('button', { name:'Choose another activity' }).click();
     await winner.page.getByRole('button', { name:'Get to know', exact:true }).click();
     const prompt = winner.page.locator('.challenge-question');
