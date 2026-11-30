@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+export const dialogChange = "bimasa:dialogchange";
+
 export function Dialog({
   title,
   onClose,
@@ -23,9 +25,11 @@ export function Dialog({
     const dialog = panel.current;
     const trigger = document.activeElement;
     dialog?.showModal();
+    document.dispatchEvent(new Event(dialogChange));
     return () => {
       exiting.current?.cancel();
       dialog?.close();
+      document.dispatchEvent(new Event(dialogChange));
       if (trigger instanceof HTMLElement && trigger.isConnected)
         trigger.focus({ preventScroll: true });
     };

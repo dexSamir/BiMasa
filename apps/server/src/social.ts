@@ -1,7 +1,8 @@
 import {randomInt, randomUUID} from 'node:crypto';
 import {RuleError} from '../../../packages/game-core/src/index';
-import {challenges} from '../../../packages/i18n/src/challenges';
+import {challengeById, challenges} from '../../../packages/i18n/src/challenges';
 import {prompts} from '../../../packages/i18n/src/prompts';
+import {challengeEmojis} from '../../../packages/shared/src/index';
 import type {
   AftergameChallenge, ChallengeCategory, Command, Friend, GameResult, Invite, Message, RoomView,
   SessionView, SocialMoments, SocialProfile, TableReaction,
@@ -76,7 +77,8 @@ export class SocialRooms extends GameRooms {
       case 'social.mute': return this.mute(id, command.player);
       case 'social.report': return this.report(id, command.player, command.reason, command.message);
       case 'dm.send': return this.sendDm(id, command.player, command.text, command.replyTo);
-      case 'dm.read': return this.readDm(id, command.player);
+      case 'dm.read': return this.readDm(id, command.player, command.message);
+      case 'dm.mute': return this.muteDm(id, command.player, command.muted);
       case 'dm.hide': return this.hideDm(id, command.player);
       case 'friend.invite': return this.invite(id, command.player);
       case 'prompt.choose': return this.prompt(id, command.kind, command.prompt);
@@ -95,7 +97,7 @@ export class SocialRooms extends GameRooms {
     const view = super.session(id);
     const data = this.store.data;
     const candidate = (other: string) => other !== id && Boolean(data.profiles[other]) && !this.blocked(id, other);
-    const friends = (data.friends[id] ?? []).filter(candidate).map(other => this.friend(other));
+    const friends = (data.friends[id] ?? []).filter(other => candidate(other) && data.friends[other]?.includes(id)).map(other => this.friend(other));
     const incoming = [...(this.store.requestSenders(id) ?? [])]
       .filter(candidate)
       .map(other => ({player: this.friend(other), incoming: true}));
@@ -105,6 +107,7 @@ export class SocialRooms extends GameRooms {
     ]));
     return {
       ...view, friends, unread, requests: [...incoming, ...outgoing],
+      mutedDirect: friends.filter(other => data.dmMuted?.[`${id}:${other.id}`]).map(other => other.id),
       recent: (data.recent[id] ?? []).filter(other => candidate(other) && data.profiles[other]?.recentAllowed).map(other => this.friend(other)),
     };
   }
@@ -113,7 +116,11 @@ export class SocialRooms extends GameRooms {
     const view = super.view(room, id);
     const socialMoments = this.socialMoments(room, id);
     const aftergameChallenge = this.challengeView(room, id);
-    const authors = new Set(room.messages.map(message => message.author.id));
+    const authors = new Set(room.players.map(player => player.id));
+    for (const message of room.messages) {
+      authors.add(message.author.id);
+      if (message.challenge?.prediction) authors.add(message.challenge.prediction.peer);
+    }
     const hiddenMessageAuthors = [...authors].filter(author => this.blocked(id, author) || room.mutedBy[id]?.includes(author));
     return {
       ...view,
@@ -140,8 +147,13 @@ export class SocialRooms extends GameRooms {
     return (data.dm[directKey(id, other)] ?? []).filter(message => message.time > hidden && message.time >= this.now() - 30 * day);
   }
 
+  directNoticesAllowed(viewer: string, sender: string) {
+    return !this.store.data.dmMuted?.[`${viewer}:${sender}`] && !this.roomFor(viewer)?.mutedBy[viewer]?.includes(sender);
+  }
+
   tableMessages(room: Room, id: string) {
-    return room.messages.filter(message => !this.blocked(id, message.author.id) && !room.mutedBy[id]?.includes(message.author.id))
+    const visible = (author: string) => !this.blocked(id, author) && !room.mutedBy[id]?.includes(author);
+    return room.messages.filter(message => visible(message.author.id) && (!message.challenge?.prediction || visible(message.challenge.prediction.peer)))
       .map(message => ({
         ...message,
         reactions: Object.fromEntries(Object.entries(message.reactions).map(([reaction, ids]) =>
@@ -232,7 +244,8 @@ export class SocialRooms extends GameRooms {
   }
 
   private requireFriend(id: string, other: string) {
-    if (id === other || this.blocked(id, other) || !this.store.data.friends[id]?.includes(other)) throw new RuleError('friend_required');
+    const {friends} = this.store.data;
+    if (id === other || this.blocked(id, other) || !friends[id]?.includes(other) || !friends[other]?.includes(id)) throw new RuleError('friend_required');
   }
 
   private canReach(id: string, other: string) {
@@ -255,8 +268,12 @@ export class SocialRooms extends GameRooms {
     const previous = messages.at(-1);
     if (previous?.author.id === id && previous.text === content && now - previous.time < 5_000) throw new RuleError('message_repeat');
     this.messageTimes.set(id, [...times, now]);
+    return this.authoredMessage(id, content, now, replyTo);
+  }
+
+  private authoredMessage(id: string, text: string, now: number, replyTo?: string): Message {
     const {nickname, avatar} = this.store.data.profiles[id]!;
-    return {id: randomUUID(), text: content, time: now, author: {id, nickname, avatar}, replyTo, reactions: {}};
+    return {id: randomUUID(), text, time: now, author: {id, nickname, avatar}, replyTo, reactions: {}};
   }
 
   private sendTable(id: string, text: string, replyTo?: string, prompt?: number) {
@@ -394,18 +411,33 @@ export class SocialRooms extends GameRooms {
     const messages = this.direct(id, other);
     const message = this.newMessage(id, text, messages, replyTo);
     const key = directKey(id, other);
-    this.store.data.dm[key] = [...(this.store.data.dm[key] ?? []).slice(-299), message];
-    this.readDm(id, other);
+    const history = this.store.data.dm[key] ?? [];
+    const {dmRead, dmHidden} = this.store.data;
+    message.time = Math.max(message.time, 1 + Math.max(history.at(-1)?.time ?? 0,
+      dmHidden[`${id}:${other}`] ?? 0, dmHidden[`${other}:${id}`] ?? 0,
+      dmRead[`${id}:${other}`] ?? 0, dmRead[`${other}:${id}`] ?? 0));
+    this.store.data.dm[key] = [...history.slice(-299), message];
   }
 
-  private readDm(id: string, other: string) {
+  private readDm(id: string, other: string, messageId: string) {
+    const message = this.direct(id, other).find(message => message.id === messageId);
+    const key = `${id}:${other}`;
+    if (!message || message.time <= (this.store.data.dmRead[key] ?? 0)) return false;
+    this.store.data.dmRead[key] = message.time;
+    return true;
+  }
+
+  private muteDm(id: string, other: string, muted: boolean) {
     this.requireFriend(id, other);
-    this.store.data.dmRead[`${id}:${other}`] = this.now();
+    const settings = this.store.data.dmMuted ??= {};
+    const key = `${id}:${other}`;
+    if (muted) settings[key] = true;
+    else delete settings[key];
   }
 
   private hideDm(id: string, other: string) {
-    this.readDm(id, other);
-    this.store.data.dmHidden[`${id}:${other}`] = this.now();
+    const last = this.direct(id, other).at(-1);
+    if (last) this.store.data.dmHidden[`${id}:${other}`] = last.time;
   }
 
   private invite(id: string, other: string) {
@@ -447,6 +479,7 @@ export class SocialRooms extends GameRooms {
   }
 
   eraseChallengePlayer(room: Room, id: string) {
+    room.messages = room.messages.filter(message => message.challenge?.prediction?.peer !== id);
     room.recentChallengeResponders = room.recentChallengeResponders?.filter(player => player !== id);
     const match = room.challengeMatch;
     if (!match) return;
@@ -460,6 +493,7 @@ export class SocialRooms extends GameRooms {
       match.skipped = true;
     } else if (question) {
       question.answered = question.answered.filter(player => player !== id);
+      if (question.choices) delete question.choices[id];
     }
   }
 
@@ -482,11 +516,13 @@ export class SocialRooms extends GameRooms {
   private challengePair(room: Room, match: ChallengeMatch) {
     const history = room.recentChallengeResponders ?? [];
     const willing = this.challengeHumans(room).filter(id => match.optedIn.includes(id) && this.members(room, id)?.connected);
-    const responders = willing.filter(id => match.sharedTable || !match.winners.includes(id)).sort((a, b) =>
+    const winnerAvailable = match.winners.some(id => this.members(room, id)?.connected && this.canSocialize(id));
+    const shared = match.sharedTable || !winnerAvailable;
+    const responders = willing.filter(id => shared || !match.winners.includes(id)).sort((a, b) =>
       Number(match.volunteers.includes(b)) - Number(match.volunteers.includes(a)) ||
       history.indexOf(a) - history.indexOf(b));
     for (const controller of willing) {
-      if (!match.sharedTable && !match.winners.includes(controller)) continue;
+      if (!shared && !match.winners.includes(controller)) continue;
       const responder = responders.find(id => this.socialPeers(controller, id, room));
       if (responder) return {controller, responder};
     }
@@ -496,11 +532,7 @@ export class SocialRooms extends GameRooms {
   private reconcileChallenge(room: Room) {
     const match = this.activeChallengeMatch(room);
     const question = match?.question;
-    if (!match || match.skipped || question?.messageId) return;
-    if (!question) {
-      if (!this.hasChallengePair(room, match.winners, match.sharedTable)) match.skipped = true;
-      return;
-    }
+    if (!match || !question || question.messageId) return;
     const humans = this.challengeHumans(room);
     if (![question.controller, question.responder].every(id => humans.includes(id) && match.optedIn.includes(id)) ||
         !this.socialPeers(question.controller, question.responder, room)) {
@@ -511,24 +543,40 @@ export class SocialRooms extends GameRooms {
 
   private challengeView(room: Room, id: string): AftergameChallenge | undefined {
     const match = this.activeChallengeMatch(room);
-    if (!match || !this.humanTargets(room, id).length) return;
+    if (!match) return;
+    const humans = this.challengeHumans(room);
+    if (!humans.includes(id) || !humans.some(other => this.socialPeers(id, other, room))) return;
     const {question, matchId, sharedTable} = match;
     const optedIn = match.optedIn.includes(id);
-    const base = {matchId, sharedTable, optedIn, volunteered:match.volunteers.includes(id), canAnswer:false,
-      canVolunteer:!match.skipped && !question && (sharedTable || !match.winners.includes(id))};
-    if (match.skipped) return {...base, stage:'skipped'};
     const peersWith = (other: string) => id === other || this.socialPeers(id, other, room);
+    const pair = optedIn && (!question || question.messageId) ? this.challengePair(room, match) : undefined;
+    const nextController = pair && peersWith(pair.controller) && peersWith(pair.responder) ? pair.controller : undefined;
+    const base = {matchId, sharedTable, optedIn, volunteered:match.volunteers.includes(id), canAnswer:false,
+      nextController, canVolunteer:!question && (sharedTable || !match.winners.includes(id)),
+      participants:optedIn ? humans.filter(other => match.optedIn.includes(other) && peersWith(other)) : undefined};
     if (!question) {
-      const pair = optedIn ? this.challengePair(room, match) : undefined;
-      return {...base, stage:'available', controller:pair && peersWith(pair.controller) && peersWith(pair.responder) ? pair.controller : undefined};
+      return {...base, stage:match.skipped ? 'skipped' : 'available', controller:nextController};
     }
-    const canSee = optedIn && peersWith(question.responder) && (question.messageId || peersWith(question.controller));
+    const prompt = challengeById[question.promptId];
+    const prediction = prompt?.format === 'prediction';
+    const dilemma = prompt?.format === 'either-or';
+    const canSee = optedIn && peersWith(question.responder) && (peersWith(question.controller) || (!prediction && question.messageId));
     if (!canSee) return {...base, stage:'available'};
+    const submitted = question.answered.includes(id);
+    const assigned = id === question.responder || (prediction && id === question.controller);
+    const guess = question.choices?.[question.controller];
+    const preference = question.choices?.[question.responder];
+    const reveal = prediction && question.messageId && guess !== undefined && preference !== undefined ? {guess, preference} : undefined;
+    const choiceCounts = dilemma ? prompt?.quickAnswers?.[room.language].map((_, index) =>
+      Object.entries(question.choices ?? {}).filter(([player, choice]) => choice === index && peersWith(player)).length) : undefined;
     return {
       ...base, stage:question.messageId ? 'shared' : 'active',
       controller:peersWith(question.controller) ? question.controller : undefined, responder:question.responder,
       challengeId:question.id, promptId:question.promptId, messageId:question.messageId,
-      canAnswer:(question.messageId !== undefined || id === question.responder) && !question.answered.includes(id),
+      canAnswer:!submitted && (prediction ? assigned : dilemma || assigned || question.messageId !== undefined),
+      canSkip:assigned && !question.messageId,
+      canReroll:id === question.responder && !question.messageId && !question.answered.length && question.rerolls < 3,
+      submitted, reveal, choiceCounts,
     };
   }
 
@@ -545,7 +593,7 @@ export class SocialRooms extends GameRooms {
       return;
     }
     const view = this.challengeView(room, id);
-    if (!view || match.skipped) throw new RuleError('challenge_unavailable');
+    if (!view) throw new RuleError('challenge_unavailable');
     if (command.type === 'challenge.opt') {
       if (!view.optedIn) match.optedIn.push(id);
       match.volunteers = match.volunteers.filter(player => player !== id);
@@ -558,10 +606,13 @@ export class SocialRooms extends GameRooms {
     }
     if (command.type === 'challenge.select') {
       const pair = this.challengePair(room, match);
-      if (match.question || !pair) throw new RuleError('challenge_unavailable');
+      if (!pair || (match.question && !match.question.messageId)) throw new RuleError('challenge_unavailable');
+      if (view.challengeId !== command.after) throw new RuleError('stale_state');
       if (pair.controller !== id) throw new RuleError('forbidden');
-      const chosen = this.selectChallenge(room, command.category);
-      match.question = {...pair, id:randomUUID(), promptId:chosen.id, category:chosen.category, answered:[], rerolls:0};
+      const category = command.category === 'confession' || command.category === 'thoughtful' ? 'get-to-know' : command.category;
+      const chosen = this.selectChallenge(room, category, match.question?.promptId);
+      delete match.skipped;
+      match.question = {...pair, id:randomUUID(), promptId:chosen.id, answered:[], rerolls:0};
       room.recentChallengeResponders = [...(room.recentChallengeResponders ?? []).filter(player => player !== pair.responder), pair.responder].slice(-16);
       this.store.track('aftergame_challenge_started', this.now(), room.matchId);
       return;
@@ -570,30 +621,59 @@ export class SocialRooms extends GameRooms {
     if (!question) throw new RuleError('challenge_unavailable');
     if (question.id !== command.challengeId) throw new RuleError('stale_state');
     if (view.challengeId !== question.id) throw new RuleError('forbidden');
-    if (command.type === 'challenge.answer') {
-      if (question.answered.includes(id)) throw new RuleError('challenge_unavailable');
-      if (!view.canAnswer) throw new RuleError('forbidden');
-      const history = this.tableMessages(room, id);
-      const reply = history.find(message => message.id === question.messageId);
-      const message = this.newMessage(id, command.text, history, reply?.id);
-      message.challenge = {id:question.id, promptId:question.promptId};
-      this.appendTable(room, message);
-      question.messageId ??= message.id;
-      question.answered.push(id);
-      this.store.track('aftergame_challenge_answer_shared', this.now(), room.matchId);
-      return;
-    }
+    if (command.type === 'challenge.answer') return this.answerChallenge(room, question, view, id, command);
     if (question.messageId) throw new RuleError('challenge_unavailable');
-    if (question.responder !== id) throw new RuleError('forbidden');
     if (command.type === 'challenge.skip') {
+      if (!view.canSkip) throw new RuleError('forbidden');
       match.skipped = true;
       delete match.question;
       return;
     }
-    if (question.rerolls >= 3) throw new RuleError('rate_limit');
-    const chosen = this.selectChallenge(room, question.category, question.promptId);
+    if (!view.canReroll) throw new RuleError('forbidden');
+    const category = challengeById[question.promptId]?.category ?? 'get-to-know';
+    const chosen = this.selectChallenge(room, category, question.promptId);
     const updated = {...question, id:randomUUID(), promptId:chosen.id, rerolls:question.rerolls + 1};
     match.question = updated;
+  }
+
+  private answerChallenge(room: Room, question: NonNullable<ChallengeMatch['question']>, view: AftergameChallenge, id: string,
+    command: Extract<ChallengeCommand, {type: 'challenge.answer'}>) {
+    if (question.answered.includes(id)) throw new RuleError('challenge_unavailable');
+    if (!view.canAnswer) throw new RuleError('forbidden');
+    const prompt = challengeById[question.promptId];
+    if (!prompt) throw new RuleError('challenge_unavailable');
+    const choice = 'choice' in command ? command.choice : undefined;
+    const options = prompt.quickAnswers?.[room.language];
+    let text: string | undefined;
+    if (prompt.format === 'text' || prompt.format === 'creative') text = 'text' in command ? command.text : undefined;
+    else if (prompt.format === 'emoji') {
+      if ('emojis' in command && command.emojis.length === 3 && command.emojis.every(emoji => challengeEmojis.includes(emoji))) {
+        text = command.emojis.join(' ');
+      }
+    } else if (choice !== undefined && Number.isInteger(choice) && choice >= 0) text = options?.[choice];
+    if (!text) throw new RuleError('invalid_payload');
+    const history = this.tableMessages(room, id);
+    const reply = history.find(message => message.id === question.messageId);
+    const message = this.newMessage(id, text, history, reply?.id);
+    question.answered.push(id);
+    if (choice !== undefined) (question.choices ??= {})[id] = choice;
+    if (prompt.format === 'prediction') {
+      const guess = question.choices?.[question.controller];
+      const preference = question.choices?.[question.responder];
+      if (guess === undefined || preference === undefined) return;
+      const guessed = this.authoredMessage(question.controller, options![guess]!, message.time);
+      const actual = this.authoredMessage(question.responder, options![preference]!, message.time, guessed.id);
+      guessed.challenge = {id:question.id, promptId:prompt.id, choice:guess, prediction:{peer:question.responder, role:'guess'}};
+      actual.challenge = {id:question.id, promptId:prompt.id, choice:preference, prediction:{peer:question.controller, role:'preference'}};
+      this.appendTable(room, guessed);
+      this.appendTable(room, actual);
+      question.messageId = guessed.id;
+    } else {
+      message.challenge = {id:question.id, promptId:prompt.id, ...(choice !== undefined && {choice})};
+      this.appendTable(room, message);
+      question.messageId ??= message.id;
+    }
+    this.store.track('aftergame_challenge_answer_shared', this.now(), room.matchId);
   }
 
   private selectChallenge(room: Room, category: ChallengeCategory | 'surprise', exclude?: string) {

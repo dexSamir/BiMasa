@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { io, type Socket } from 'socket.io-client'
 import { restoreGoogleSession } from './auth'
-import type { Ack, Command, DirectView, Invite, Profile, SessionResponse, SessionView } from '@bimasa/shared'
+import type { Ack, Command, DirectNotice, DirectView, Invite, Profile, SessionResponse, SessionView } from '@bimasa/shared'
 
 export async function sessionRequest(path = '/api/session', body?: object): Promise<SessionResponse> {
   const response = await fetch(path, body === undefined ? undefined : {
@@ -19,6 +19,7 @@ export async function sessionRequest(path = '/api/session', body?: object): Prom
 type ServerEvents = {
   session: (view: SessionView) => void
   dm: (view: DirectView) => void
+  dmNotice: (notice: DirectNotice) => void
   invite: (invite: Invite) => void
   session_expired: () => void
 }
@@ -31,6 +32,7 @@ export function useConnection(profile: Profile | null) {
   const [clockOffset, setClockOffset] = useState(0)
   const [connected, setConnected] = useState(false)
   const [direct, setDirect] = useState<Record<string, DirectView>>({})
+  const [directNotice, setDirectNotice] = useState<DirectNotice | null>(null)
   const [invite, setInvite] = useState<Invite | null>(null)
   const [expired, setExpired] = useState(false)
   const id = profile?.id
@@ -43,6 +45,7 @@ export function useConnection(profile: Profile | null) {
     function refreshExpired() {
       setSession(null)
       setDirect({})
+      setDirectNotice(null)
       setInvite(null)
       setExpired(true)
       void restoreGoogleSession().then((result) => {
@@ -67,6 +70,7 @@ export function useConnection(profile: Profile | null) {
     socket.on('connect_error', status)
     socket.on('session', updateSession)
     socket.on('dm', updateDirect)
+    socket.on('dmNotice', setDirectNotice)
     socket.on('invite', setInvite)
     socket.on('session_expired', refreshExpired)
     if (id) socket.connect()
@@ -77,12 +81,13 @@ export function useConnection(profile: Profile | null) {
       socket.off('connect_error', status)
       socket.off('session', updateSession)
       socket.off('dm', updateDirect)
+      socket.off('dmNotice', setDirectNotice)
       socket.off('invite', setInvite)
       socket.off('session_expired', refreshExpired)
       socket.disconnect()
     }
   }, [id])
-  return { session: session?.profile.id === id ? session : null, connected, expired, direct, invite, setInvite, clockOffset }
+  return { session: session?.profile.id === id ? session : null, connected, expired, direct, directNotice, invite, setInvite, clockOffset }
 }
 
 export function sendCommand(command: Command): Promise<Ack> {

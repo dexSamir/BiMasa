@@ -60,7 +60,8 @@ test('UNO parks a submitted card through a slow server response and returns it o
       document.body.dataset.localPlayFlights = '0';
       new MutationObserver(records => {
         for (const record of records) for (const node of record.addedNodes) {
-          if (node instanceof HTMLElement && node.matches('.table-flight[data-flight-kind=play]')) {
+          // A +2 play still animates two face-down penalty draws.
+          if (node instanceof HTMLElement && node.matches('.table-flight-face[data-flight-kind=play]')) {
             document.body.dataset.localPlayFlights = String(Number(document.body.dataset.localPlayFlights) + 1);
           }
         }

@@ -2,7 +2,7 @@ import {createModeratorCredential} from '../apps/server/src/moderation';
 import { afterEach, describe, expect, it } from 'vitest';
 import { io } from 'socket.io-client';
 import { createServer, type ServerOptions } from '../apps/server/src/server';
-import type { Ack, Command, SessionView } from '../packages/shared/src';
+import type { Ack, Command, DirectNotice, DirectView, SessionView } from '../packages/shared/src';
 
 const cleanup: Array<() => void | Promise<void>> = [];
 afterEach(async () => {
@@ -147,6 +147,64 @@ describe('multiplayer privacy and social consent', () => {
     expect(await b.send({type:'dm.send',player:alice,text:'Merhaba!'})).toEqual({ok:false,error:'friend_required'});
     expect(a.view().room?.messages).toHaveLength(0);
     expect(a.view().room?.hiddenMessageAuthors).toEqual([bob]);
+  });
+
+  it('isolates direct notifications and synchronizes explicit message cursors across tabs and reconnects', async () => {
+    let now = Date.now();
+    const {guest, connect, app} = await fixture({now: () => now});
+    const a = await connect((await guest()).cookie);
+    const account = await guest();
+    const b = await connect(account.cookie);
+    const tab = await connect(account.cookie);
+    const bystander = await connect((await guest()).cookie);
+    const from = a.view().profile.id;
+    const to = b.view().profile.id;
+    const bNotices: DirectNotice[] = [];
+    const tabNotices: DirectNotice[] = [];
+    const unrelated: Array<DirectNotice | DirectView> = [];
+    b.client.on('dmNotice', notice => bNotices.push(notice));
+    tab.client.on('dmNotice', notice => tabNotices.push(notice));
+    bystander.client.on('dmNotice', notice => unrelated.push(notice));
+    bystander.client.on('dm', view => unrelated.push(view));
+    await a.send({type:'room.create',game:'renk',mode:'classic',chat:true,language:'en'});
+    const code = a.view().room!.code!;
+    await b.send({type:'room.join',code});
+    await bystander.send({type:'room.join',code});
+    await a.send({type:'friend.request',player:to});
+    await b.send({type:'friend.accept',player:from});
+
+    expect(await a.send({type:'dm.send',player:to,text:'Private first message'})).toEqual({ok:true});
+    await expect.poll(() => bNotices.length).toBe(1);
+    await expect.poll(() => tabNotices).toEqual(bNotices);
+    now += 600;
+    expect(await a.send({type:'dm.send',player:to,text:'Private second message'})).toEqual({ok:true});
+    await expect.poll(() => bNotices.length).toBe(2);
+    expect(await b.send({type:'dm.read',player:from,message:bNotices[0]!.id})).toEqual({ok:true});
+    await expect.poll(() => tab.view().unread[from]).toBe(1);
+    expect(await tab.send({type:'dm.read',player:from,message:bNotices[0]!.id})).toEqual({ok:true});
+    expect(b.view().unread[from]).toBe(1);
+    expect(await tab.send({type:'dm.read',player:from,message:bNotices[1]!.id})).toEqual({ok:true});
+    await expect.poll(() => b.view().unread[from]).toBe(0);
+
+    expect(await b.send({type:'dm.mute',player:from,muted:true})).toEqual({ok:true});
+    now += 600;
+    expect(await a.send({type:'dm.send',player:to,text:'Muted but still unread'})).toEqual({ok:true});
+    await expect.poll(() => b.view().unread[from]).toBe(1);
+    expect(bNotices).toHaveLength(2);
+    expect(tabNotices).toHaveLength(2);
+    expect(unrelated).toEqual([]);
+
+    b.client.disconnect();
+    tab.client.disconnect();
+    now += 600;
+    expect(await a.send({type:'dm.send',player:to,text:'Sent while offline'})).toEqual({ok:true});
+    const recovered = await connect(account.cookie);
+    expect(recovered.view().unread[from]).toBe(2);
+    expect(recovered.view().mutedDirect).toContain(from);
+    const history = await app.inject({url:`/api/dm/${from}`,headers:{cookie:account.cookie}});
+    expect(history.json().messages.at(-1).text).toBe('Sent while offline');
+    expect(await recovered.send({type:'social.block',player:from})).toEqual({ok:true});
+    expect(await a.send({type:'dm.send',player:to,text:'Blocked message'})).toEqual({ok:false,error:'friend_required'});
   });
 });
 

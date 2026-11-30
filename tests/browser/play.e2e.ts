@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { prompts } from '@bimasa/i18n';
 import {
   addRenkPlayer, confirmAge, english, fitsViewport, planMove,
   renkBoard, room, screenshot, setup, WireSession, type Player,
@@ -197,8 +196,10 @@ test('four independent guests complete UNO, keep chatting, and rematch', async (
     expect(result).toMatchObject({ reason: 'finish' });
     const finishedVersion = renkBoard(one.wire.view).version;
     const finishBoard = renkBoard(one.wire.view);
+    const winner = players.find(({ wire }) => wire.view.profile.id === result?.winners[0])!;
+    const winnerHeading = `${winner.wire.view.profile.nickname} won!`;
     await expect(one.page.locator('[data-result-pending=true] .target-pile .renk-card')).toHaveAttribute('data-discard-id', finishBoard.top.id);
-    await expect(one.page.getByRole('heading', { name:'Aftergame', exact:true })).toHaveCount(0);
+    await expect(one.page.locator('.aftergame').getByRole('heading', { name:winnerHeading, exact:true })).toHaveCount(0);
 
     for (const { page, wire } of players) {
       const stats = await page.request.get('/api/profile/me').then(response => response.json());
@@ -207,21 +208,24 @@ test('four independent guests complete UNO, keep chatting, and rematch', async (
     }
 
     await Promise.all(players.map(({ page }) =>
-      expect(page.getByRole('heading', { name: 'Aftergame', exact: true })).toBeVisible()));
+      expect(page.locator('.aftergame').getByRole('heading', { name:winnerHeading, exact:true })).toBeVisible()));
     await expect(two.page.getByText('Good luck at this table!', { exact: true })).toBeVisible();
     await two.page.getByRole('button', { name: 'Stay and chat', exact: true }).click();
     await sendMessage(two.page, 'That was a close hand.');
     await expect(one.page.getByText('That was a close hand.', { exact: true })).toBeVisible();
-    const winner = players.find(({ wire }) => wire.view.profile.id === result?.winners[0])!;
-    await winner.page.getByRole('button', { name: 'New prompt', exact: true }).click();
-    await winner.page.getByRole('button', { name: 'Share this question', exact: true }).click();
-    const aftergame = room(await one.wire.wait((view) => view.room?.promptKind === 'winner'));
-    const guest = players.find((candidate) => candidate !== winner)!;
-    const question = prompts[aftergame.prompt!].text.en;
-    await expect(guest.page.getByText(question, { exact: true })).toBeVisible();
-    await guest.page.locator('.prompt-card').getByRole('button', {name:'Skip',exact:true}).click();
-    await expect(guest.page.getByText(question,{exact:true})).toHaveCount(0);
-    await expect(winner.page.getByText(question,{exact:true})).toBeVisible();
+    const [first, second, spectator] = players.filter(candidate => candidate !== winner);
+    await spectator.page.locator('.challenge-card').getByRole('button', {name:'Skip for now'}).click();
+    for (const peer of [winner, first, second]) await peer.page.getByRole('button', {name:'Join challenge', exact:true}).click();
+    await winner.page.getByRole('button', {name:'Either or', exact:true}).click();
+    const recentChat = room(one.wire.view).messages.find(message => message.text === 'That was a close hand.')!;
+    await expect.poll(() => Date.now() - recentChat.time).toBeGreaterThanOrEqual(500);
+    for (const [index, peer] of [first, second].entries()) {
+      const options = peer.page.getByRole('group', {name:'Quick answers'}).getByRole('button');
+      await options.nth(index).click();
+      await peer.page.locator('.challenge-card').getByRole('button', {name:'Share answer', exact:true}).click();
+    }
+    await expect(winner.page.getByRole('list', {name:'Choices at the table'}).locator('strong')).toHaveText(['1','1']);
+    await expect(spectator.page.getByRole('list', {name:'Choices at the table'})).toHaveCount(0);
     const oneId = one.wire.view.profile.id;
     const twoId = two.wire.view.profile.id;
     const twoResult = one.page.locator('.uno-results li').filter({ hasText: 'Masa İki' });
@@ -236,6 +240,8 @@ test('four independent guests complete UNO, keep chatting, and rematch', async (
     await expect(oneResult.getByRole('button', { name: 'Connected' })).toBeDisabled();
     await expect(twoResult.getByRole('button', { name: 'Connected' })).toBeDisabled();
     await one.wire.wait((view) => view.friends.some(({id}) => id === twoId));
+    const latestOwn = room(one.wire.view).messages.findLast(message => message.author.id === oneId)!;
+    await expect.poll(() => Date.now() - latestOwn.time).toBeGreaterThanOrEqual(500);
     expect(await one.wire.command({type:'dm.send',player:twoId,text:'See you at another table.'})).toEqual({ok:true});
     const direct = await two.page.request.get(`/api/dm/${oneId}`);
     expect(direct.ok()).toBe(true);

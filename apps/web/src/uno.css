@@ -219,20 +219,8 @@
 }
 
 
-.uno-aftergame { margin-top: 8px; background: var(--surface); }
-.uno-aftergame .result-heading { gap: 7px; }
-.uno-aftergame .result-heading h1 { color: var(--muted); font-size: 13px; font-weight: 760; letter-spacing: 0; }
-.uno-aftergame .result-heading p {
-  max-width: 26ch;
-  color: var(--text);
-  font-size: clamp(25px, 5vw, 39px);
-  font-weight: 850;
-  letter-spacing: -.045em;
-  line-height: 1.16;
-  overflow-wrap: anywhere;
-}
-.uno-aftergame .result-emblem { width: 57px; height: 57px; margin-bottom: 2px; border-color: var(--border); }
-.uno-aftergame .after-actions { justify-content: center; gap: 7px; margin-block: 2px; }
+.uno-aftergame { margin-top: 8px; }
+.uno-aftergame .after-actions { gap: 7px; margin-block: 2px; }
 .uno-aftergame .after-actions > * { min-height: 44px; }
 .uno-results { display: grid; gap: 5px; padding: 0; list-style: none; }
 .uno-results li {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Archive, UserRoundMinus } from "lucide-react";
+import { ArrowLeft, Archive, Bell, BellOff, UserRoundMinus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { DirectView, Friend, Message, Profile } from "@bimasa/shared";
 import { Avatar } from "./Avatar";
@@ -11,6 +11,9 @@ export default function DirectConversation({
   friend,
   incoming,
   connected,
+  muted,
+  busy,
+  unread,
   command,
   onBack,
   draft,
@@ -20,6 +23,9 @@ export default function DirectConversation({
   friend: Friend;
   incoming?: DirectView;
   connected: boolean;
+  muted: boolean;
+  busy: boolean;
+  unread: number;
   command: RunCommand;
   onBack: () => void;
   draft?: string;
@@ -61,9 +67,21 @@ export default function DirectConversation({
   }, [connected, id]);
 
   useEffect(() => {
-    if (connected) void command({ type: "dm.read", player: id });
-    // A read receipt is needed when this recipient or latest message changes.
-  }, [command, connected, id, messageId]);
+    if (!connected || !messageId || error || !unread) return;
+    const message = messageId;
+    function readVisibleThread() {
+      if (document.visibilityState === "visible" && document.hasFocus()) {
+        void command({ type: "dm.read", player: id, message });
+      }
+    }
+    readVisibleThread();
+    window.addEventListener("focus", readVisibleThread);
+    document.addEventListener("visibilitychange", readVisibleThread);
+    return () => {
+      window.removeEventListener("focus", readVisibleThread);
+      document.removeEventListener("visibilitychange", readVisibleThread);
+    };
+  }, [command, connected, error, id, messageId, unread]);
 
   return (
     <div className="form-stack">
@@ -91,6 +109,11 @@ export default function DirectConversation({
         <button className="quiet-button" onClick={onBack}>
           <ArrowLeft size={16} />
           {t("back")}
+        </button>
+        <button className="quiet-button" disabled={busy || !connected}
+          onClick={() => { void command({ type: "dm.mute", player: id, muted: !muted }); }}>
+          {muted ? <Bell size={16}/> : <BellOff size={16}/>}
+          {t(muted ? "dmUnmute" : "dmMute")}
         </button>
         <button
           className="quiet-button"

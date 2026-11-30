@@ -4,6 +4,7 @@ import type { SocialData } from './store';
 import { verifiedDatabaseCa } from './database-ca';
 
 const formatVersion = 2;
+const postgresOids = { bigint: 20, smallint: 21, text: 25 } as const;
 
 type StableData = Pick<SocialData, 'profiles' | 'authUsers' | 'friends' | 'blocks'>;
 type ProfileRow = Omit<Profile, 'recentAllowed'> & { recent_allowed: boolean | null };
@@ -203,28 +204,39 @@ export async function openPostgres(url: string, ca?: string): Promise<PostgresSt
   let pending = Promise.resolve();
   let closing: Promise<void> | undefined;
 
+  async function writeSnapshot(connection: typeof sql | TransactionSql, encoded: string) {
+    // Known parameter types avoid a separate describe round trip with prepare: false.
+    const format = connection.typed(formatVersion, postgresOids.smallint);
+    const payload = connection.typed(encoded, postgresOids.text);
+    const [updated] = revision === undefined
+      ? await connection<{ revision: string }[]>`
+          insert into bimasa_private.runtime_snapshot (format_version, revision, payload)
+          values (${format}, 1, ${payload}::jsonb)
+          on conflict (singleton) do nothing
+          returning revision::text
+        `
+      : await connection<{ revision: string }[]>`
+          update bimasa_private.runtime_snapshot
+          set revision = revision + 1, format_version = ${format}, payload = ${payload}::jsonb, saved_at = now()
+          where singleton and revision = ${connection.typed(revision, postgresOids.bigint)} and format_version in (1, ${format})
+          returning revision::text
+        `;
+    return updated;
+  }
+
   async function commit(encoded: string, stable: string) {
     let saved: { revision: string } | undefined;
     const rows = connections === stable ? undefined : stableRows(JSON.parse(stable) as StableData);
     try {
-      saved = await sql.begin(async tx => {
-        // Bind the encoded snapshot as text so the driver doesn't serialize the JSON again.
-        const [updated] = revision === undefined
-          ? await tx<{ revision: string }[]>`
-              insert into bimasa_private.runtime_snapshot (format_version, revision, payload)
-              values (${formatVersion}, 1, ${encoded}::text::jsonb)
-              on conflict (singleton) do nothing
-              returning revision::text
-            `
-          : await tx<{ revision: string }[]>`
-              update bimasa_private.runtime_snapshot
-              set revision = revision + 1, format_version = ${formatVersion}, payload = ${encoded}::text::jsonb, saved_at = now()
-              where singleton and revision = ${revision}::bigint and format_version in (1, ${formatVersion})
-              returning revision::text
-            `;
-        if (updated && rows) await syncStableRows(tx, rows);
-        return updated;
-      });
+      // A snapshot-only write commits in its implicit PostgreSQL transaction.
+      // Changes to normalized rows still commit atomically with the snapshot.
+      saved = rows
+        ? await sql.begin(async tx => {
+            const updated = await writeSnapshot(tx, encoded);
+            if (updated) await syncStableRows(tx, rows);
+            return updated;
+          })
+        : await writeSnapshot(sql, encoded);
     } catch (error) {
       const code = errorCode(error);
       // Database error details may contain the entire snapshot.

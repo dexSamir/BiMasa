@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import { addRenkPlayer, fitsViewport, planMove, renkBoard, room, screenshot, type Player } from './helpers';
 
 test('two players share a lobby moment and carry a challenge into aftergame chat', async ({ browser, baseURL }, info) => {
@@ -20,8 +21,13 @@ test('two players share a lobby moment and carry a challenge into aftergame chat
     const code = room(a.wire.view).code!;
     expect(await b.wire.command({ type:'room.join', code })).toEqual({ ok:true });
     await expect(a.page.locator('.moment-card')).toContainText('Science fiction');
-    await a.page.getByRole('checkbox', { name:'Playful challenges' }).click();
-    await expect(b.page.getByRole('checkbox', { name:'Playful challenges' })).toBeChecked();
+    const challenges = a.page.getByRole('checkbox', { name:'Table Challenges' });
+    await expect(challenges).toBeChecked();
+    await challenges.click();
+    await expect(challenges).not.toBeChecked();
+    await expect(b.page.getByRole('checkbox', { name:'Table Challenges' })).toHaveCount(0);
+    await challenges.click();
+    await expect(b.page.getByRole('checkbox', { name:'Table Challenges' })).toBeChecked();
 
     await a.page.getByRole('button', { name:'Share this question' }).click();
     const answer = b.page.locator('.moment-answer');
@@ -66,8 +72,36 @@ test('two players share a lobby moment and carry a challenge into aftergame chat
     await loser.page.emulateMedia({ reducedMotion:'reduce' });
     await loser.page.getByRole('button', { name:'Close chat', exact:true }).click();
     await loser.page.getByRole('button', { name:'Volunteer to answer' }).click();
-    await expect(winner.page.getByRole('group', { name:'Choose a challenge category' })).toBeVisible();
+    const categories = winner.page.getByRole('group', { name:'Choose a challenge category' });
+    await expect(categories.getByRole('button')).toHaveCount(6);
+    for (const theme of ['light', 'dark']) {
+      await winner.page.getByRole('button', {name:`Switch to ${theme} theme`}).click();
+      await expect(winner.page.locator('html')).toHaveAttribute('data-theme', theme);
+      const accessibility = await new AxeBuilder({page:winner.page}).include('.challenge-card').withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
+      expect(accessibility.violations.map(({id,nodes}) => ({id,targets:nodes.map(({target}) => target)}))).toEqual([]);
+    }
     await screenshot(winner.page, info, 'aftergame-challenge-categories');
+    await categories.getByRole('button', { name:'Guess it', exact:true }).click();
+    const guess = winner.page.getByRole('group', { name:'Quick answers' }).getByRole('button').first();
+    const preference = loser.page.getByRole('group', { name:'Quick answers' }).getByRole('button').first();
+    await guess.focus();
+    await winner.page.keyboard.press('Enter');
+    await expect(guess).toHaveAttribute('aria-pressed', 'true');
+    expect(room(loser.wire.view).messages.filter(message => message.challenge)).toHaveLength(0);
+    await winner.page.getByRole('button', { name:'Confirm choice' }).click();
+    await expect(winner.page.getByText('Choice saved. Waiting for the other player.')).toBeVisible();
+    expect(room(loser.wire.view).aftergameChallenge?.reveal).toBeUndefined();
+    expect(room(loser.wire.view).messages.filter(message => message.challenge)).toHaveLength(0);
+    await preference.click();
+    await loser.page.getByRole('button', { name:'Confirm choice' }).click();
+    await expect(winner.page.getByText('It’s a match!')).toBeVisible();
+    await expect(loser.page.getByText('It’s a match!')).toBeVisible();
+    await expect(winner.page.locator('.chat-message').filter({hasText:'Preference'})).toHaveCount(1);
+    await winner.page.getByRole('combobox', {name:'Language', exact:true}).selectOption('tr');
+    await expect(winner.page.getByRole('heading', {name:'Masa Görevleri'})).toBeVisible();
+    await screenshot(winner.page, info, 'aftergame-prediction-reveal');
+    await winner.page.getByRole('combobox', {name:'Dil', exact:true}).selectOption('en');
+    await winner.page.getByRole('button', { name:'Choose another activity' }).click();
     await winner.page.getByRole('button', { name:'Get to know', exact:true }).click();
     const prompt = winner.page.locator('.challenge-question');
     await expect(prompt).toBeVisible();
@@ -104,7 +138,15 @@ test('two players share a lobby moment and carry a challenge into aftergame chat
     await winner.page.locator('.challenge-card').getByRole('textbox', { name:'Your answer' }).fill('I would watch a movie with friends.');
     await winner.page.locator('.challenge-card').getByRole('button', { name:'Share answer', exact:true }).click();
     await expect(loser.page.locator('.chat-message').filter({ hasText:'I would watch a movie with friends.' })).toContainText(selected!);
-    await expect(winner.page.getByRole('button', { name:'Play again', exact:true })).toBeEnabled();
+    await loser.page.setViewportSize({width:1280, height:900});
+    for (const peer of peers) await peer.page.getByRole('button', { name:'Play again', exact:true }).click();
+    await loser.wire.wait(view => view.room?.status === 'playing');
+    const winnerName = winner.wire.view.profile.nickname;
+    await loser.page.getByRole('button', {name:`View ${winnerName}'s profile`}).click();
+    const playerPreview = loser.page.getByRole('dialog', {name:`${winnerName}'s profile`});
+    await expect(playerPreview.getByRole('heading', {name:'Game statistics'})).toBeVisible();
+    await expect(playerPreview.getByText('1 played · 1 won · 100%', {exact:true})).toHaveCount(2);
+    await screenshot(loser.page, info, 'rematch-player-profile-recorded-stats');
   } finally {
     for (const peer of peers) { peer.wire.close(); await peer.context.close(); }
   }

@@ -7,6 +7,7 @@ import {openPostgres} from './postgres';
 import {databaseCaFromEnv} from './database-ca';
 import {deploymentOrigin, validateProduction} from './staging-policy';
 
+const importsMs = performance.now();
 if (existsSync('.env')) process.loadEnvFile('.env');
 
 const production = process.env.NODE_ENV === 'production';
@@ -49,9 +50,11 @@ function numberSetting(name: string, fallback: number, minimum: number, maximum:
 }
 
 const port = numberSetting('PORT', 3001, 1, 65_535);
+const beforeDatabase = performance.now();
 const database = process.env.DATABASE_URL
   ? await openPostgres(process.env.DATABASE_URL, databaseCaFromEnv(process.env))
   : undefined;
+const beforeSetup = performance.now();
 const server = await createServer({
   secret,
   secure: production,
@@ -68,8 +71,16 @@ const server = await createServer({
   grace: numberSetting('RECONNECT_GRACE_MS', 60_000, 10_000, 600_000),
   turnMs: numberSetting('TURN_MS', 45_000, 5_000, 300_000),
 });
+const beforeListen = performance.now();
 await server.listen({host: process.env.HOST ?? (production ? '127.0.0.1' : '0.0.0.0'), port});
-console.info(`BiMasa listening on port ${port}`);
+const listeningMs = performance.now();
+console.info(`BiMasa listening on port ${port}`, {
+  importsMs: Math.round(importsMs),
+  ...(database && {databaseOpenAndSnapshotMs: Math.round(beforeSetup - beforeDatabase)}),
+  applicationSetupMs: Math.round(beforeListen - beforeSetup),
+  listenMs: Math.round(listeningMs - beforeListen),
+  processToListeningMs: Math.round(listeningMs),
+});
 let shuttingDown = false;
 for (const signal of ['SIGINT','SIGTERM'] as const) process.once(signal, () => {
   if (shuttingDown) return;

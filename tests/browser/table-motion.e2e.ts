@@ -293,9 +293,10 @@ test('UNO bot wins hold the last card through points rounds and match completion
         expect(sound[finish].at).toBeGreaterThan(sound[finish - 1].at);
       }
       if (ending.result) {
-        await expect(page.getByRole('heading', { name:'Aftergame', exact:true })).toBeVisible();
+        const result = page.locator('.aftergame').getByRole('heading', { name:`${bot.nickname} won!`, exact:true });
+        await expect(result).toBeVisible();
         await page.reload();
-        await expect(page.getByRole('heading', { name:'Aftergame', exact:true })).toBeVisible();
+        await expect(result).toBeVisible();
         await expect(page.locator('[data-result-pending], .table-flight')).toHaveCount(0);
         return;
       }

@@ -18,3 +18,22 @@
 .profile-statistics li { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; }
 .profile-statistics li span, .profile-statistics p { font-size: 12px; color: var(--muted); }
 .profile-open { text-align: start; border-radius: 9px; min-height: 44px; }
+.seat-profile-trigger { position: relative; display: grid; place-items: center; width: 100%; height: 100%; border-radius: 24%; }
+.seat-profile-trigger::after { content: ''; position: absolute; inset: 50% auto auto 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+.seat-profile-trigger:hover .avatar { filter: brightness(1.12); }
+.dialog.player-preview { width: min(100% - 2 * var(--gutter), 378px); border-radius: 22px; }
+.player-preview::backdrop { background: #09110a65; }
+.player-preview .dialog-header h2 { font-size: 20px; letter-spacing: -.035em; }
+.player-preview .profile-identity > span { width: 58px; height: 58px; border-radius: 15px; }
+.player-preview .profile-identity .avatar { width: 49px; height: 49px; }
+.profile-presence, .profile-friend-status { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+.player-preview .profile-statistics { padding: 10px 12px; border-radius: 12px; background: var(--panel); }
+.profile-safety-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+@media (max-width: 600px) {
+  .dialog.player-preview { width: 100%; max-width: none; max-height: 82dvh; margin: auto 0 0; border-radius: 22px 22px 0 0; }
+  .player-preview .dialog-inner { padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+  @media (prefers-reduced-motion: no-preference) {
+    .player-preview[open] { animation: profile-sheet-in 180ms cubic-bezier(.2,.7,.25,1) both; }
+    @keyframes profile-sheet-in { from { opacity: 0; translate: 0 18px; } }
+  }
+}

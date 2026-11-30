@@ -1,14 +1,14 @@
-import { useId, useState, type ReactNode } from 'react'
-import { Brain, Dice5, Flame, Heart, Laugh, MessageCircle, MessagesSquare, Send, Smile, Sparkles } from 'lucide-react'
+import { useId, useRef, useState, type ReactNode } from 'react'
+import { Check, Dice5, Flame, GitFork, Heart, Laugh, MessageCircle, MessagesSquare, Send, Smile, Sparkles, Target, Undo2, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { challengeById, challengeCategories } from '@bimasa/i18n/challenges'
-import { tableReactions as expression, type Language, type RoomView, type Seat } from '@bimasa/shared'
+import { challengeEmojis, tableReactions as expression, type ChallengeAnswer, type Command, type Language, type RoomView, type Seat } from '@bimasa/shared'
 import type { RunCommand } from './Conversation'
 import './social-moments.css'
 
 const languageName: Record<string, string> = { tr:'Türkçe', az:'Azərbaycanca', en:'English' }
 const categoryIcons = {
-  'get-to-know': MessagesSquare, fun: Laugh, confession: Heart, thoughtful: Brain, dare: Flame, surprise: Dice5,
+  'get-to-know': MessagesSquare, fun: Laugh, dilemma: GitFork, prediction: Target, dare: Flame, surprise: Dice5,
 }
 
 export function MomentAnswer({ choices, share, draftKey }: {
@@ -91,66 +91,153 @@ export function PlayerReactions({ target, command }: { target: Seat; command: Ru
   </div>
 }
 
+function ActivityChoices({ options, prediction, busy, submit }: {
+  options?: readonly string[]; prediction: boolean; busy: boolean; submit: (answer: ChallengeAnswer) => Promise<boolean>
+}) {
+  const { t } = useTranslation()
+  const [choice, setChoice] = useState<number>()
+  const [emojis, setEmojis] = useState<typeof challengeEmojis[number][]>([])
+  const [error, setError] = useState(false)
+  const answer: ChallengeAnswer | undefined = options
+    ? choice === undefined ? undefined : {choice}
+    : emojis.length === 3 ? {emojis} : undefined
+
+  return <form className="challenge-response" onSubmit={async event => {
+    event.preventDefault()
+    if (answer && !busy) setError(!await submit(answer))
+  }}>
+    {options ? <div className="challenge-options" role="group" aria-label={t('momentQuickAnswers')}>
+      {options.map((option, index) => <button type="button" key={option} className="button secondary"
+        disabled={busy} aria-pressed={choice === index} onClick={() => setChoice(index)}>{option}</button>)}
+    </div> : <>
+      <div className="challenge-emoji-preview">
+        <span role="status">{t('challengeEmojiCount', {count:emojis.length})} {emojis.join(' ')}</span>
+        <button className="icon-button" type="button" aria-label={t('challengeEmojiUndo')} disabled={busy || !emojis.length}
+          onClick={() => setEmojis(current => current.slice(0, -1))}><Undo2 size={16} aria-hidden="true"/></button>
+      </div>
+      <div className="challenge-emojis" role="group" aria-label={t('momentAnswerEmoji')}>
+        {challengeEmojis.map(emoji => <button type="button" key={emoji} className="button secondary"
+          disabled={busy || emojis.length >= 3} onClick={() => setEmojis(current => [...current, emoji])}>{emoji}</button>)}
+      </div>
+    </>}
+    <button className="button primary challenge-submit" disabled={busy || !answer}>
+      {prediction ? <Check size={16} aria-hidden="true"/> : <Send size={16} aria-hidden="true"/>}
+      {t(prediction ? 'challengeLockChoice' : 'momentShareAnswer')}
+    </button>
+    {error && <p className="form-error" role="alert">{t('error')}</p>}
+  </form>
+}
+
 export function AftergameChallenge({ room, player, language, command, openChat, busy }: {
   room: RoomView; player: string; language: Language; command: RunCommand; openChat: () => void; busy: boolean
 }) {
   const { t } = useTranslation()
   const heading = useId()
+  const panel = useRef<HTMLElement>(null)
+  const headingElement = useRef<HTMLHeadingElement>(null)
   const [dismissedMatch, setDismissedMatch] = useState<string>()
+  const [categoryMenu, setCategoryMenu] = useState<string>()
   const view = room.aftergameChallenge
   if (!view) return null
   const { matchId, challengeId } = view
-  if (view.stage === 'skipped') return null
-  if (dismissedMatch === matchId) return <button type="button" className="quiet-button"
-    onClick={() => setDismissedMatch(undefined)}><Sparkles size={16}/>{t(view.sharedTable ? 'challengeSharedTitle' : 'challengeTitle')}</button>
   const prompt = view.promptId ? challengeById[view.promptId] : undefined
-  const choice = view.controller === player
   const chosen = room.players.find(seat => seat.id === view.responder)
-  const controller = room.players.find(seat => seat.id === view.controller)
-  const opt = (participating: boolean, volunteer = false) => command({ type: 'challenge.opt', matchId, participating, volunteer })
+  const nextController = room.players.find(seat => seat.id === view.nextController)
+  const canChoose = view.nextController === player
+  const picking = canChoose && (!challengeId || categoryMenu === challengeId)
+  async function act(action: Command) {
+    const focusedInside = panel.current?.contains(document.activeElement)
+    const ok = await command(action)
+    if (ok && focusedInside) requestAnimationFrame(() => {
+      if (document.activeElement === document.body) headingElement.current?.focus({preventScroll:true})
+    })
+    return ok
+  }
+  const opt = (participating: boolean, volunteer = false) => act({ type:'challenge.opt', matchId, participating, volunteer })
+  const options = prompt?.quickAnswers?.[language]
+  const predicting = prompt?.format === 'prediction'
+  const sharingCounts = Boolean(view.choiceCounts?.some(count => count > 0))
+
   let detail: ReactNode
-  if (!view.optedIn) {
+  if (dismissedMatch === matchId) {
+    detail = <button type="button" className="quiet-button challenge-leading-action" disabled={busy}
+      onClick={async () => { if (await opt(true)) setDismissedMatch(undefined) }}>{t('challengeJoin')}</button>
+  } else if (!view.optedIn) {
     detail = <>
-      <p>{t('challengeInvite')}</p>
+      <p className="muted">{t('challengeInvite')}</p>
       <div className="moment-options">
         <button type="button" className="button primary" disabled={busy} onClick={() => void opt(true)}>{t('challengeJoin')}</button>
-        {view.canVolunteer && <button type="button" className="button secondary" disabled={busy} onClick={() => void opt(true, true)}>{t('challengeVolunteer')}</button>}
+        {view.canVolunteer && <button type="button" className="quiet-button" disabled={busy} onClick={() => void opt(true, true)}>{t('challengeVolunteer')}</button>}
         <button type="button" className="quiet-button" onClick={() => setDismissedMatch(matchId)}>{t('challengeDecline')}</button>
       </div>
     </>
-  } else if (prompt && challengeId && (view.stage === 'active' || view.stage === 'shared')) {
-    detail = <>
-      <p className="challenge-question">{prompt.text[language]}</p>
-      {view.stage === 'active' && chosen && chosen.id !== player && <p className="muted">{t('challengeResponder', { name:chosen.nickname })}</p>}
-      {view.canAnswer && <MomentAnswer key={challengeId} choices={prompt.quickAnswers?.[language]} draftKey={`bimasa.challenge.${player}.${matchId}.${challengeId}`} share={async text => {
-        const ok = await command({ type:'challenge.answer', matchId, challengeId, text })
-        if (ok) openChat()
-        return ok
-      }}/>}
-      <div className="moment-options">
-        {view.stage === 'shared' && <button type="button" className="button secondary" onClick={openChat}><MessageCircle size={16}/>{t('challengeDiscuss')}</button>}
-        {view.stage === 'active' && chosen?.id === player && <>
-          <button type="button" className="quiet-button" disabled={busy} onClick={() => void command({ type:'challenge.reroll', matchId, challengeId })}><Dice5 size={16}/>{t('challengeAnother')}</button>
-          <button type="button" className="quiet-button" disabled={busy} onClick={() => void command({ type:'challenge.skip', matchId, challengeId })}>{t('promptSkip')}</button>
-        </>}
-      </div>
-    </>
-  } else if (choice) {
-    detail = <div className="challenge-categories" role="group" aria-label={t('challengePickCategory')}>
+  } else if (picking) {
+    detail = <>{view.stage === 'skipped' && <p className="muted" role="status">{t('challengeSkipped')}</p>}
+      <div className="challenge-categories" role="group" aria-label={t('challengePickCategory')}>
       {[...challengeCategories, 'surprise' as const].map(category => {
         const Icon = categoryIcons[category]
         return <button type="button" key={category} className="button secondary" disabled={busy}
-          onClick={() => void command({ type:'challenge.select', matchId, category })}><Icon size={21} aria-hidden="true"/>{t(`challengeCategory_${category}`)}</button>
+          onClick={() => void act({ type:'challenge.select', matchId, category, after:challengeId })}>
+          <Icon size={22} aria-hidden="true"/>{t(`challengeCategory_${category}`)}
+        </button>
       })}
-    </div>
+    </div></>
+  } else if (prompt && challengeId && (view.stage === 'active' || view.stage === 'shared')) {
+    const submit = async (answer: ChallengeAnswer) => {
+      const ok = await act({ type:'challenge.answer', matchId, challengeId, ...answer })
+      if (ok && !predicting) openChat()
+      return ok
+    }
+    const textResponse = prompt.format === 'text' || prompt.format === 'creative'
+    detail = <>
+      <div className="challenge-prompt">
+        <span className="challenge-kicker">{t(`challengeCategory_${prompt.category}`)}</span>
+        <p className="challenge-question">{prompt.text[language]}</p>
+      </div>
+      {predicting && view.stage === 'active' && <p className="muted" role="status">
+        {view.submitted ? t('challengePredictionSubmitted')
+          : view.canAnswer && chosen ? t(view.controller === player ? 'challengeGuessRole' : 'challengePreferenceRole', {name:chosen.nickname})
+            : t('challengePredictionWaiting')}
+      </p>}
+      {view.stage === 'active' && !predicting && !view.canAnswer && chosen && <p className="muted">{t('challengeResponder', {name:chosen.nickname})}</p>}
+      {view.reveal && options && <div className="challenge-reveal" role="status">
+        <strong>{t(view.reveal.guess === view.reveal.preference ? 'challengeGuessMatched' : 'challengeGuessDifferent')}</strong>
+        <dl>
+          <div><dt>{t('challengeGuessLabel')}</dt><dd>{options[view.reveal.guess]}</dd></div>
+          <div><dt>{t('challengePreferenceLabel')}</dt><dd>{options[view.reveal.preference]}</dd></div>
+        </dl>
+      </div>}
+      {sharingCounts && options && <ul className="challenge-counts" aria-label={t('challengeCompare')}>
+        {options.map((option, index) => <li key={option}><span>{option}</span><strong>{view.choiceCounts?.[index] ?? 0}</strong></li>)}
+      </ul>}
+      {view.canAnswer && (textResponse
+        ? <MomentAnswer key={challengeId} choices={options} draftKey={`bimasa.challenge.${player}.${matchId}.${challengeId}`} share={text => submit({text})}/>
+        : <ActivityChoices key={challengeId} options={options} prediction={predicting} busy={busy} submit={submit}/>)}
+      {view.submitted && !predicting && <p className="muted" role="status">{t('challengeShared')}</p>}
+      <div className="moment-options challenge-actions">
+        {view.stage === 'shared' && <button type="button" className="button secondary" onClick={openChat}><MessageCircle size={16} aria-hidden="true"/>{t('challengeDiscuss')}</button>}
+        {view.stage === 'shared' && canChoose && <button type="button" className="quiet-button" onClick={() => setCategoryMenu(challengeId)}>{t('challengeNextCategory')}</button>}
+        {view.canReroll && <button type="button" className="quiet-button" disabled={busy} onClick={() => void act({ type:'challenge.reroll', matchId, challengeId })}>
+          <Dice5 size={16} aria-hidden="true"/>{t('challengeAnother')}
+        </button>}
+        {view.canSkip && <button type="button" className="quiet-button" disabled={busy} onClick={() => void act({ type:'challenge.skip', matchId, challengeId })}>{t('promptSkip')}</button>}
+      </div>
+    </>
   } else {
-    detail = <p className="muted">{controller ? t('challengeChoosing', { name:controller.nickname }) : t('challengeWaiting')}</p>
+    detail = <p className="muted" role="status">{view.stage === 'skipped' ? t('challengeSkipped')
+      : nextController ? t('challengeChoosing', {name:nextController.nickname}) : t('challengeWaiting')}</p>
   }
 
-  return <section className="moment-card challenge-card" aria-labelledby={heading}>
-    <h2 id={heading}><Sparkles size={19} aria-hidden="true"/>{t(view.sharedTable ? 'challengeSharedTitle' : 'challengeTitle')}</h2>
+  return <section className="moment-card challenge-card" aria-labelledby={heading} ref={panel}>
+    <header className="challenge-heading">
+      <span className="challenge-mark"><Sparkles size={21} aria-hidden="true"/></span>
+      <h2 id={heading} ref={headingElement} tabIndex={-1}>{t('challengeTitle')}</h2>
+      {view.optedIn && dismissedMatch !== matchId && <button className="quiet-button moment-decline" type="button" disabled={busy}
+        aria-label={t('challengeLeave')} title={t('challengeLeave')}
+        onClick={async () => { if (await opt(false)) setDismissedMatch(matchId) }}>
+        <X size={17} aria-hidden="true"/><span>{t('challengeLeave')}</span>
+      </button>}
+    </header>
     {detail}
-    {view.optedIn && <button className="quiet-button moment-decline" type="button" disabled={busy}
-      onClick={async () => { if (await opt(false)) setDismissedMatch(matchId) }}>{t('challengeLeave')}</button>}
   </section>
 }

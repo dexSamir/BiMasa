@@ -287,7 +287,8 @@ export async function createServer(options: ServerOptions) {
           requireConnection();
           const cohort = new Set([id, ...((rooms.roomFor(id)?.players ?? []).map(player => player.id))]);
           if ('player' in command) cohort.add(command.player);
-          rooms.command(id, command);
+          const result = rooms.command(id, command);
+          if (command.type === 'dm.read' && result === false) return;
           for (const player of rooms.roomFor(id)?.players ?? []) cohort.add(player.id);
           if (command.type !== 'chat.typing') await persist();
           publish(cohort);
@@ -299,7 +300,15 @@ export async function createServer(options: ServerOptions) {
             for (const [viewer, other] of [[id, peer], [peer, id]]) {
               if (command.type === 'dm.hide' && viewer !== id) continue;
               const messages = rooms.direct(viewer!, other!).slice(-40);
-              for (const socketId of clients.get(viewer!) ?? []) activeSocket(socketId)?.emit('dm', {player: other, messages});
+              const newest = messages.at(-1);
+              const notice = command.type === 'dm.send' && viewer === peer && newest && rooms.directNoticesAllowed(peer, id)
+                ? {id: newest.id, author: newest.author, text: Array.from(newest.text).slice(0, 100).join('')}
+                : undefined;
+              for (const socketId of clients.get(viewer!) ?? []) {
+                const recipient = activeSocket(socketId);
+                recipient?.emit('dm', {player: other, messages});
+                if (notice) recipient?.emit('dmNotice', notice);
+              }
             }
           }
         });

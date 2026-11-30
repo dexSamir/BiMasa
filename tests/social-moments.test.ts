@@ -116,7 +116,7 @@ describe('verified aftergame challenges', () => {
     const {players:[winner, partner], rooms, room, store, finish, view, advance} = setup();
     finish();
     const matchId = room.matchId!;
-    const select = {type:'challenge.select', matchId, category:'fun'} as const;
+    const select = {type:'challenge.select', matchId, category:'get-to-know'} as const;
     expect(view().board?.result?.winners).toEqual([winner]);
     expect(view().aftergameChallenge).toMatchObject({stage:'available', canAnswer:false, optedIn:false});
     expect(() => rooms.command(winner, select)).toThrow('challenge_unavailable');
@@ -243,6 +243,90 @@ describe('verified aftergame challenges', () => {
     expect(abandoned.view().aftergameChallenge).toBeUndefined();
   });
 
+  it('reveals a prediction only after both assigned players submit, including across a restore', () => {
+    const {players:[winner, partner, spectator], rooms, room, finish, view, restore} = setup({humans:3});
+    finish();
+    const matchId = room.matchId!;
+    for (const player of [winner, partner, spectator]) rooms.command(player, {type:'challenge.opt', matchId, participating:true});
+    rooms.command(winner, commandSchema.parse({type:'challenge.select', matchId, category:'prediction'}));
+    const challengeId = view().aftergameChallenge!.challengeId!;
+    const answer = commandSchema.parse({type:'challenge.answer', matchId, challengeId, choice:1});
+    expect(view(winner).aftergameChallenge).toMatchObject({stage:'active', canAnswer:true});
+    expect(view(partner).aftergameChallenge).toMatchObject({stage:'active', canAnswer:true});
+    expect(() => rooms.command(spectator, answer)).toThrow('forbidden');
+    rooms.command(partner, answer);
+    expect(view(winner).aftergameChallenge).toMatchObject({stage:'active', canAnswer:true});
+    expect(view(partner).aftergameChallenge).toMatchObject({stage:'active', canAnswer:false, submitted:true});
+    for (const player of [winner, partner, spectator]) {
+      expect(view(player).aftergameChallenge?.reveal).toBeUndefined();
+      expect(view(player).messages).toHaveLength(0);
+    }
+    const restarted = restore();
+    restarted.command(winner, answer);
+    expect(restarted.view(restarted.roomFor(winner)!, spectator).aftergameChallenge?.reveal).toEqual({guess:1, preference:1});
+    expect(restarted.roomFor(winner)!.messages.map(message => message.author.id)).toEqual([winner, partner]);
+    restarted.command(spectator, {type:'social.mute', player:partner});
+    expect(restarted.session(spectator).room?.aftergameChallenge?.reveal).toBeUndefined();
+    expect(restarted.session(spectator).room?.messages).toEqual([]);
+  });
+
+  it('lets several participants compare a dilemma and start another activity', () => {
+    const {players, rooms, room, finish, view} = setup({humans:4});
+    const [winner, first, second, spectator] = players;
+    finish();
+    const matchId = room.matchId!;
+    for (const player of [winner, first, second]) rooms.command(player, {type:'challenge.opt', matchId, participating:true});
+    rooms.command(winner, {type:'challenge.select', matchId, category:'dilemma'});
+    const challengeId = view().aftergameChallenge!.challengeId!;
+    const answer = {type:'challenge.answer', matchId, challengeId, choice:0} as const;
+    expect(() => rooms.command(spectator, answer)).toThrow('forbidden');
+    expect(() => rooms.command(first, {...answer, choice:8})).toThrow('invalid_payload');
+    rooms.command(first, answer);
+    rooms.command(second, {...answer, choice:1});
+    rooms.command(winner, answer);
+    expect(view().aftergameChallenge?.choiceCounts).toEqual([2, 1]);
+    expect(view(spectator).aftergameChallenge?.choiceCounts).toBeUndefined();
+    expect(view(spectator).messages.filter(message => message.challenge?.id === challengeId)).toHaveLength(3);
+    rooms.command(winner, {type:'challenge.select', matchId, category:'dilemma', after:challengeId});
+    expect(view().aftergameChallenge).toMatchObject({stage:'active', choiceCounts:[0, 0]});
+    expect(view().aftergameChallenge?.challengeId).not.toEqual(challengeId);
+  });
+
+  it('shares a creative response, then requires an explicit three-emoji selection', () => {
+    const {players:[winner, partner], rooms, room, finish, view, advance} = setup();
+    finish();
+    const matchId = room.matchId!;
+    for (const player of [winner, partner]) rooms.command(player, {type:'challenge.opt', matchId, participating:true});
+    room.challengeHistory = challenges.filter(prompt => prompt.id !== 'table-team-name').map(prompt => prompt.id);
+    rooms.command(winner, {type:'challenge.select', matchId, category:'dare'});
+    const creative = view().aftergameChallenge!;
+    expect(creative.promptId).toBe('table-team-name');
+    rooms.command(partner, {type:'challenge.answer', matchId, challengeId:creative.challengeId!, text:'The Lucky Foxes'});
+    expect(view().messages.at(-1)?.text).toBe('The Lucky Foxes');
+    room.challengeHistory = challenges.filter(prompt => prompt.id !== 'match-emojis').map(prompt => prompt.id);
+    rooms.command(winner, {type:'challenge.select', matchId, category:'fun', after:creative.challengeId});
+    const emoji = view().aftergameChallenge!;
+    expect(emoji.promptId).toBe('match-emojis');
+    expect(() => rooms.command(partner, {type:'challenge.answer', matchId, challengeId:emoji.challengeId!, text:'😀'})).toThrow('invalid_payload');
+    advance(500);
+    rooms.command(partner, {type:'challenge.answer', matchId, challengeId:emoji.challengeId!, emojis:['😂', '😮', '🎉']});
+    expect(view().messages.at(-1)?.text).toBe('😂 😮 🎉');
+  });
+
+  it('lets either assigned participant skip without sharing a sealed prediction', () => {
+    const {players:[winner, partner], rooms, room, finish, view} = setup();
+    finish();
+    const matchId = room.matchId!;
+    for (const player of [winner, partner]) rooms.command(player, {type:'challenge.opt', matchId, participating:true});
+    rooms.command(winner, {type:'challenge.select', matchId, category:'prediction'});
+    const challengeId = view().aftergameChallenge!.challengeId!;
+    rooms.command(partner, {type:'challenge.answer', matchId, challengeId, choice:0});
+    rooms.command(winner, {type:'challenge.skip', matchId, challengeId});
+    expect(view().aftergameChallenge).toMatchObject({stage:'skipped', canAnswer:false});
+    expect(room.challengeMatch?.question).toBeUndefined();
+    expect(view().messages).toHaveLength(0);
+  });
+
   it('allows a player to withdraw while the other participant is disconnected', () => {
     const {players:[winner, partner], rooms, finish, room, view} = setup();
     finish();
@@ -255,12 +339,16 @@ describe('verified aftergame challenges', () => {
     expect(view(partner).aftergameChallenge).toMatchObject({stage:'skipped', optedIn:false, canAnswer:false});
   });
 
-  it('dismisses the offer if the only winner leaves before picking a category', () => {
+  it('lets two opted-in tablemates start if the winner disconnects or leaves before picking', () => {
     const {players:[winner, first, second], rooms, room, finish, view} = setup({humans:3});
     finish();
     for (const id of [winner, first, second]) rooms.command(id, {type:'challenge.opt', matchId:room.matchId!, participating:true});
     expect(view(first).aftergameChallenge?.controller).toBe(winner);
+    rooms.disconnect(winner);
+    expect(view(first).aftergameChallenge?.controller).toBe(first);
     rooms.command(winner, {type:'room.leave'});
-    expect(view(first).aftergameChallenge).toMatchObject({stage:'skipped', canAnswer:false});
+    expect(view(first).aftergameChallenge).toMatchObject({stage:'available', controller:first, canAnswer:false});
+    rooms.command(first, {type:'challenge.select', matchId:room.matchId!, category:'get-to-know'});
+    expect(view(second).aftergameChallenge).toMatchObject({stage:'active', responder:second, canAnswer:true});
   });
 });

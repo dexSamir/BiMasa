@@ -40,7 +40,7 @@ export type Message = {
   time: number;
   replyTo?: string;
   prompt?: number;
-  challenge?: {id: string; promptId: string};
+  challenge?: {id: string; promptId: string; choice?: number; prediction?: {peer: string; role: 'guess' | 'preference'}};
   reactions: Record<string, string[]>;
 };
 export const tableReactions = ['😄', '👏', '🔥', '😮', '❤️', '😂'] as const;
@@ -56,8 +56,10 @@ export type SocialMoments = {
   commonGround?: {player: string; kind: 'interest' | 'language' | 'game'; value: string};
   reactions: TableReaction[];
 };
-export const challengeCategories = ['get-to-know', 'fun', 'confession', 'thoughtful', 'dare'] as const;
+export const challengeCategories = ['get-to-know', 'fun', 'dilemma', 'prediction', 'dare'] as const;
 export type ChallengeCategory = typeof challengeCategories[number];
+export const challengeEmojis = ['😄', '😂', '😮', '😎', '🤔', '👏', '🔥', '🎉', '💚', '✨', '🙈', '🤝'] as const;
+export type ChallengeAnswer = {text: string} | {choice: number} | {emojis: readonly typeof challengeEmojis[number][]};
 export type AftergameChallenge = {
   matchId: string;
   stage: 'available' | 'active' | 'shared' | 'skipped';
@@ -66,11 +68,18 @@ export type AftergameChallenge = {
   canVolunteer: boolean;
   volunteered: boolean;
   controller?: string;
+  nextController?: string;
   responder?: string;
   challengeId?: string;
   promptId?: string;
   messageId?: string;
   canAnswer: boolean;
+  canSkip?: boolean;
+  canReroll?: boolean;
+  submitted?: boolean;
+  participants?: string[];
+  reveal?: {guess: number; preference: number};
+  choiceCounts?: number[];
 };
 export type Friend = Pick<Profile, 'id' | 'nickname' | 'avatar'> & { connected: boolean };
 export type FriendRequest = { player: Friend; incoming: boolean };
@@ -198,6 +207,7 @@ export type SessionView = {
   requests: FriendRequest[];
   recent: Friend[];
   unread: Record<string, number>;
+  mutedDirect?: string[];
 };
 export type Command =
   | ({ type: 'queue.join' | 'room.create' | 'room.practice' } & QueueOptions)
@@ -210,19 +220,22 @@ export type Command =
   | { type: 'chat.send'; text: string; replyTo?: string; prompt?: number }
   | { type: 'chat.react'; message: string; reaction: string }
   | { type: 'social.react'; player: string; reaction: TableReaction['reaction'] }
-  | { type: 'social.like' | 'friend.request' | 'friend.accept' | 'friend.remove' | 'social.block' | 'social.mute' | 'dm.read' | 'dm.hide' | 'friend.invite'; player: string }
+  | { type: 'social.like' | 'friend.request' | 'friend.accept' | 'friend.remove' | 'social.block' | 'social.mute' | 'dm.hide' | 'friend.invite'; player: string }
+  | { type: 'dm.read'; player: string; message: string }
+  | { type: 'dm.mute'; player: string; muted: boolean }
   | { type: 'social.report'; player: string; reason: string; message?: string }
   | { type: 'prompt.choose'; prompt: number; kind: 'icebreaker' | 'winner' | 'revenge' }
   | { type: 'challenge.opt'; matchId: string; participating: boolean; volunteer?: boolean }
-  | { type: 'challenge.select'; matchId: string; category: ChallengeCategory | 'surprise' }
+  | { type: 'challenge.select'; matchId: string; category: ChallengeCategory | 'surprise' | 'confession' | 'thoughtful'; after?: string }
   | { type: 'challenge.reroll' | 'challenge.skip'; matchId: string; challengeId: string }
-  | { type: 'challenge.answer'; matchId: string; challengeId: string; text: string }
+  | ({ type: 'challenge.answer'; matchId: string; challengeId: string } & ChallengeAnswer)
   | { type: 'revenge.nominate'; player: string }
   | { type: 'award.send'; player: string; award: number }
   | { type: 'dm.send'; player: string; text: string; replyTo?: string }
   | { type: 'analytics'; name: 'landing_visit' | 'game_selected' };
 export type Ack = { ok: true } | { ok: false; error: string };
 export type DirectView = { player: string; messages: Message[] };
+export type DirectNotice = Pick<Message, 'id' | 'author' | 'text'>;
 export type Invite = { by: string; nickname: string; code: string };
 export const seatCount: Record<ModeId, number> = {duel: 2, trio: 3, classic: 4, teams: 4};
 

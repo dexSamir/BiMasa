@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom'
 import { Avatar } from './Avatar'
 import AccountControls from './AccountControls'
 import { Dialog } from './Dialog'
+import { BrowserMessageSetting, useDirectAlerts } from './DirectNotification'
 import { Landing, type PlayMethod } from './Landing'
 import { GameSetup, JoinForm, Queue, languageNames } from './Lobby'
 import { changeLanguage } from './i18n'
@@ -98,16 +99,22 @@ export function App() {
   const [feedbackSent, setFeedbackSent] = useState(false)
   const [google, setGoogle] = useState(false)
   const visited = useRef(false)
-  const { session, connected, expired, direct, invite, setInvite, clockOffset } = useConnection(profile)
+  const { session, connected, expired, direct, directNotice, invite, setInvite, clockOffset } = useConnection(profile)
   const room = session?.room
   useEffect(() => { setGameplayState('idle'); setGameplayError('') }, [room?.id])
   const current = session?.profile ?? profile
   useEffect(() => { setDrafts({}) }, [current?.id, expired])
   const socialFocus = useRef<HTMLElement | null>(null)
+  const openThread = modal?.kind === 'direct' ? modal.player.id : undefined
   useEffect(() => {
     if (modal?.kind === 'direct' || modal?.kind === 'friends') socialFocus.current?.focus({preventScroll:true})
-  }, [modal?.kind])
+  }, [modal?.kind, openThread])
   const directFriend = modal?.kind === 'direct' && session?.friends.some(({ id }) => id === modal.player.id)
+  const openDirectAlert = useCallback((friend: Friend) => {
+    setError('')
+    setModal({ kind:'direct', player:friend })
+  }, [])
+  const dmAlert = useDirectAlerts(directNotice, session, openThread, openDirectAlert)
 
   useEffect(() => {
     if (modal?.kind === 'direct' && session && !directFriend) setModal({ kind: 'friends' })
@@ -315,6 +322,9 @@ export function App() {
 
   const errorMessage = error ? t(error, { defaultValue: t('error') }) : ''
   const count = connected ? session?.online ?? online : online
+  const unreadTotal = Object.values(session?.unread ?? {}).reduce((sum, unread) => sum + unread, 0)
+  const friendsLabel = unreadTotal ? t('dmUnreadFriends', { count:unreadTotal, friends:t('friends') }) : t('friends')
+  const unreadBadge = unreadTotal > 0 && <span className="unread header-unread" aria-hidden="true">{unreadTotal > 99 ? '99+' : unreadTotal}</span>
   const socialOpen = modal?.kind === 'friends' || modal?.kind === 'direct'
   const modalTitle = modal?.kind === 'survey' ? 'surveyTitle' : modal?.kind === 'feedback' ? 'betaFeedback' : modal?.kind === 'age' ? 'adultTitle' : modal?.kind === 'rules' ? 'rules' : modal?.kind === 'guidelines' ? 'guidelines' : modal?.kind === 'chooser' ? 'chooseGame' : modal?.kind === 'setup' ? 'goTable' : modal?.kind === 'join' ? 'join' : modal?.kind === 'direct' ? 'directMessage' : modal?.kind === 'contact' ? 'profile' : modal?.kind
   const roomActive = room && current
@@ -329,7 +339,7 @@ export function App() {
             : <a href="/" className="brand" aria-label={`BiMasa · ${t('home')}`} onClick={(event) => { event.preventDefault(); navigate('/'); window.scrollTo({ top: 0 }) }}><img src="/art/mark.svg" alt="" width="37" height="37"/><span>BiMasa</span></a>}
           <nav className="site-nav" aria-label={t('rooms')}>
             {!room && !session?.queue && <button className="nav-link active" onClick={goToGames}><Gamepad2 size={17}/>{t('games')}</button>}
-            <button className="nav-link" onClick={() => withGuest({ kind: 'friends' })}><UsersRound size={17}/>{t('friends')}</button>
+            <button className="nav-link" aria-label={friendsLabel} onClick={() => withGuest({ kind: 'friends' })}><UsersRound size={17}/>{t('friends')}{unreadBadge}</button>
             <button className="nav-link" onClick={() => show({ kind: 'rules' })}><CircleHelp size={17}/>{t('how')}</button>
           </nav>
           <div className="header-actions">
@@ -339,11 +349,12 @@ export function App() {
               if (choice) changeLanguage(choice)
             }}>{languages.map((option) => <option key={option} value={option}>{languageNames[option]}</option>)}</select><ChevronDown size={12}/></label>
             <button type="button" className="icon-button theme-button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={t(theme === 'dark' ? 'light' : 'dark')} title={t(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={19}/> : <Moon size={19}/>}</button>
-            <button type="button" className="icon-button mobile-social-trigger" aria-label={t('friends')} title={t('friends')} onClick={() => withGuest({kind:'friends'})}><UsersRound size={19}/></button>
+            <button type="button" className="icon-button mobile-social-trigger" aria-label={friendsLabel} title={friendsLabel} onClick={() => withGuest({kind:'friends'})}><UsersRound size={19}/>{unreadBadge}</button>
             <button type="button" className="profile-button" onClick={() => withGuest({ kind: 'profile' })} aria-label={`${current?.nickname ?? t('guest')} · ${t('profile')}`} title={t('profile')}><Avatar size={34} animal={current?.avatar ?? 'fox'}/><span>{current?.nickname ?? t('guest')}</span><ChevronDown size={13}/></button>
           </div>
         </div>
       </header>
+      {!betaBlocked && dmAlert}
 
       {((current && !connected) || authError || (!modal && errorMessage)) && <div className="notice" role="status">
         {(!modal && errorMessage) || (authError ? t(authError, { defaultValue: t('error') }) : expired ? t('sessionExpired') : t('offline'))}
@@ -465,10 +476,12 @@ export function App() {
               <Mail size={16}/>{friend.nickname}{(session.unread[friend.id] ?? 0) > 0 && <span className="unread">{session.unread[friend.id]}</span>}
             </button>)}
             <FriendsPanel session={session} command={send} openDirect={(player) => show({ kind: 'direct', player })} openProfile={(player) => show({ kind: 'contact', player })}/>
+            <BrowserMessageSetting/>
           </aside>
           <section className="social-thread" aria-label={t('directMessage')} tabIndex={-1} ref={modal.kind === 'direct' ? socialFocus : undefined}>
             {modal.kind === 'direct' && current && directFriend ? <Suspense fallback={<p role="status">{t('loading')}</p>}>
               <DirectConversation key={modal.player.id} player={current} friend={modal.player} incoming={direct[modal.player.id]} connected={connected} command={send} onBack={() => show({ kind: 'friends' })}
+                muted={Boolean(session?.mutedDirect?.includes(modal.player.id))} busy={busy} unread={session?.unread[modal.player.id] ?? 0}
                 draft={drafts[modal.player.id] ?? ''} onDraft={(value) => { const id = modal.player.id; setDrafts(previous => ({...previous, [id]:value})) }}/>
             </Suspense> : <p className="muted social-empty-thread">{t('socialChooseThread')}</p>}
           </section>

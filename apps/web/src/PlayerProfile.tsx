@@ -22,48 +22,68 @@ function toggle<T>(items: readonly T[], value: T) {
   return items.includes(value) ? items.filter(item => item !== value) : [...items, value]
 }
 
-function useProfile(id: string) {
-  const [result, setResult] = useState<SocialProfile | null | false>(null)
+const pendingProfiles = new Map<string, Promise<SocialProfile>>()
+
+function useProfile(id: string | null, viewer: string) {
+  const key = id ? `${viewer}:${id}` : null
+  const [result, setResult] = useState<{ key: string; value: SocialProfile | false }>()
   useEffect(() => {
-    const controller = new AbortController()
-    fetch('/api/profile/' + encodeURIComponent(id), { signal: controller.signal })
-      .then(response => {
+    if (!id || !key) return
+    let active = true
+    let request = pendingProfiles.get(key)
+    if (!request) {
+      request = fetch('/api/profile/' + encodeURIComponent(id)).then(response => {
         if (!response.ok) throw new Error('profile')
         return response.json() as Promise<SocialProfile>
-      })
-      .then(setResult)
-      .catch(() => { if (!controller.signal.aborted) setResult(false) })
-    return () => controller.abort()
-  }, [id])
-  return result
+      }).finally(() => pendingProfiles.delete(key))
+      pendingProfiles.set(key, request)
+    }
+    void request.then(
+      value => { if (active) setResult({ key, value }) },
+      () => { if (active) setResult({ key, value:false }) },
+    )
+    return () => { active = false }
+  }, [id, key])
+  return result?.key === key ? result.value : null
 }
 
-function ProfileIdentity({ profile, tone }: {
-  profile: Pick<Profile, 'avatar' | 'nickname'>; tone?: ProfileDetails['tone']
+function ProfileIdentity({ profile, tone, status }: {
+  profile: Pick<Profile, 'avatar' | 'nickname'>; tone?: ProfileDetails['tone']; status?: string
 }) {
   return <div className="profile-identity" data-tone={tone ?? 'forest'}>
     <span><Avatar animal={profile.avatar} size={60} square/></span>
-    <strong>{profile.nickname}</strong>
+    {status ? <small className="profile-presence">{status}</small> : <strong>{profile.nickname}</strong>}
   </div>
 }
 
 function Statistics({ statistics }: { statistics: SocialProfile['statistics'] }) {
   const { t, i18n } = useTranslation()
   const percentage = new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 0 })
+  const rows = games.map(game => statistics?.[game])
+  const played = rows.reduce((total, stats) => total + (stats?.played ?? 0), 0)
+  const wins = rows.reduce((total, stats) => total + (stats?.wins ?? 0), 0)
+  const line = (matches: number, wins: number) => t('profileStatsLine', { matches, wins, rate:percentage.format(wins / matches) })
   return <section className="profile-statistics">
     <h3>{t('profileStats')}</h3>
-    {statistics ? <ul>{games.map(game => {
-      const stats = statistics[game]
-      return <li key={game}><strong>{t(game)}</strong><span>{stats
-        ? t('profileStatsLine', { matches: stats.played, wins: stats.wins, rate: percentage.format(stats.wins / stats.played) })
-        : t('profileStatsUnavailable')}</span></li>
-    })}</ul> : <p className="muted">{t('profileStatsUnavailable')}</p>}
+    {played > 0 ? <>
+      <ul><li><strong>{t('profileStatsTotal')}</strong><span>{line(played, wins)}</span></li>
+        {games.map((game, index) => {
+          const stats = rows[index]
+          return <li key={game}><strong>{t(game)}</strong><span>{stats && stats.played > 0
+            ? line(stats.played, stats.wins) : t('profileStatsUnavailable')}</span></li>
+        })}
+      </ul>
+      <p>{t('profileStatsCoverage')}</p>
+    </> : <p className="muted">{t('profileStatsUnavailable')}</p>}
   </section>
 }
 
-export function ProfileOverview({ player }: { player: Pick<Profile, 'id' | 'nickname' | 'avatar'> }) {
+export function ProfileOverview({ player, viewer, bot = false, unavailable = false, inGame = false, online }: {
+  player: Pick<Profile, 'id' | 'nickname' | 'avatar'>; viewer: string
+  bot?: boolean; unavailable?: boolean; inGame?: boolean; online?: boolean
+}) {
   const { t } = useTranslation()
-  const loaded = useProfile(player.id)
+  const loaded = useProfile(bot || unavailable ? null : player.id, viewer)
   const details = loaded ? loaded.details : undefined
   const tags = details ? [
     ...details.interests,
@@ -72,11 +92,14 @@ export function ProfileOverview({ player }: { player: Pick<Profile, 'id' | 'nick
     ...(details.playStyle ? [t(`playStyle_${details.playStyle}`)] : []),
   ] : []
   return <section className="profile-overview">
-    <ProfileIdentity profile={loaded || player} tone={details?.tone}/>
-    {loaded === null && <p role="status" className="muted">{t('loading')}</p>}
+    <ProfileIdentity profile={loaded || player} tone={details?.tone}
+      status={inGame ? t(bot ? 'bot' : online ? 'online' : 'notOnline') : undefined}/>
+    {!bot && !unavailable && loaded === null && <p role="status" className="muted">{t('loading')}</p>}
+    {bot && <p className="muted">{t('profileBot')}</p>}
+    {(unavailable || loaded === false) && <p className="muted">{t('connectionUnavailable')}</p>}
     {details?.bio && <p className="profile-bio">{details.bio}</p>}
     {tags.length > 0 && <ul className="profile-tags">{tags.map((tag, index) => <li key={index}>{tag}</li>)}</ul>}
-    {details && <Statistics statistics={loaded ? loaded.statistics : undefined}/>}
+    {loaded && (details || loaded.statistics) && <Statistics statistics={loaded.statistics}/>}
   </section>
 }
 
@@ -86,7 +109,7 @@ export function ProfilePreferences({ profile, busy, onSave, children }: {
   children: ReactNode
 }) {
   const { t } = useTranslation()
-  const result = useProfile('me')
+  const result = useProfile('me', profile.id)
   if (result === null) return <p role="status">{t('loading')}</p>
   if (!result) return <p role="alert">{t('error')}</p>
   return <ProfileEditor profile={profile} current={result} busy={busy} onSave={onSave}>{children}</ProfileEditor>
@@ -178,7 +201,7 @@ export function ContactProfile({ player, session, openDirect, command, close }: 
   const isFriend = session?.friends.some(friend => friend.id === player.id)
   const request = session?.requests.find(item => item.player.id === player.id)
   return <div className="form-stack">
-    <ProfileOverview player={player}/>
+    {session && <ProfileOverview player={player} viewer={session.profile.id}/>}
     <div className="actions">
       {isFriend ? <button className="button primary" onClick={openDirect}><Mail size={16}/>{t('directMessage')}</button>
         : <button className="button primary" disabled={Boolean(request && !request.incoming)} onClick={() => {

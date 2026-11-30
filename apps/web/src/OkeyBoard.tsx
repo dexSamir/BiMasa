@@ -18,13 +18,37 @@ type PendingMove = { version: number } & (
   | { kind: 'discard' | 'finish'; tile: Tile }
 )
 type DropPreview = { slots: Rack; index: number }
+type RackTarget = { index: number; side?: InsertionSide }
+type RackDrag = { rack: Rack; target: RackTarget | null }
 
-const rackCollisions: CollisionDetection = args => pointerWithin(args).map(collision => {
+function rackSlotIndex(id?: string | number) {
+  return typeof id === 'string' && id.startsWith('slot:') ? Number(id.slice(5)) : null
+}
+
+function rackCollision(args: Parameters<CollisionDetection>[0], drag: RackDrag | null) {
+  const hits = pointerWithin(args)
+  const hit = hits[0]
+  const index = rackSlotIndex(hit?.id)
   const point = args.pointerCoordinates
-  const rect = args.droppableRects.get(collision.id)
-  if (!point || !rect || !String(collision.id).startsWith('slot:')) return collision
-  return { ...collision, data: { ...collision.data, side: point.x < rect.left + rect.width / 2 ? 'before' : 'after' } }
-})
+  if (!drag || !hit || index === null || !point) return hits
+  const rect = args.droppableRects.get(hit.id)!
+  const previous = drag.target
+  const tolerance = Math.min(4, rect.width * 0.2)
+  if (previous && previous.index !== index) {
+    // The library measures the slot wrappers, with scroll offsets, while their tile faces animate.
+    const previousId = `slot:${previous.index}`
+    const bounds = args.droppableRects.get(previousId)
+    if (bounds && point.x >= bounds.left - tolerance && point.x <= bounds.right + tolerance &&
+        point.y >= bounds.top && point.y <= bounds.bottom) {
+      return [{ id: previousId, data: { side: previous.side } }, ...hits]
+    }
+  }
+  if (drag.rack[index] === null || drag.rack[index] === args.active.id) return hits
+  const offset = point.x - (rect.left + rect.width / 2)
+  const side = previous?.index === index && Math.abs(offset) < tolerance && previous.side
+    ? previous.side : offset < 0 ? 'before' : 'after'
+  return [{ ...hit, data: { ...hit.data, side } }, ...hits.slice(1)]
+}
 
 function describe(tile: Tile, joker: OkeyView['joker'], t: (key: string) => string) {
   const face = actualFace(tile, joker)
@@ -162,7 +186,7 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
   const [undo, setUndo] = useState<{ slots: Rack; hand: string } | null>(null)
   const [pending, setPending] = useState<PendingMove | null>(null)
   const [preview, setPreview] = useState<DropPreview | null>(null)
-  const previewTarget = useRef<string | null>(null)
+  const rackDrag = useRef<RackDrag | null>(null)
   const tableElement = useRef<HTMLDivElement>(null)
   const rackElement = useRef<HTMLDivElement>(null)
   const origins = useRef<Map<string, DOMRect> | null>(null)
@@ -286,43 +310,39 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
     void present({ kind: type, tile, version: board.version }, { type, id })
   }
 
-  function insertion({ active, collisions }: DragMoveEvent): DropPreview | null {
-    const id = String(active.id)
-    const target = collisions?.[0]
-    if (!byId.has(id) || !String(target?.id).startsWith('slot:')) return null
-    const index = Number(String(target?.id).slice(5))
-    const slots = moveRackTile(rack, id, index, target?.data?.side)
-    return slots === rack ? null : { slots, index }
-  }
-
-  function previewDrag(event: DragMoveEvent) {
-    const collision = event.collisions?.[0]
-    const target = String(collision?.id ?? '') + String(collision?.data?.side ?? '')
-    if (previewTarget.current === target) return
-    previewTarget.current = target
-    setPreview(insertion(event))
+  function previewDrag({ active, collisions }: DragMoveEvent) {
+    const drag = rackDrag.current
+    if (!drag) return
+    const hit = collisions?.[0]
+    const index = rackSlotIndex(hit?.id)
+    const side = hit?.data?.side as InsertionSide | undefined
+    if (drag.target?.index === (index ?? undefined) && drag.target?.side === side) return
+    drag.target = index === null ? null : { index, side }
+    const slots = index === null ? drag.rack : moveRackTile(drag.rack, String(active.id), index, side)
+    setPreview(index === null || slots === drag.rack ? null : { slots, index })
   }
 
   function clearDrag() {
     setDrag(null)
     setPreview(null)
-    previewTarget.current = null
+    rackDrag.current = null
   }
 
-  function onDragEnd(event: DragEndEvent) {
-    const { active, over } = event
+  function onDragEnd({ active, collisions }: DragEndEvent) {
+    const snapshot = rackDrag.current?.rack
     clearDrag()
     const id = String(active.id)
-    const target = String(over?.id ?? '')
+    const hit = collisions?.[0]
+    const target = hit?.id
     if (target === 'discard' || target === 'finish') submit(target, id)
-    if (!target.startsWith('slot:')) return
-    if (id === 'draw' || id === 'take') draw(id, Number(target.slice(5)))
-    else {
-      const commit = insertion(event)
-      if (!commit) return
-      updateRack(commit.slots, true, id)
-      setSelected(null)
-    }
+    const index = rackSlotIndex(target)
+    if (index === null) return
+    if (id === 'draw' || id === 'take') return draw(id, index)
+    if (!snapshot || shownPending || !snapshot.every((tile, slot) => tile === rack[slot])) return
+    const slots = moveRackTile(snapshot, id, index, hit?.data?.side)
+    if (slots === snapshot) return
+    updateRack(slots, true, id)
+    setSelected(null)
   }
 
   function flip(id: string) {
@@ -357,10 +377,11 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
   }
 
   const dragTile = drag === 'take' ? previous : drag ? byId.get(drag) : undefined
-  return <DndContext sensors={sensors} collisionDetection={rackCollisions} onDragStart={({ active }) => {
+  return <DndContext sensors={sensors} collisionDetection={args => rackCollision(args, rackDrag.current)} onDragStart={({ active }) => {
     origins.current = null
     cancelTap()
     const id = String(active.id)
+    rackDrag.current = byId.has(id) ? { rack, target: null } : null
     const source = id === 'draw' || id === 'take'
       ? tableElement.current?.querySelector(`[data-okey-source="${id}"]`)
       : readTiles().find(node => node.dataset.pieceId === id)

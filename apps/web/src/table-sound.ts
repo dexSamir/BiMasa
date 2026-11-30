@@ -12,6 +12,7 @@ const tones = {
   discard: [[260, 165, .08]],
   turn: [[590, 665, .056], [795, 880, .06]],
   finish: [[465, 515, .085], [625, 700, .085], [840, 980, .14]],
+  message: [[640, 720, .062], [825, 925, .10]],
 } as const
 export type TableCue = keyof typeof tones
 export const audioEnabled = () => localStorage.getItem('bimasa.sound') === 'on'
@@ -37,7 +38,9 @@ export function unlockTableAudio() {
 
 export function moveSound(cue: TableCue = 'play') {
   if (!audioEnabled()) return
-  unlockTableAudio()
+  if (cue === 'message') {
+    if (audio?.state !== 'running') return
+  } else unlockTableAudio()
   if (!audio || !master) return
   const context = audio
   const output = master

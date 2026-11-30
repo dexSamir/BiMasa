@@ -41,7 +41,8 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
   const setText = onDraft ?? setLocalDraft
   const [selectedReply, setReply] = useState<Message | null>(null)
   const hiddenAuthors = room?.hiddenMessageAuthors
-  const reply = selectedReply && !hiddenAuthors?.includes(selectedReply.author.id) ? selectedReply : null
+  const reply = selectedReply && !hiddenAuthors?.includes(selectedReply.author.id) &&
+    (!selectedReply.challenge?.prediction || !hiddenAuthors?.includes(selectedReply.challenge.prediction.peer)) ? selectedReply : null
   const [report, setReport] = useState<Message | null>(null)
   const [reactionMenu, setReactionMenu] = useState<string | null>(null)
   const [tools, setTools] = useState<'emoji' | 'quick' | null>(null)
@@ -65,7 +66,7 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
   const nearBottom = useRef(true)
   const scrollAnchor = useRef<{ height: number; top: number } | null>(null)
   const byId = useMemo(() => new Map([...older, ...recent]
-    .filter(item => !hiddenAuthors?.includes(item.author.id))
+    .filter(item => !hiddenAuthors?.includes(item.author.id) && (!item.challenge?.prediction || !hiddenAuthors?.includes(item.challenge.prediction.peer)))
     .map(item => [item.id, item])), [older, recent, hiddenAuthors])
   const messages = useMemo(() => [...byId.values()].sort((left, right) => left.time - right.time), [byId])
   const formatter = useMemo(() => new Intl.DateTimeFormat(i18n.language, { hour: 'numeric', minute: '2-digit' }), [i18n.language])
@@ -74,6 +75,9 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
   const lastId = lastMessage?.id
   const lastAuthor = lastMessage?.author.id
   const previousLast = useRef<string | undefined>(undefined)
+  const messageText = (message: Message) => message.challenge?.choice !== undefined
+    ? challengeById[message.challenge.promptId]?.quickAnswers?.[language][message.challenge.choice] ?? message.text
+    : message.text
 
   function scrollToLatest() {
     if (log.current) log.current.scrollTop = log.current.scrollHeight
@@ -232,11 +236,13 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
           <div className="message-content">
             {!mine && !grouped && <strong className="message-author">{message.author.nickname}</strong>}
             {message.replyTo && <blockquote>
-              {quoting ? <><strong>{quoting.author.nickname}</strong><span>{quoting.text}</span></> : t('quoteUnavailable')}
+              {quoting ? <><strong>{quoting.author.nickname}</strong><span>{messageText(quoting)}</span></> : t('quoteUnavailable')}
             </blockquote>}
             {message.prompt !== undefined && <blockquote>{prompts[message.prompt]?.text[language]}</blockquote>}
-            {message.challenge && <blockquote>{challengeById[message.challenge.promptId]?.text[language]}</blockquote>}
-            <p>{message.text}</p>
+            {message.challenge && (!message.challenge.prediction || message.challenge.id !== quoting?.challenge?.id) &&
+              <blockquote>{challengeById[message.challenge.promptId]?.text[language]}</blockquote>}
+            {message.challenge?.prediction && <small className="challenge-kicker">{t(message.challenge.prediction.role === 'guess' ? 'challengeGuessLabel' : 'challengePreferenceLabel')}</small>}
+            <p>{messageText(message)}</p>
             {message.challenge && !mine && <div className="challenge-message-actions">
               <button type="button" className="quiet-button challenge-follow-up" onClick={() => {
                 startReply(message)
@@ -271,7 +277,7 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
     {typingPlayer && <p className="typing" role="status">{t('typing', { name: typingPlayer.nickname })}</p>}
     {(!connected || status) && <p className="typing chat-status" role="status">{!connected ? t('offline') : status}</p>}
     {reply && <div className="compose-reply">
-      <div><strong>{t('replying', { name: reply.author.nickname })}</strong><span>{reply.text}</span></div>
+      <div><strong>{t('replying', { name: reply.author.nickname })}</strong><span>{messageText(reply)}</span></div>
       <button type="button" className="icon-button" onClick={() => { setReply(null); input.current?.focus() }} aria-label={t('cancelReply')} title={t('cancelReply')}><X size={16}/></button>
     </div>}
     {promptReply !== undefined && <div className="compose-reply">

@@ -52,6 +52,21 @@ describe.skipIf(!url)('PostgreSQL runtime persistence', () => {
         await expect(stale.save({ ...snapshot, profiles: {} } as Parameters<typeof stale.save>[0]))
           .rejects.toThrow('changed by another process');
         expect((await restored.load())?.profiles?.[guestId]?.id).toBe(guestId);
+
+        const concurrent = await openPostgres(url!);
+        try {
+          const data = snapshot as Parameters<typeof restored.save>[0];
+          await restored.save({ ...data, recent: { [guestId]: [] } });
+          await expect(concurrent.save(data)).rejects.toThrow('changed by another process');
+          const fresh = await openPostgres(url!);
+          try {
+            expect(await fresh.load()).toMatchObject({ recent: { [guestId]: [] }, profiles: data.profiles });
+          } finally {
+            await fresh.close();
+          }
+        } finally {
+          await concurrent.close();
+        }
       } finally {
         await restarted.close();
       }

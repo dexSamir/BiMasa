@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { prompts } from '../../../packages/i18n/src/prompts';
-import { avatars, challengeCategories, languages, playStyles, profileTones, tableReactions } from '../../../packages/shared/src/index';
+import { avatars, challengeCategories, challengeEmojis, languages, playStyles, profileTones, tableReactions } from '../../../packages/shared/src/index';
 
 const sid = z.string().uuid();
 const text = z.string().trim().min(1).max(400);
 const promptId = z.number().int().min(0).max(prompts.length - 1);
 const color = z.enum(['red', 'yellow', 'green', 'blue']);
+const challengeAnswer = {type: z.literal('challenge.answer'), matchId: sid, challengeId: sid};
 const options = {
   game: z.enum(['renk', 'okey']),
   mode: z.enum(['duel', 'trio', 'classic', 'teams']),
@@ -33,13 +34,17 @@ export const commandSchema = z.union([
   z.object({type: z.literal('chat.send'), text, replyTo: sid.optional(), prompt: promptId.optional()}),
   z.object({type: z.literal('chat.react'), message: sid, reaction: z.enum(['👏', '💚', '😄', '✨'])}),
   z.object({type: z.literal('social.react'), player: sid, reaction: z.enum(tableReactions)}),
-  z.object({type: z.enum(['social.like', 'friend.request', 'friend.accept', 'friend.remove', 'social.block', 'social.mute', 'dm.read', 'dm.hide', 'friend.invite', 'revenge.nominate']), player: sid}),
+  z.object({type: z.enum(['social.like', 'friend.request', 'friend.accept', 'friend.remove', 'social.block', 'social.mute', 'dm.hide', 'friend.invite', 'revenge.nominate']), player: sid}),
+  z.object({type: z.literal('dm.read'), player: sid, message: sid}),
+  z.object({type: z.literal('dm.mute'), player: sid, muted: z.boolean()}),
   z.object({type: z.literal('social.report'), player: sid, reason: z.enum(['harassment', 'spam', 'underage', 'other']), message: sid.optional()}),
   z.object({type: z.literal('prompt.choose'), prompt: promptId, kind: z.enum(['icebreaker', 'winner', 'revenge'])}),
   z.object({type: z.literal('challenge.opt'), matchId: sid, participating: z.boolean(), volunteer: z.boolean().optional()}),
-  z.object({type: z.literal('challenge.select'), matchId: sid, category: z.enum([...challengeCategories, 'surprise'])}),
+  z.object({type: z.literal('challenge.select'), matchId: sid, category: z.enum([...challengeCategories, 'surprise', 'confession', 'thoughtful']), after: sid.optional()}),
   z.object({type: z.enum(['challenge.reroll', 'challenge.skip']), matchId: sid, challengeId: sid}),
-  z.object({type: z.literal('challenge.answer'), matchId: sid, challengeId: sid, text}),
+  z.strictObject({...challengeAnswer, text}),
+  z.strictObject({...challengeAnswer, choice: z.number().int().nonnegative()}),
+  z.strictObject({...challengeAnswer, emojis: z.array(z.enum(challengeEmojis)).length(3)}),
   z.object({type: z.literal('award.send'), player: sid, award: z.number().int().min(0).max(3)}),
   z.object({type: z.literal('dm.send'), player: sid, text, replyTo: sid.optional()}),
   z.object({type: z.literal('analytics'), name: z.enum(['landing_visit', 'game_selected'])}),

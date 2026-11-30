@@ -134,7 +134,7 @@ function deleteProfile(store:Store, player:string) {
     for (const [id, values] of Object.entries(entries)) entries[id] = values.filter(value => value !== player);
   }
   for (const key of Object.keys(data.dm)) if (key.split(':').includes(player)) delete data.dm[key];
-  for (const cursors of [data.dmRead,data.dmHidden]) {
+  for (const cursors of [data.dmRead, data.dmHidden, data.dmMuted ?? {}]) {
     for (const key of Object.keys(cursors)) if (key.split(':').includes(player)) delete cursors[key];
   }
   // Reports, bans and attributed evidence retain their existing operational purpose.

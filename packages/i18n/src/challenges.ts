@@ -1,23 +1,25 @@
-import type { ChallengeCategory, Language } from '@bimasa/shared';
-export { challengeCategories } from '@bimasa/shared';
+import type { ChallengeCategory, Language } from '../../shared/src/index';
+export { challengeCategories } from '../../shared/src/index';
 
 type Localized = Readonly<Record<Language, string>>;
 type Answers = Readonly<Record<Language, readonly string[]>>;
+type Format = 'text' | 'creative' | 'choice' | 'emoji' | 'either-or' | 'prediction';
 
 export type ChallengePrompt = {
   readonly id: string;
   readonly category: ChallengeCategory;
+  readonly format: Format;
   readonly text: Localized;
   readonly quickAnswers?: Answers;
 };
 
-type PromptRow = readonly [id: string, tr: string, az: string, en: string, quickAnswers?: Answers];
+type PromptRow = readonly [id: string, tr: string, az: string, en: string, quickAnswers?: Answers, format?: Format];
 
-function group(category: ChallengeCategory, rows: readonly PromptRow[]): ChallengePrompt[] {
-  return rows.map(([id, tr, az, en, quickAnswers]) => ({id, category, text:{tr, az, en}, quickAnswers}));
+function group(category: ChallengeCategory, rows: readonly PromptRow[], defaultFormat: Format = 'text'): ChallengePrompt[] {
+  return rows.map(([id, tr, az, en, quickAnswers, format = defaultFormat]) => ({id, category, format, text:{tr, az, en}, quickAnswers}));
 }
 
-// These IDs appear in chat history. Preserve their meanings when adding new prompts.
+// Chat history stores prompt IDs and option indices. Preserve their meanings and order.
 export const challenges: readonly ChallengePrompt[] = [
   ...group('get-to-know', [
     ['dream-holiday',
@@ -43,7 +45,7 @@ export const challenges: readonly ChallengePrompt[] = [
       'Bu masadaki oyuncular bir film çekse filmin türü ne olurdu?',
       'Bu masadakı oyunçular film çəksəydilər, filmin janrı nə olardı?',
       'If this table made a film, what genre would it be?',
-      {tr:['Komedi', 'Macera', 'Bilim kurgu'], az:['Komediya', 'Macəra', 'Elmi fantastika'], en:['Comedy', 'Adventure', 'Science fiction']}],
+      {tr:['Komedi', 'Macera', 'Bilim kurgu'], az:['Komediya', 'Macəra', 'Elmi fantastika'], en:['Comedy', 'Adventure', 'Science fiction']}, 'choice'],
     ['animal-for-a-day',
       'Bir günlüğüne bir hayvana dönüşsen hangisini seçerdin?',
       'Bir günlük heyvana çevrilsəydin, hansını seçərdin?',
@@ -55,9 +57,13 @@ export const challenges: readonly ChallengePrompt[] = [
     ['match-emojis',
       'Bu maçı üç emojiyle anlat.',
       'Bu matçı üç emoji ilə təsvir et.',
-      'Describe this match in three emojis.'],
+      'Describe this match in three emojis.', undefined, 'emoji'],
+    ['five-word-story',
+      'Beş kelimelik komik bir hikâye yaz.',
+      'Beş sözdən ibarət gülməli hekayə yaz.',
+      'Write a funny five-word story.', undefined, 'creative'],
   ]),
-  ...group('confession', [
+  ...group('get-to-know', [
     ['childhood-myth',
       'Çocukken inandığın en komik şey neydi?',
       'Uşaq vaxtı inandığın ən gülməli şey nə idi?',
@@ -74,13 +80,6 @@ export const challenges: readonly ChallengePrompt[] = [
       'Çoğu kişinin sevmediği ama senin sevdiğin bir film var mı?',
       'Çoxlarının sevmədiyi, amma sənin sevdiyin bir film varmı?',
       'What film do you like that most people seem to dislike?'],
-  ]),
-  ...group('thoughtful', [
-    ['time-travel',
-      'Bir günlüğüne geçmişe mi yoksa geleceğe mi giderdin?',
-      'Bir günlüyə keçmişə, yoxsa gələcəyə gedərdin?',
-      'Would you spend a day in the past or the future?',
-      {tr:['Geçmişe', 'Geleceğe'], az:['Keçmişə', 'Gələcəyə'], en:['The past', 'The future']}],
     ['one-day-skill',
       'Bir günlüğüne istediğin bir yeteneğe sahip olabilseydin neyi seçerdin?',
       'Bir günlüyə istədiyin bacarığa sahib olsaydın, hansını seçərdin?',
@@ -94,6 +93,29 @@ export const challenges: readonly ChallengePrompt[] = [
       'Kitab və ya film dünyasında yaşasaydın, hansını seçərdin?',
       'What fictional world would you choose to live in?'],
   ]),
+  ...group('dilemma', [
+    ['time-travel',
+      'Bir günlüğüne geçmişe mi yoksa geleceğe mi giderdin?',
+      'Bir günlüyə keçmişə, yoxsa gələcəyə gedərdin?',
+      'Would you spend a day in the past or the future?',
+      {tr:['Geçmişe', 'Geleceğe'], az:['Keçmişə', 'Gələcəyə'], en:['The past', 'The future']}],
+    ['superpower-choice', 'Zihin okumak mı, görünmez olmak mı?', 'Fikirləri oxumaq, yoxsa görünməz olmaq?', 'Read minds or become invisible?',
+      {tr:['Zihin okumak', 'Görünmez olmak'], az:['Fikirləri oxumaq', 'Görünməz olmaq'], en:['Read minds', 'Become invisible']}],
+    ['films-or-music', 'Sonsuza dek film izlemek mi, müzik dinlemek mi?', 'Həmişə film izləmək, yoxsa musiqi dinləmək?', 'Watch films or listen to music forever?',
+      {tr:['Film izlemek', 'Müzik dinlemek'], az:['Film izləmək', 'Musiqi dinləmək'], en:['Watch films', 'Listen to music']}],
+    ['mountain-or-sea', 'Bir hafta sonu için dağ evi mi, deniz kıyısı mı?', 'Həftəsonu üçün dağ evi, yoxsa dəniz kənarı?', 'A weekend cabin in the mountains or a stay by the sea?',
+      {tr:['Dağ evi', 'Deniz kıyısı'], az:['Dağ evi', 'Dəniz kənarı'], en:['Mountain cabin', 'By the sea']}],
+  ], 'either-or'),
+  ...group('prediction', [
+    ['predict-genre', 'En sevilen film türü hangisi?', 'Ən sevilən film janrı hansıdır?', 'What’s the favorite film genre?',
+      {tr:['Bilim kurgu', 'Romantik', 'Korku', 'Komedi'], az:['Elmi fantastika', 'Romantik', 'Qorxu', 'Komediya'], en:['Science fiction', 'Romance', 'Horror', 'Comedy']}],
+    ['predict-snack', 'Film gecesi için hangi atıştırmalık seçilir?', 'Film gecəsi üçün hansı qəlyanaltı seçilərdi?', 'Which snack gets picked for movie night?',
+      {tr:['Patlamış mısır', 'Çikolata', 'Cips', 'Meyve'], az:['Popkorn', 'Şokolad', 'Çips', 'Meyvə'], en:['Popcorn', 'Chocolate', 'Chips', 'Fruit']}],
+    ['predict-pet', 'Hangi hayvan masaya maskot olsun?', 'Masanın maskotu hansı heyvan olsun?', 'Which animal should be the table mascot?',
+      {tr:['Tilki', 'Kedi', 'Baykuş', 'Tavşan'], az:['Tülkü', 'Pişik', 'Bayquş', 'Dovşan'], en:['Fox', 'Cat', 'Owl', 'Rabbit']}],
+    ['predict-weekend', 'Boş bir öğleden sonra neyle geçer?', 'Boş günortadan sonra nə etmək xoş olardı?', 'How would a free afternoon be spent?',
+      {tr:['Oyun', 'Yürüyüş', 'Kitap', 'Film'], az:['Oyun', 'Gəzinti', 'Kitab', 'Film'], en:['A game', 'A walk', 'A book', 'A film']}],
+  ], 'prediction'),
   ...group('dare', [
     ['title-for-winner',
       'Kazanan için eğlenceli bir şampiyonluk unvanı uydur.',
@@ -110,12 +132,10 @@ export const challenges: readonly ChallengePrompt[] = [
     ['self-portrait-emojis',
       'Kendini üç emojiyle anlat.',
       'Özünü üç emoji ilə təsvir et.',
-      'Describe yourself in three emojis.'],
-    ['five-word-story',
-      'Beş kelimelik komik bir hikâye yaz.',
-      'Beş sözdən ibarət gülməli hekayə yaz.',
-      'Write a funny five-word story.'],
-  ]),
+      'Describe yourself in three emojis.', undefined, 'emoji'],
+    ['creative-compliment', 'Bir masa arkadaşına yaratıcı bir övgü yaz.', 'Bir masa yoldaşına yaradıcı tərif yaz.',
+      'Write a creative compliment for a tablemate.'],
+  ], 'creative'),
 ];
 
 export const challengeById: Readonly<Partial<Record<string, ChallengePrompt>>> = Object.fromEntries(

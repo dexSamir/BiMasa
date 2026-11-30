@@ -1,5 +1,5 @@
 import {randomInt, randomUUID} from 'node:crypto';
-import {lobbyCanStart, seatCount, type ChallengeCategory, type Command, type QueueOptions, type RoomView, type Seat, type SessionView} from '../../../packages/shared/src/index';
+import {lobbyCanStart, seatCount, type Command, type QueueOptions, type RoomView, type Seat, type SessionView} from '../../../packages/shared/src/index';
 import {RuleError} from '../../../packages/game-core/src/index';
 import type {ActiveGame} from './game-room';
 import type {Store} from './store';
@@ -17,12 +17,12 @@ export type ChallengeMatch = {
   question?: {
     id: string;
     promptId: string;
-    category: ChallengeCategory;
     controller: string;
     responder: string;
     rerolls: number;
     messageId?: string;
     answered: string[];
+    choices?: Record<string, number>;
   };
 };
 
@@ -193,7 +193,7 @@ export class Rooms {
   }
 
   private makeRoom(id: string, options: QueueOptions, practice: boolean, code: string | null): Room {
-    const { game, mode, chat, challenges = false, language, length = 'quick' } = options;
+    const { game, mode, chat, challenges = chat, language, length = 'quick' } = options;
     const room: Room = {
       id: randomUUID(), matchId: randomUUID(), game, mode, chat: chat && !practice, language, length, code, capacity: seatsFor(options),
       challenges: challenges && chat && !practice,

@@ -115,9 +115,9 @@ test('four isolated guests finish a standard Okey match and can switch games tog
     expect(final.round).toBeGreaterThan(1);
     expect(checkedRoundVictory).toBe(true);
     expect(final.result?.reason).toBe('finish');
-    const victory = firstPage.getByRole('dialog', { name: /opened their hand/ });
-    await expect(victory).toBeVisible();
-    await expect(victory.locator('.winning-piece')).toHaveCount(14);
+    const results = firstPage.locator('.aftergame');
+    await expect(results.getByRole('heading', {name:'Table Challenges'})).toBeVisible();
+    await expect(results.locator('.winning-piece')).toHaveCount(14);
     await screenshot(firstPage, info, 'okey-standard-aftergame-desktop-dark');
     for (const [index, {wire}] of players.entries()) {
       expect(await wire.command({type:'room.switch',game:'renk'})).toEqual({ok:true});
