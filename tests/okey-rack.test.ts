@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Tile } from '@bimasa/shared'
-import { arrangeRack, initialRack, migrateRack, moveRackTile, rackColumns, rackSize, reconcileRack } from '../apps/web/src/okey-rack'
+import { arrangeRack, initialRack, okeyPracticeGroups, migrateRack, moveRackTile, rackColumns, rackSize, reconcileRack } from '../apps/web/src/okey-rack'
 const tile = (id: string, number: number, color: Tile['color'] = 'red'): Tile => ({ id, number, color })
 
 test('rack preserves gaps and duplicate-valued identities across moves, draws and discards', () => {
@@ -80,4 +80,13 @@ test('explicit sorting groups runs and same-face pairs without losing tiles', ()
   expect(sets.slice(0, 4)).toEqual(['r1', 'r2', 'r3', null])
   expect(pairs.slice(0, 3)).toEqual(['r1', 'r1-pair', null])
   for (const rack of [sets, pairs]) expect(rack.filter(Boolean).sort()).toEqual(hand.map(tile => tile.id).sort())
+})
+
+test('practice suggestions use a true joker as a wildcard and keep the false joker on its printed face', () => {
+  const joker = { color: 'black', number: 4 } as const
+  const hand = [tile('red11', 11), tile('red13', 13), tile('another-red13', 13),
+    { ...tile('wild', 4, 'black'), joker: true }, { id: 'false', color: null, number: null }]
+  const groups = okeyPracticeGroups(hand, joker)
+  expect(groups).toHaveLength(1)
+  expect(groups[0].map(piece => piece.id)).toEqual(['red11', 'wild', 'red13'])
 })

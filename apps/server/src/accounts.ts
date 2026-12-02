@@ -72,9 +72,9 @@ export function registerAccounts(app: FastifyInstance, options: {
   commit: <T>(write: () => T) => Promise<T>;
   disconnect: (player: string) => void;
   leave: (player: string) => void;
-  eraseRoomMessages: (player: string) => void;
+  eraseRoomPlayerData: (player: string) => void;
 }) {
-  const {store,sessions,now,commit,disconnect,leave,eraseRoomMessages} = options;
+  const {store,sessions,now,commit,disconnect,leave,eraseRoomPlayerData} = options;
   const auth = (request: FastifyRequest) => sessions.verify(request.cookies[sessionCookie]);
   const clear = {path:'/',secure:options.secure,httpOnly:true,sameSite:'lax' as const};
   app.get('/api/account/sessions', async (request, reply) => {
@@ -103,7 +103,7 @@ export function registerAccounts(app: FastifyInstance, options: {
         sessions.revokeAll(player);
         if (mode === 'delete') {
           leave(player);
-          eraseRoomMessages(player);
+          eraseRoomPlayerData(player);
           deleteProfile(store,player);
         }
         return true;
@@ -119,6 +119,7 @@ export function registerAccounts(app: FastifyInstance, options: {
 function deleteProfile(store:Store, player:string) {
   const data = store.data;
   delete data.profiles[player];
+  if (data.friendActivity) delete data.friendActivity[player];
   if (data.profileDetails) delete data.profileDetails[player];
   if (data.statistics) delete data.statistics[player];
   if (data.matchProgress) delete data.matchProgress[player];
@@ -130,6 +131,7 @@ function deleteProfile(store:Store, player:string) {
     delete data.authUsers[provider];
   }
   store.clearRequests(player);
+  store.clearFollows(player);
   for (const entries of [data.friends,data.recent,data.blocks]) {
     delete entries[player];
     for (const [id, values] of Object.entries(entries)) entries[id] = values.filter(value => value !== player);

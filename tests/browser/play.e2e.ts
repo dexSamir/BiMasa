@@ -102,7 +102,7 @@ test('four independent guests complete UNO, keep chatting, and rematch', async (
     expect(renkBoard(two.wire.view)).toMatchObject({ version: resumeBoard.version, hand: resumeBoard.hand });
 
     await sendMessage(one.page, 'Good luck at this table!');
-    await expect(two.page.getByText('Good luck at this table!', { exact: true })).toBeVisible();
+    await expect(two.page.getByRole('log', { name:'Chat' }).getByText('Good luck at this table!', { exact: true })).toBeVisible();
     await expect(one.page.locator('.avatar-clock')).toHaveAttribute('data-deadline', String(room(one.wire.view).deadline));
     await expect(two.page.locator('.avatar-clock')).toHaveAttribute('data-deadline', String(room(one.wire.view).deadline));
 
@@ -209,10 +209,10 @@ test('four independent guests complete UNO, keep chatting, and rematch', async (
 
     await Promise.all(players.map(({ page }) =>
       expect(page.locator('.aftergame').getByRole('heading', { name:winnerHeading, exact:true })).toBeVisible()));
-    await expect(two.page.getByText('Good luck at this table!', { exact: true })).toBeVisible();
+    await expect(two.page.getByRole('log', { name:'Chat' }).getByText('Good luck at this table!', { exact: true })).toBeVisible();
     await expect(two.page.locator('.aftergame-chat').getByRole('textbox', {name:'Write a message'})).toBeVisible();
     await sendMessage(two.page, 'That was a close hand.');
-    await expect(one.page.getByText('That was a close hand.', { exact: true })).toBeVisible();
+    await expect(one.page.getByRole('log', { name:'Chat' }).getByText('That was a close hand.', { exact: true })).toBeVisible();
     const [first, second, spectator] = players.filter(candidate => candidate !== winner);
     await spectator.page.locator('.challenge-card').getByRole('button', {name:'Skip for now'}).click();
     for (const peer of [winner, first, second]) await peer.page.getByRole('button', {name:'Join challenge', exact:true}).click();
@@ -256,14 +256,19 @@ test('four independent guests complete UNO, keep chatting, and rematch', async (
     await fitsViewport(two.page);
     await screenshot(two.page, info, 'renk-aftergame-mobile-dark');
 
-    await Promise.all(players.map(({ page }) => page.getByRole('button', { name: 'Play again', exact: true }).click()));
+    await one.page.getByRole('button', { name: 'Play again', exact: true }).click();
+    const readiness = two.page.getByRole('list', { name: 'Rematch readiness' });
+    await expect(readiness.getByText('Masa Bir · Ready', { exact: true })).toBeVisible();
+    await expect(readiness.getByText('Masa İki · Waiting', { exact: true })).toBeVisible();
+    await expect(two.page.locator('.aftergame-chat').getByRole('textbox', { name:'Write a message' })).toBeVisible();
+    await Promise.all(players.filter(peer => peer !== one).map(({ page }) => page.getByRole('button', { name: 'Play again', exact: true }).click()));
     await Promise.all(players.map(({ wire, page }) => Promise.all([
       wire.wait((view) => view.room?.status === 'playing' &&
         (view.room.board?.version ?? 0) > finishedVersion),
       expect(page.locator('.card-hand')).toBeVisible(),
     ])));
     expect(new Set(players.map(({ wire }) => room(wire.view).id)).size).toBe(1);
-    await expect(one.page.getByText('That was a close hand.', { exact: true })).toBeVisible();
+    await expect(one.page.getByRole('log', { name:'Chat' }).getByText('That was a close hand.', { exact: true })).toBeVisible();
   } finally {
     for (const { wire, context } of players) {
       wire.close();
@@ -498,9 +503,15 @@ test('a true Okey joker flips privately and can be dragged and discarded facedow
     await expect(face).toHaveAttribute('data-facedown', 'true');
     await page.reload();
     await expect(face).toHaveAttribute('data-facedown', 'true');
-    if (live.legal.includes('draw')) await page.getByRole('button', { name: /^Draw a tile ·/ }).click();
+    const reloaded = wire.view.room!.board!;
+    if (reloaded.legal.includes('draw')) {
+      await page.getByRole('button', { name: /^Draw a tile ·/ }).click();
+      await wire.wait(view => (view.room?.board?.version ?? 0) > reloaded.version && view.room?.board?.legal.includes('discard') === true);
+      await expect(piece).toBeEnabled();
+    }
     await piece.press('Escape');
     await piece.press('Enter');
+    await expect(piece).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'Discard tile', exact: true }).click();
     await wire.wait(view => view.room?.board?.kind === 'okey' && view.room.board.discards[view.profile.id]?.at(-1)?.id === joker.id);
     await expect(piece).toHaveCount(0);

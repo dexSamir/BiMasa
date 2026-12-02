@@ -6,16 +6,26 @@ import {
   Gamepad2,
   Hash,
   Play,
+  SlidersHorizontal,
   UsersRound,
 } from "lucide-react";
+import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
-import type { GameId, Profile } from "@bimasa/shared";
+import { gameIds, type GameId, type Profile, type PublicTable } from "@bimasa/shared";
+import { GameplayPreview } from "./GameplayPreview";
 import { DailyTable } from "./DailyTable";
+
+const SpectatorPreview = lazy(() => import("./Spectator").then(module => ({ default: module.SpectatorPreview })));
 
 export type PlayMethod = "quick" | "private" | "practice";
 
 export function Landing({
   play,
+  instant,
+  instantPending,
+  tables,
+  watchPlayers,
+  joinPublic,
   choose,
   join,
   rules,
@@ -23,7 +33,12 @@ export function Landing({
   profile,
 }: {
   play: (game: GameId) => void;
-  choose: (method: PlayMethod) => void;
+  instant: (game?: GameId) => void;
+  instantPending: boolean;
+  tables: PublicTable[] | null;
+  watchPlayers?: Record<string, string>;
+  joinPublic: (roomId: string) => void;
+  choose: (method: PlayMethod, beginner?: boolean) => void;
   join: () => void;
   rules: () => void;
   count: number | null;
@@ -41,22 +56,15 @@ export function Landing({
           </h1>
           <p>{t("heroText")}</p>
           <div className="actions hero-actions">
-            <button className="button primary" onClick={() => choose("quick")}>
-              <Play size={17} fill="currentColor" /> {t("quick")}
+            <button className="button primary" disabled={instantPending} onClick={() => instant()}>
+              <Play size={17} fill="currentColor" /> {t("playNow")}
             </button>
-            <button className="button secondary" onClick={join}>
-              <Hash size={18} /> {t("join")}
+            <button className="quiet-button" onClick={() => choose("quick")}>
+              <SlidersHorizontal size={17} /> {t("gameSettings")}
             </button>
           </div>
         </div>
-        <img
-          className="hero-art"
-          src="/art/hero-table.svg"
-          width="760"
-          height="520"
-          alt=""
-          fetchPriority="high"
-        />
+        <GameplayPreview/>
       </section>
 
       {count !== null && (
@@ -65,7 +73,27 @@ export function Landing({
           {t("presence", { count })}
         </span>
       )}
-      <DailyTable key={profile?.id ?? 'guest'} profile={profile} play={play} playAny={() => choose('quick')} playWithFriends={() => choose('private')}/>
+      <section className="live-lobby" aria-labelledby="live-lobby-heading">
+        <h2 id="live-lobby-heading">{t("liveLobby")}</h2>
+        {!tables ? <p className="muted">{t("liveLobbyUnavailable")}</p> : tables.length ? <ul className="live-tables">
+          {tables.map(table => <li key={table.id}>
+            <div><strong>{t(table.game)}</strong><small>{t(`publicTable_${table.status}`)}{table.beginner && ` · ${t("beginnerTable")}`}</small></div>
+            <div className="live-table-counts"><span>{t("publicHumans", { count: table.humans })}</span>
+              <span>{t("publicOpenSeats", { count: table.openSeats })}</span></div>
+            {table.status === "waiting" && table.openSeats > 0 && <button className="button secondary" disabled={instantPending} onClick={() => joinPublic(table.id)}>{t("joinPublicTable")}</button>}
+            {table.status === "playing" && watchPlayers?.[table.id] && <Suspense fallback={null}>
+              <SpectatorPreview player={watchPlayers[table.id]}/>
+            </Suspense>}
+          </li>)}
+        </ul> : <div className="live-lobby-empty">
+          <strong>{t("liveLobbyEmpty")}</strong>
+          <div className="actions">
+            <button className="quiet-button" disabled={instantPending} onClick={() => instant()}>{t("quick")}</button>
+            <button className="quiet-button" onClick={() => choose("practice")}>{t("tryBots")}</button>
+          </div>
+        </div>}
+      </section>
+      <DailyTable key={profile?.id ?? 'guest'} profile={profile} play={play} playAny={() => instant()} playWithFriends={() => choose('private')}/>
       <section
         className="games-section"
         id="oyunlar"
@@ -84,7 +112,7 @@ export function Landing({
           </button>
         </div>
         <div className="game-grid">
-          {(["renk", "okey"] satisfies GameId[]).map((game) => (
+          {gameIds.map((game) => (
             <article className={`game-card ${game}`} key={game}>
               <div className="game-media">
                 <img src={`/art/${game}.svg`} alt="" width="500" height="225" />
@@ -111,15 +139,10 @@ export function Landing({
           ))}
         </div>
         <div className="alternative-grid">
-          <button className="alternative" onClick={() => choose("private")}>
-            <span className="section-icon">
-              <Hash size={22} />
-            </span>
-            <span>
-              <strong>{t("privateRoom")}</strong>
-              <small>{t("privateText")}</small>
-            </span>
-            <ArrowRight size={18} />
+          <button className="alternative" onClick={() => choose("quick", true)}>
+            <span className="section-icon"><BookOpen size={22}/></span>
+            <span><strong>{t("beginnerTable")}</strong><small>{t("beginnerDescription")}</small></span>
+            <ArrowRight size={18}/>
           </button>
           <button className="alternative" onClick={() => choose("practice")}>
             <span className="section-icon">
@@ -132,6 +155,13 @@ export function Landing({
             <CirclePlay size={18} />
           </button>
         </div>
+        <details className="lobby-preferences">
+          <summary>{t("privateTableOptions")}</summary>
+          <div className="actions">
+            <button className="quiet-button" onClick={join}><Hash size={17} /> {t("join")}</button>
+            <button className="quiet-button" onClick={() => choose("private")}>{t("privateRoom")}</button>
+          </div>
+        </details>
       </section>
     </main>
   );

@@ -7,12 +7,22 @@ export async function english(page: Page) {
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 }
 
+let guestRequests = 0;
+
 export async function confirmAge(page: Page) {
   const age = page.getByRole('dialog', { name: 'Welcome to the table' });
   await expect(age).toBeVisible();
   await expect(age.getByRole('button', { name: 'Continue' })).toBeDisabled();
   await age.getByRole('checkbox', { name: 'I am 18 years of age or older.' }).check();
+  // Each emulated visitor has its own address at the loopback test proxy.
+  // The server still runs the same rate limiter used by hosted deployments.
+  const address = `198.18.${process.pid % 256}.${++guestRequests % 256}`;
+  await page.route('**/api/guest', route => route.continue({
+    headers: {...route.request().headers(), 'x-forwarded-for':address},
+  }), {times:1});
+  const response = page.waitForResponse(value => new URL(value.url()).pathname === '/api/guest' && value.request().method() === 'POST');
   await age.getByRole('button', { name: 'Continue' }).click();
+  expect((await response).status(), 'guest registration succeeds after confirming age').toBe(200);
 }
 
 export function setup(page: Page) {

@@ -7,6 +7,12 @@ export default defineConfig({
   build: {
     // The server's font-src policy only permits same-origin URLs.
     assetsInlineLimit: (path) => path.endsWith('.woff2') ? false : undefined,
+    rollupOptions: {
+      output: {
+        // Keep the stable UI runtime cacheable across BiMasa releases.
+        manualChunks: id => /\/node_modules\/(react|react-dom|scheduler)\//.test(id) ? 'react-runtime' : undefined,
+      },
+    },
   },
   server: {
     port: 5173,

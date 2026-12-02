@@ -94,6 +94,34 @@ describe('social moments', () => {
 });
 
 describe('aftergame game switch polls', () => {
+  it('retains the finished match and its roster after the winner leaves and another game begins', () => {
+    const {players:[host, guest], rooms, finish, view} = setup();
+    finish(host);
+    const result = view().board?.result;
+    rooms.command(host, {type:'room.leave'});
+    expect(view(guest).players.map(player => player.id)).toEqual([guest]);
+    expect(view(guest).completedResult).toMatchObject({game:'renk', result, players:[{id:host},{id:guest}]});
+    rooms.command(guest, {type:'room.switch',game:'okey'});
+    rooms.command(guest, {type:'room.bot.fill'});
+    rooms.command(guest, {type:'room.start'});
+    rooms.command(guest, {type:'room.ready'});
+    expect(view(guest).board?.kind).toBe('okey');
+    expect(view(guest).completedResult).toMatchObject({game:'renk', result, players:[{id:host},{id:guest}]});
+  });
+
+  it('keeps a social table active while participants continue messaging', () => {
+    const {players:[host, guest], rooms, room, finish, view, advance} = setup();
+    finish();
+    expect(view().idleMinutes).toBe(30);
+    advance(29 * 60_000);
+    rooms.command(guest, {type:'chat.send',text:'Sohbete devam edelim'});
+    advance(2 * 60_000);
+    expect(rooms.roomFor(host)?.id).toBe(room.id);
+    expect(view().messages.at(-1)?.text).toBe('Sohbete devam edelim');
+    advance(28 * 60_000);
+    expect(rooms.roomFor(host)).toBeUndefined();
+  });
+
   it('keeps votes through reconnect, expires the poll and requires each current player to agree', () => {
     const {players:[host, guest], rooms, room, finish, view, advance, restore} = setup();
     finish();

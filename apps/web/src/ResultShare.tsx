@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Download, ExternalLink, Link2, Share2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { RoomView } from '@bimasa/shared'
+import type { PlayerIdentity, RoomView } from '@bimasa/shared'
+import { roomResultPlayers } from '@bimasa/shared'
 import { Avatar } from './Avatar'
 import { Dialog } from './Dialog'
 import './result-share.css'
@@ -9,22 +10,26 @@ import './result-share.css'
 const filename = 'bimasa-result.png'
 
 export function ResultShare({ room, title }: { room: RoomView; title: string }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [open, setOpen] = useState(false)
   if (!room.board?.result) return null
   const result = room.board.result
-  const winner = room.players.find(seat => result.winners.includes(seat.id))
+  const roster = roomResultPlayers(room)
+  const winner = roster.find(seat => result.winners.includes(seat.id))
   const scores = result.winners.flatMap(id => result.scores[id] === undefined ? [] : [result.scores[id]])
-  const detail = room.length === 'standard' && scores.length
-    ? t('shareWinningScore', { score: scores.join(' · ') }) : t('lobbyCapacity', { count: room.players.length })
+  const formatted = new Intl.NumberFormat(i18n.language, {maximumFractionDigits:2})
+  const detail = (room.length === 'standard' || room.game === 'goygoy') && scores.length
+    ? t('shareWinningScore', { score: scores.map(score => formatted.format(score)).join(' · ') }) : t('lobbyCapacity', { count: roster.length })
+  const practice = room.practice || room.casualRestart || room.game === 'goygoy' && room.players.some(seat => seat.bot)
+  const game = practice ? `${t(room.game)} · ${t('practice')}` : t(room.game)
   return <>
     <button type="button" className="quiet-button" onClick={() => setOpen(true)}><Share2 size={17}/>{t('shareResult')}</button>
-    {open && <SharePanel key={room.rackKey ?? room.id} title={title} game={t(room.game)} detail={detail} animal={winner?.avatar} close={() => setOpen(false)}/>}
+    {open && <SharePanel key={room.rackKey ?? room.id} title={title} game={game} detail={detail} winner={winner} close={() => setOpen(false)}/>}
   </>
 }
 
-function SharePanel({ title, game, detail, animal, close }: {
-  title: string; game: string; detail: string; animal?: RoomView['players'][number]['avatar']; close: () => void
+function SharePanel({ title, game, detail, winner, close }: {
+  title: string; game: string; detail: string; winner?: PlayerIdentity; close: () => void
 }) {
   const { t } = useTranslation()
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -97,7 +102,7 @@ function SharePanel({ title, game, detail, animal, close }: {
       if (avatarUrl) URL.revokeObjectURL(avatarUrl)
       if (fileUrl) URL.revokeObjectURL(fileUrl)
     }
-  }, [detail, game, invitation, site.host, title, animal])
+  }, [detail, game, invitation, site.host, title, winner])
 
   async function share() {
     if (!image) return
@@ -113,7 +118,7 @@ function SharePanel({ title, game, detail, animal, close }: {
     <div className="form-stack">
       <canvas ref={canvas} className="result-share-preview" width={1200} height={630} role="img"
         aria-label={`BiMasa · ${game} · ${title} · ${detail}`}/>
-      {animal && <span ref={avatar} hidden><Avatar animal={animal} size={192} square/></span>}
+      {winner && <span ref={avatar} hidden><Avatar animal={winner.avatar} appearance={winner.avatarStyle} size={192} square/></span>}
       {renderFailed && <p role="alert" className="muted">{t('shareImageFailed')}</p>}
       <div className="result-share-actions">
         {image && <a className="button primary" href={image.url} download={filename}><Download size={16}/>{t('shareDownloadImage')}</a>}

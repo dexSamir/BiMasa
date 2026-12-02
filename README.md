@@ -29,5 +29,23 @@ Install the matching headless Chromium browser with `npx playwright install chro
 - [Product research](docs/product-research.md) and [UI design system](design-system/bimasa/MASTER.md)
 - [Game rules and variants](docs/game-rules.md) and [architecture](docs/architecture.md)
 - [Database and roles](docs/database.md), [deployment](docs/deployment.md) and [.env configuration](.env.example)
-- [Invite-only staging on Render Free and Supabase Free](docs/v2.1/RENDER_FREE_DEPLOYMENT.md)
+- [Public deployment on Render Free and Supabase Free](docs/v2.1/RENDER_FREE_DEPLOYMENT.md)
 - [Implementation plan](docs/IMPLEMENTATION_PLAN.md) and [current progress and limits](docs/PROGRESS.md)
+
+### Goygoy meme decks
+
+New matches use the mixed deck. The server also supports selecting the global or
+Türkiye pool through the Goygoy engine's `goygoyDeck` configuration. A match needs
+`players × (7 + rounds − 1)` unique cards, so use the mixed pool for larger matches.
+
+To curate the Türkiye pool, put a JPG, PNG, or WebP in
+`apps/web/public/goygoy/memes/turkey/` and add its metadata to
+`packages/game-goygoy/src/turkey-meme-manifest.json`. Keep established IDs stable
+because saved matches refer to them. Include a source URL, attribution, and
+locale and category tags. The global deck uses the equivalent `global` files.
+Resize large imports while preserving aspect ratio and run
+`npm test -- packages/game-goygoy/src/content.test.ts` to check filenames,
+missing assets, image headers, size, duplicates, and deck capacity.
+
+The source listings identify the templates and do not grant reuse rights.
+Review image rights before public distribution.

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { confirmAge, english, room, setup, WireSession } from './helpers';
+import { confirmAge, english, fitsViewport, room, setup, WireSession } from './helpers';
 
 test('Okey rack preview keeps its direction through midpoint noise and commits that preview', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -105,3 +105,41 @@ test('Okey rack preview keeps its direction through midpoint noise and commits t
     wire.close();
   }
 });
+
+test('practice guide and tap-to-place work on a narrow touchscreen', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, hasTouch: true, isMobile: true, viewport: { width: 320, height: 740 } })
+  try {
+    const page = await context.newPage()
+    await page.goto('/')
+    await english(page)
+    await page.locator('.alternative').getByText('Practice', { exact: true }).tap()
+    await page.getByRole('dialog', { name: 'Choose a game' }).getByRole('button', { name: /^Okey/ }).tap()
+    await confirmAge(page)
+    await setup(page).getByRole('button', { name: 'Practice', exact: true }).tap()
+    const tutorial = page.getByRole('region', { name: 'Okey practice guide' })
+    await expect(tutorial.getByText(/indicator sets the joker/i)).toBeVisible()
+    await tutorial.getByRole('button', { name: 'Skip guide' }).tap()
+    await expect(tutorial).toHaveCount(0)
+    await page.getByRole('button', { name: 'Show guide' }).tap()
+    await expect(tutorial).toBeVisible()
+    await tutorial.getByRole('button', { name: 'Skip guide' }).tap()
+    const rack = page.locator('.okey-rack')
+    const tile = rack.locator('.rack-tile').first()
+    const id = await tile.getAttribute('data-piece-id')
+    const target = rack.locator('.rack-space').first()
+    const slot = await target.locator('..').getAttribute('data-slot')
+    await tile.tap()
+    await expect(tile).toHaveAttribute('aria-pressed', 'true')
+    await target.tap()
+    await expect(rack.locator(`[data-slot="${slot}"] [data-piece-id="${id}"]`)).toBeVisible()
+    const tiles = () => rack.locator('.rack-tile').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-piece-id')).sort())
+    const before = await tiles()
+    await page.getByRole('button', { name: 'Auto arrange' }).tap()
+    await expect.poll(tiles).toEqual(before)
+    await page.getByRole('button', { name: 'Suggest groups' }).tap()
+    await expect(page.getByText(/potential groups highlighted|no complete groups/i)).toBeVisible()
+    await fitsViewport(page)
+  } finally {
+    await context.close()
+  }
+})

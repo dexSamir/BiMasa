@@ -4,9 +4,12 @@ import { fitsViewport, screenshot } from './helpers';
 const viewports = [
   { name: '320-portrait', width: 320, height: 700 },
   { name: '360-portrait', width: 360, height: 800 },
+  { name: '375-portrait', width: 375, height: 812 },
   { name: '390-portrait', width: 390, height: 844 },
   { name: '430-portrait', width: 430, height: 932 },
+  { name: '768-tablet', width: 768, height: 1024 },
   { name: '844-landscape', width: 844, height: 390 },
+  { name: '1024-desktop', width: 1024, height: 768 },
   { name: '1440-desktop', width: 1440, height: 900 },
 ];
 
@@ -35,7 +38,7 @@ for (const { name, width, height } of viewports) {
     await page.setViewportSize({ width, height });
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Bir masa, bin hikâye.' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Hızlı oyna', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Hemen Oyna', exact: true })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await fitsViewport(page);
     await screenshot(page, info, `landing-${name}-dark`);

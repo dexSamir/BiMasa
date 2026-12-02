@@ -355,6 +355,33 @@ describe('four-player Okey', () => {
 });
 
 describe('interrupted table consent', () => {
+  it.each([['okey','goygoy',4], ['goygoy','okey',3]] as const)('keeps the same table and chat while voters agree to wait for %s', async (game, other, capacity) => {
+    const {guest, connect} = await fixture();
+    const [host, friend, departing] = await Promise.all(Array.from({length:3}, async () => connect((await guest()).cookie)));
+    expect(await host.send({type:'room.create',game:'renk',mode:'trio',chat:true,language:'tr'})).toEqual({ok:true});
+    const {code, id} = host.view().room!;
+    for (const client of [friend, departing]) expect(await client.send({type:'room.join',code:code!})).toEqual({ok:true});
+    expect(await host.send({type:'room.start'})).toEqual({ok:true});
+    for (const client of [host, friend, departing]) expect(await client.send({type:'room.ready'})).toEqual({ok:true});
+    expect(await departing.send({type:'room.leave'})).toEqual({ok:true});
+    await expect.poll(() => host.view().room?.status).toBe('aftergame');
+    expect(await friend.send({type:'chat.send',text:'Birkaç el daha oynayalım'})).toEqual({ok:true});
+
+    expect(await host.send({type:'room.switch',game})).toEqual({ok:true});
+    await expect.poll(() => friend.view().room?.switchPollGame).toBe(game);
+    const poll = friend.view().room!.switchPollUntil!;
+    expect(await friend.send({type:'room.switch',game:other,poll})).toEqual({ok:false,error:'stale_state'});
+    expect(await friend.send({type:'room.switch',game})).toEqual({ok:false,error:'stale_state'});
+    expect(friend.view().room).toMatchObject({id,game:'renk',status:'aftergame',board:{result:{reason:'abandoned'}}});
+    expect(await friend.send({type:'room.switch',game,poll})).toEqual({ok:true});
+    expect(friend.view().room).toMatchObject({id,code,game,status:'waiting',capacity,deadline:null});
+    expect(friend.view().room!.players.map(player => player.id)).toEqual([host.view().profile.id,friend.view().profile.id]);
+    expect(friend.view().room!.messages).toHaveLength(1);
+    expect(friend.view().room!.messages[0]?.text).toBe('Birkaç el daha oynayalım');
+    expect(await host.send({type:'room.start'})).toEqual({ok:false,error:'need_players'});
+    expect(await host.send({type:'chat.send',text:'Masada bekliyorum'})).toEqual({ok:true});
+  });
+
   it('keeps the interrupted result and starts a fresh labeled casual deal only after a survivor votes', async () => {
     const {guest, connect} = await fixture();
     const a = await connect((await guest()).cookie);
@@ -378,23 +405,12 @@ describe('interrupted table consent', () => {
   });
 });
 
-describe('closed beta access', () => {
-  it('requires the invite grant before creating a guest and does not expose the invite', async () => {
-    const invite = 'a-long-test-invite-for-the-closed-beta';
-    const {app} = await fixture({betaInvite:invite, betaFeedback:true});
-    const config = await app.inject('/api/config');
-    expect(config.json().beta).toEqual({enabled:true,admitted:false,feedback:true});
-    expect(config.body).not.toContain(invite);
-    const guest = {method:'POST',url:'/api/guest',payload:{adult:true}} as const;
-    expect((await app.inject(guest)).statusCode).toBe(403);
-    const denied = await app.inject({method:'POST',url:'/api/beta/access',payload:{invite:'incorrect'}});
-    expect(denied.statusCode).toBe(403);
-    const grant = await app.inject({method:'POST',url:'/api/beta/access',payload:{invite}});
-    expect(grant.statusCode).toBe(200);
-    expect(grant.cookies[0].httpOnly).toBe(true);
-    const cookie = `${grant.cookies[0].name}=${grant.cookies[0].value}`;
-    expect((await app.inject({...guest,headers:{cookie}})).statusCode).toBe(200);
-  });
+it('limits private room code attempts from a public guest socket', async () => {
+  const {guest, connect} = await fixture();
+  const player = await connect((await guest()).cookie);
+  const command = {type:'room.join',code:'ABCDEF'} as const;
+  for (let attempt = 0; attempt < 12; attempt++) expect(await player.send(command)).toEqual({ok:false,error:'room_not_found'});
+  expect(await player.send(command)).toEqual({ok:false,error:'rate_limit'});
 });
 
 describe('shared question consent', () => {
@@ -645,5 +661,307 @@ describe('live matchmaking lobbies', () => {
     expect(await host.send({ type: 'room.start' })).toEqual({ ok: true });
     expect(host.view().room?.board?.kind).toBe('okey');
     expect(host.view().room?.players.filter(seat => seat.bot)).toHaveLength(3);
+  });
+});
+
+it('keeps an opted-in practice search separate and only joins a real available table on request', async () => {
+  const {app, guest, connect} = await fixture();
+  const a = await connect((await guest()).cookie);
+  const b = await connect((await guest()).cookie);
+  const host = await connect((await guest()).cookie);
+  const options = {game:'renk', mode:'duel', chat:true, language:'tr', length:'standard'} as const;
+  await host.send({type:'room.create', ...options});
+  await a.send({type:'queue.join', ...options});
+  const presence = await app.inject('/api/presence');
+  expect(presence.json().tables).toEqual([{id:a.view().room!.id, game:'renk', humans:1, openSeats:1, status:'waiting'}]);
+  expect(await a.send({type:'queue.practice', keepSearching:true})).toEqual({ok:true});
+  const practice = a.view().room!;
+  expect(practice.practice).toBe(true);
+  expect(practice.players.filter(player => player.bot)).toHaveLength(1);
+  expect(a.view().practiceSearch).toEqual({available:false});
+  expect((await app.inject('/api/presence')).json()).toEqual({online:3, tables:[]});
+  expect(await a.send({type:'queue.resume'})).toEqual({ok:false,error:'match_unavailable'});
+  expect(await b.send({type:'queue.join', ...options})).toEqual({ok:true});
+  await expect.poll(() => a.view().practiceSearch?.available).toBe(true);
+  expect(a.view().room?.id).toBe(practice.id);
+  expect(await a.send({type:'queue.resume'})).toEqual({ok:true});
+  expect(a.view().room?.id).toBe(b.view().room?.id);
+  expect(a.view().room?.status).toBe('ready');
+  expect(a.view().room?.players.every(player => !player.bot)).toBe(true);
+  expect(a.view().practiceSearch).toBeUndefined();
+  expect(await a.send({type:'queue.resume'})).toEqual({ok:false,error:'match_unavailable'});
+  expect(host.view().room?.code).toBeTruthy();
+});
+
+it('clears a continued practice search on cancellation without dropping the practice hand', async () => {
+  const {guest, connect} = await fixture();
+  const player = await connect((await guest()).cookie);
+  const options = {game:'renk', mode:'duel', chat:false, language:'tr'} as const;
+  await player.send({type:'queue.join', ...options});
+  await player.send({type:'queue.practice', keepSearching:true});
+  const practice = player.view().room!.id;
+  expect(await player.send({type:'queue.cancel'})).toEqual({ok:true});
+  expect(player.view().practiceSearch).toBeUndefined();
+  expect(player.view().room?.id).toBe(practice);
+  await player.send({type:'room.leave'});
+  await player.send({type:'queue.join', ...options});
+  await player.send({type:'queue.cancel'});
+  expect(player.view().room).toBeNull();
+});
+
+it('delivers friend search notices only with mutual consent and revokes delivery after a block', async () => {
+  let now = Date.now();
+  const {guest, connect} = await fixture({now:() => now});
+  const a = await connect((await guest()).cookie);
+  const b = await connect((await guest()).cookie);
+  const unrelated = await connect((await guest()).cookie);
+  const aId = a.view().profile.id;
+  const bId = b.view().profile.id;
+  const notices: unknown[] = [];
+  const unrelatedNotices: unknown[] = [];
+  b.client.on('friendActivity', notice => notices.push(notice));
+  unrelated.client.on('friendActivity', notice => unrelatedNotices.push(notice));
+  await a.send({type:'room.create', game:'renk', mode:'duel', chat:true, language:'tr'});
+  await b.send({type:'room.join', code:a.view().room!.code!});
+  expect(await a.send({type:'friend.request', player:bId})).toEqual({ok:true});
+  expect(await b.send({type:'friend.accept', player:aId})).toEqual({ok:true});
+  await a.send({type:'room.leave'});
+  await b.send({type:'room.leave'});
+  const find = {type:'queue.join', game:'renk', mode:'duel', chat:true, language:'tr'} as const;
+  expect(await a.send({type:'friend.activity', enabled:true})).toEqual({ok:true});
+  expect(await unrelated.send({type:'friend.activity', enabled:true})).toEqual({ok:true});
+  await a.send(find);
+  expect(notices).toHaveLength(0);
+  await a.send({type:'queue.cancel'});
+  expect(await b.send({type:'friend.activity', enabled:true})).toEqual({ok:true});
+  expect(b.view().friendActivityEnabled).toBe(true);
+  await a.send(find);
+  await expect.poll(() => notices.length).toBe(1);
+  expect(notices[0]).toEqual({player:aId, game:'renk', expires:expect.any(Number)});
+  expect(unrelatedNotices).toHaveLength(0);
+  await a.send({type:'queue.cancel'});
+  await a.send(find);
+  expect(notices).toHaveLength(1);
+  await a.send({type:'queue.cancel'});
+  await b.send({type:'friend.activity', enabled:false});
+  expect(b.view().friendActivityEnabled).toBe(false);
+  now += 301_000;
+  await a.send(find);
+  expect(notices).toHaveLength(1);
+  await a.send({type:'queue.cancel'});
+  await b.send({type:'friend.activity', enabled:true});
+  await b.send({type:'social.block', player:aId});
+  expect(await a.send({type:'friend.invite', player:bId})).toEqual({ok:false,error:'friend_required'});
+  await a.send(find);
+  expect(notices).toHaveLength(1);
+});
+
+it('offers a real matching group when both players opted to search from practice', async () => {
+  const {guest, connect} = await fixture();
+  const a = await connect((await guest()).cookie);
+  const b = await connect((await guest()).cookie);
+  const options = {game:'renk', mode:'duel', chat:false, language:'tr'} as const;
+  await a.send({type:'queue.join', ...options});
+  await a.send({type:'queue.practice', keepSearching:true});
+  await b.send({type:'queue.join', ...options});
+  await b.send({type:'queue.practice', keepSearching:true});
+  await expect.poll(() => a.view().practiceSearch?.available).toBe(true);
+  expect(b.view().practiceSearch?.available).toBe(true);
+  expect(await b.send({type:'queue.resume'})).toEqual({ok:true});
+  expect(b.view().room?.status).toBe('waiting');
+  expect(await a.send({type:'queue.resume'})).toEqual({ok:true});
+  expect(a.view().room?.id).toBe(b.view().room?.id);
+  expect(a.view().room?.status).toBe('ready');
+});
+
+it('preserves the per-address guest signup limit', async () => {
+  const {app} = await fixture();
+  const register = (remoteAddress: string) => app.inject({method:'POST', url:'/api/guest', remoteAddress, payload:{adult:true}});
+  for (let count = 0; count < 15; count++) expect((await register('192.0.2.1')).statusCode).toBe(200);
+  expect((await register('192.0.2.1')).statusCode).toBe(429);
+  expect((await register('192.0.2.2')).statusCode).toBe(200);
+});
+
+it('admits exactly one concurrent challenger and projects only availability to eligible link holders', async () => {
+  let now = Date.now();
+  const {app, guest, connect} = await fixture({now:() => now});
+  const hostAccount = await guest();
+  const host = await connect(hostAccount.cookie);
+  const accounts = await Promise.all([guest(), guest()]);
+  const players = await Promise.all(accounts.map(account => connect(account.cookie)));
+  const create = {type:'room.challenge', game:'renk', mode:'duel', chat:true, language:'en'} as const;
+  expect(await host.send(create)).toEqual({ok:true});
+  let table = host.view().room!;
+  const preview = (cookie?: string) => app.inject({
+    method:'POST', url:'/api/challenge/preview', headers:cookie ? {cookie} : {},
+    payload:{code:table.code, roomId:table.id},
+  });
+  expect((await preview()).statusCode).toBe(401);
+  const visible = await preview(accounts[0]!.cookie);
+  expect(visible.headers['cache-control']).toBe('no-store');
+  expect(visible.json()).toEqual({game:'renk', openSeats:1});
+  const accept = () => ({ type:'room.join', code:table.code!, inviteRoom:table.id, directChallenge:true } as const);
+  const results = await Promise.all(players.map(player => player.send(accept())));
+  expect(results.filter(result => result.ok)).toHaveLength(1);
+  expect(results.filter(result => !result.ok)).toEqual([{ok:false,error:'room_full'}]);
+  const winner = results.findIndex(result => result.ok);
+  const loser = 1 - winner;
+  expect(await players[winner]!.send(accept())).toEqual({ok:true});
+  expect(host.view().room?.players).toHaveLength(2);
+  expect((await preview(accounts[loser]!.cookie)).json()).toEqual({error:'room_full'});
+  expect(await host.send({type:'social.block', player:accounts[winner]!.profile.id})).toEqual({ok:true});
+  expect(await players[winner]!.send({type:'room.leave'})).toEqual({ok:true});
+  expect((await preview(accounts[winner]!.cookie)).json()).toEqual({error:'invite_unavailable'});
+
+  host.client.disconnect();
+  await expect.poll(() => players[loser]!.view().online).toBe(2);
+  expect((await preview(accounts[loser]!.cookie)).json()).toEqual({error:'challengeHostAway'});
+  const restored = await connect(hostAccount.cookie);
+  expect(await restored.send({type:'room.leave'})).toEqual({ok:true});
+  expect((await preview(accounts[loser]!.cookie)).json()).toEqual({error:'invite_unavailable'});
+  expect(await restored.send(create)).toEqual({ok:true});
+  table = restored.view().room!;
+  now += 30 * 60_000 + 1;
+  expect((await preview(accounts[loser]!.cookie)).json()).toEqual({error:'invite_unavailable'});
+  expect(await players[loser]!.send(accept())).toEqual({ok:false,error:'invite_unavailable'});
+});
+
+it('keeps beginner timing table-wide and requires explicit consent before switching to standard search', async () => {
+  let now = Date.now();
+  const {guest, connect} = await fixture({now:() => now});
+  const [beginner, standard, partner] = await Promise.all(Array.from({length:3}, async () => connect((await guest()).cookie)));
+  const queue = {type:'queue.join', game:'renk', mode:'duel', chat:false, language:'en'} as const;
+  expect(await beginner!.send({...queue, beginner:true})).toEqual({ok:true});
+  expect(await standard!.send(queue)).toEqual({ok:true});
+  const beginnerId = beginner!.view().room!.id;
+  expect(beginnerId).not.toBe(standard!.view().room?.id);
+  expect(await beginner!.send({type:'queue.standard'})).toEqual({ok:false,error:'match_unavailable'});
+  now += 26_000;
+  expect(await partner!.send({...queue, beginner:true})).toEqual({ok:true});
+  for (const player of [beginner!, partner!]) expect(await player.send({type:'room.ready'})).toEqual({ok:true});
+  await expect.poll(() => beginner!.view().room?.status).toBe('playing');
+  for (const player of [beginner!, partner!]) {
+    expect(player.view().room).toMatchObject({id:beginnerId, beginner:true, turnDurationMs:75_000, deadline:now + 75_000});
+  }
+  expect(await beginner!.send({type:'room.leave'})).toEqual({ok:true});
+  expect(await beginner!.send({...queue, beginner:true})).toEqual({ok:true});
+  now += 26_000;
+  expect(beginner!.view().room!.id).not.toBe(standard!.view().room?.id);
+  expect(await beginner!.send({type:'queue.standard'})).toEqual({ok:true});
+  for (const player of [beginner!, standard!]) expect(await player.send({type:'room.ready'})).toEqual({ok:true});
+  await expect.poll(() => beginner!.view().room?.status).toBe('playing');
+  expect(beginner!.view().room).toMatchObject({turnDurationMs:45_000, deadline:now + 45_000});
+  expect(beginner!.view().room?.beginner).toBeUndefined();
+});
+
+describe('public Goygoy rooms', () => {
+  it('completes a three-guest match with simultaneous commands and restores the published result', async () => {
+    let now = Date.now();
+    let snapshot: import('../apps/server/src/store').SocialData | undefined;
+    const database = {
+      load: async () => snapshot && structuredClone(snapshot),
+      save: async (data: NonNullable<typeof snapshot>) => {snapshot = structuredClone(data);},
+      close: async () => {},
+    };
+    const first = await fixture({database, now:() => now});
+    const identities = await Promise.all([first.guest(),first.guest(),first.guest()]);
+    const clients = await Promise.all(identities.map(({cookie}) => first.connect(cookie)));
+    const host = clients[0]!;
+    const read = (client: typeof host) => {
+      const board = client.view().room?.board;
+      if (board?.kind !== 'goygoy') throw new Error('Expected a Goygoy board');
+      return board;
+    };
+    const game = {type:'queue.join',game:'goygoy',mode:'trio',chat:true,language:'en',length:'quick'} as const;
+    expect(await host.send({...game, capacity:2})).toEqual({ok:false,error:'game_mode'});
+    for (const client of clients) expect(await client.send(game)).toEqual({ok:true});
+    await expect.poll(() => host.view().room?.status).toBe('ready');
+    const roomId = host.view().room!.id;
+    for (const client of clients) expect(await client.send({type:'room.ready'})).toEqual({ok:true});
+    await expect.poll(() => host.view().room?.status).toBe('playing');
+    expect(await host.send({type:'chat.send',text:'Same table, same conversation.'})).toEqual({ok:true});
+    const firstHand = read(host).hand.map(card => card.id);
+    const firstSituation = read(host).situation.id;
+    const firstDeadline = host.view().room!.deadline;
+    host.client.disconnect();
+    clients[0] = await first.connect(identities[0]!.cookie);
+    expect(read(clients[0]!).hand.map(card => card.id)).toEqual(firstHand);
+    expect(clients[0]!.view().room!.deadline).toBe(firstDeadline);
+    expect(await clients[1]!.send({type:'goygoy.report',card:firstHand[0]!}))
+      .toEqual({ok:false,error:'card_not_owned'});
+    expect(await clients[0]!.send({type:'goygoy.report',card:firstHand[0]!})).toEqual({ok:true});
+    expect(await clients[0]!.send({type:'goygoy.report',card:firstHand[0]!})).toEqual({ok:true});
+    expect(snapshot?.reports).toMatchObject([{reason:'goygoy_content',contentId:firstHand[0]}]);
+
+    const send = (client: typeof host, version: number, action: import('../packages/shared/src').GoygoyAction) =>
+      client.send({type:'game.action',roomId,version,actionId:crypto.randomUUID(),action});
+    for (let round = 1; round <= 3; round++) {
+      for (const client of clients) await expect.poll(() => read(client)).toMatchObject({phase:'selection',round});
+      const selectionVersion = read(clients[0]!).version;
+      const cards = clients.map(client => read(client).hand[0]!.id);
+      expect(await send(clients[1]!,selectionVersion,{type:'goygoy.submit',card:cards[0]!})).toEqual({ok:false,error:'card_not_owned'});
+      const submitted = await Promise.all(clients.map((client,index) =>
+        send(client,selectionVersion,{type:'goygoy.submit',card:cards[index]!})));
+      expect(submitted).toEqual([{ok:true},{ok:true},{ok:true}]);
+      for (const client of clients) await expect.poll(() => read(client).phase).toBe('voting');
+      const votingVersion = read(clients[0]!).version;
+      const view = read(clients[0]!);
+      expect(view.entries.every(entry => !('owner' in entry))).toBe(true);
+      expect(view.entries).toHaveLength(3);
+      const own = view.entries.find(entry => !view.eligible.includes(entry.id))!;
+      expect(await send(clients[0]!,votingVersion,{type:'goygoy.vote',ratings:[{entry:own.id,rating:5}]}))
+        .toEqual({ok:false,error:'invalid_vote'});
+      expect(await send(clients[0]!,selectionVersion,{type:'goygoy.vote',ratings:[]}))
+        .toEqual({ok:false,error:'stale_state'});
+      const voted = await Promise.all(clients.map(client =>
+        send(client,votingVersion,{type:'goygoy.vote',ratings:read(client).eligible.map(entry => ({entry,rating:4}))})));
+      expect(voted).toEqual([{ok:true},{ok:true},{ok:true}]);
+      for (const client of clients) await expect.poll(() => read(client).phase).toBe('results');
+      if (round < 3) {
+        const resultVersion = read(clients[0]!).version;
+        const ready = await Promise.all(clients.map(client => send(client,resultVersion,{type:'goygoy.ready'})));
+        expect(ready).toEqual([{ok:true},{ok:true},{ok:true}]);
+      }
+    }
+
+    const result = read(clients[0]!).result!;
+    expect(result.winners).toEqual(identities.map(({profile}) => profile.id));
+    expect(Object.values(result.scores)).toEqual([12,12,12]);
+    expect(snapshot?.statistics?.[identities[0]!.profile.id]?.goygoy).toEqual({played:1,wins:1});
+    clients.forEach(client => client.client.disconnect());
+    await first.app.close();
+    now += 1000;
+    const restarted = await fixture({database, now:() => now});
+    const rejoined = await Promise.all(identities.map(({cookie}) => restarted.connect(cookie)));
+    expect(rejoined[0]!.view().room).toMatchObject({id:roomId,status:'aftergame'});
+    expect(read(rejoined[0]!).result).toEqual(result);
+    expect(snapshot?.statistics?.[identities[0]!.profile.id]?.goygoy).toEqual({played:1,wins:1});
+    for (const client of rejoined) expect(await client.send({type:'room.rematch'})).toEqual({ok:true});
+    await expect.poll(() => rejoined[0]!.view().room?.status).toBe('playing');
+    expect(rejoined[0]!.view().room!.messages.map(message => message.text)).toContain('Same table, same conversation.');
+    expect(read(rejoined[0]!).situation.id).not.toBe(firstSituation);
+    const erased = identities[1]!;
+    const deletion = await restarted.app.inject({method:'POST',url:'/api/account/delete',
+      headers:{cookie:erased.cookie},payload:{confirm:true}});
+    expect(deletion.statusCode).toBe(200);
+    expect(snapshot?.rooms[0]?.completedResult?.players.find(seat => seat.id === erased.profile.id))
+      .toEqual({id:erased.profile.id,nickname:'—',avatar:'owl'});
+    expect(snapshot?.rooms[0]?.completedResult?.result).toEqual(result);
+  });
+
+  it('accepts a maximum-capacity practice table and advances timed-out rounds without an invented submission', async () => {
+    let now = Date.now();
+    const {guest,connect} = await fixture({now:() => now});
+    const player = await connect((await guest()).cookie);
+    const game = {type:'room.practice',game:'goygoy',mode:'classic',chat:false,language:'en',length:'extended'} as const;
+    expect(await player.send({...game,capacity:9})).toEqual({ok:false,error:'game_mode'});
+    expect(await player.send({...game,capacity:8})).toEqual({ok:true});
+    expect(player.view().room).toMatchObject({practice:true, capacity:8, board:{phase:'selection',rounds:7}});
+    expect(player.view().room?.players.filter(seat => seat.bot)).toHaveLength(7);
+    now += 30_001;
+    await expect.poll(() => player.view().room?.board).toMatchObject({phase:'results',scores:{[player.view().profile.id]:0}});
+    expect(player.view().room?.board).toMatchObject({history:[{entries:[]}]});
+    now += 10_001;
+    await expect.poll(() => player.view().room?.board).toMatchObject({phase:'selection',round:2});
   });
 });

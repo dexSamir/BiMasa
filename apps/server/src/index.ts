@@ -64,8 +64,8 @@ const server = await createServer({
   storePath: resolve(dataDir, 'social.json'),
   webRoot: resolve(process.env.WEB_ROOT ?? 'dist/web'),
   trustProxy: process.env.TRUST_PROXY,
+  renderEdge: production && process.env.RENDER === 'true',
   moderatorAccounts,
-  betaInvite: process.env.BETA_INVITE?.trim(),
   betaFeedback: process.env.BETA_FEEDBACK === 'true',
   riskVerification: process.env.BETA_RISK_VERIFY === 'true',
   observe: metrics?.observe,
@@ -73,6 +73,11 @@ const server = await createServer({
   supabase: address && publicKey ? {url: address, key: publicKey, google: process.env.SUPABASE_GOOGLE === 'true'} : undefined,
   grace: numberSetting('RECONNECT_GRACE_MS', 60_000, 10_000, 600_000),
   turnMs: numberSetting('TURN_MS', 45_000, 5_000, 300_000),
+  goygoyTiming: {
+    selection: numberSetting('GOYGOY_SELECTION_MS', 30_000, 5_000, 120_000),
+    voting: numberSetting('GOYGOY_VOTING_MS', 25_000, 5_000, 120_000),
+    results: numberSetting('GOYGOY_RESULTS_MS', 10_000, 5_000, 30_000),
+  },
 });
 const beforeListen = performance.now();
 await server.listen({host: process.env.HOST ?? (production ? '127.0.0.1' : '0.0.0.0'), port});

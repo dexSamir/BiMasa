@@ -91,7 +91,7 @@ function WeeklyLeaderboard({ weekly }: { weekly: ActivityView['weekly'] }) {
         const previous = rows[index - 1]?.stats
         if (!previous || previous.wins !== stats.wins || previous.played !== stats.played) rank = index + 1
         return <li key={player.id} value={rank} data-self={self || undefined}>
-          <Avatar animal={player.avatar} size={26}/>
+          <Avatar animal={player.avatar} appearance={player.avatarStyle} size={26}/>
           <strong>{player.nickname}{self && <small> · {t('weeklyYou')}</small>}</strong>
           <span>{t('weeklyStats', {played:stats.played, wins:stats.wins})}</span>
         </li>

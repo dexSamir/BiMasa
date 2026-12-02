@@ -211,7 +211,7 @@ test('profile preview randomizes only chosen fields and saves private preference
     await open();
     const profile = page.getByRole('dialog', { name:'Profile', exact:true });
     await profile.getByText('Randomize settings', { exact:true }).click();
-    await profile.getByRole('checkbox', { name:'Display name', exact:true }).uncheck();
+    await profile.getByRole('group', {name:'Lock fields to keep them'}).getByRole('checkbox', {name:'Display name', exact:true}).check();
     await profile.getByText('About you', { exact:true }).click();
     await profile.getByLabel('Short bio').fill('I enjoy a calm table.');
     const checked = profile.locator('.avatar-grid input:checked');

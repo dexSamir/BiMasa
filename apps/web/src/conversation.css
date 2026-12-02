@@ -33,6 +33,7 @@
 }
 .modern-conversation .chat-message.grouped { margin-top: -5px; border-radius: 13px; }
 .modern-conversation .chat-message > .avatar { position: absolute; inset: 0 auto auto -30px; }
+.modern-conversation .chat-author-profile { position: absolute; inset: 0 auto auto -30px; display: grid; align-items: start; justify-items: start; width: 28px; min-height: 44px; border-radius: 12px; }
 .modern-conversation .message-content { padding: 7px 9px 1px; }
 .modern-conversation .message-content p { white-space: pre-wrap; font-size: 14px; line-height: 1.42; }
 .modern-conversation .message-author { display: block; color: var(--accent); font-size: 12px; overflow-wrap: anywhere; }

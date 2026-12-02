@@ -148,8 +148,7 @@ export function RenkBoard({
     }),
   );
   const currentSelected = board.hand.find((card) => card.id === selected);
-  const canPlay =
-    currentSelected && board.playable.includes(currentSelected.id);
+  const canPlay = currentSelected && board.playable.includes(currentSelected.id);
   const [clock, setClock] = useState(Date.now);
   useEffect(() => {
     if (!board.declarationUntil) return;
@@ -161,6 +160,9 @@ export function RenkBoard({
   const moveBusy = busy || notice;
   const turn = board.turn === player;
   const opening = board.legal.includes("chooseColor");
+  const whyUnavailable = board.roundResult ? "round_over" : busy ? "action_sending" : !turn ? "not_your_turn"
+    : notice ? "declaration_window" : board.penalty ? "penalty_pending" : opening ? "color_required"
+      : board.drawn ? "onlyDrawnCard" : "invalid_card";
   const eligibleDeclare =
     !notice && turn && board.hand.length === 2 && board.legal.includes("play");
   const mayDeclare = board.legal.includes("declare");
@@ -241,6 +243,7 @@ export function RenkBoard({
         },
       }}
     >
+      <div className="gameplay-board-grid">
       <div className="table-surface renk-table">
         {seats}
         <div className="table-direction" data-direction={board.direction} role="img"
@@ -296,8 +299,11 @@ export function RenkBoard({
         </div>
       </div>
 
+      <div className="gameplay-dock">
       {notice && <p className="game-receipt" role="status">{t("declarationNotice")}</p>}
       <div className="play-controls uno-controls">
+        {board.legal.includes("draw") && <button type="button" className="button secondary thumb-action"
+          disabled={moveBusy} onClick={() => action({ type: "draw" })}>{t("drawCard")}</button>}
         {board.legal.includes("pass") && (
           <button
             className="button secondary"
@@ -395,10 +401,11 @@ export function RenkBoard({
               selected={selected === card.id}
               disabled={!playable || moveBusy}
               label={describe(card)}
+              title={playable ? describe(card) : `${describe(card)} · ${t(whyUnavailable)}`}
               onClick={() => {
                 if (selected === card.id) {
                   playCard(card);
-                  if (!playable) setSelected(null);
+                  if (!playable) setSelected(card.id);
                 } else setSelected(card.id);
               }}
             >
@@ -407,13 +414,18 @@ export function RenkBoard({
           );
         })}
       </div>
-      {currentSelected && !canPlay && turn && (
+      {room.beginner && turn && !busy && !notice && !currentSelected && !board.penalty && <p className="beginner-turn-tip muted">
+        {t(opening ? "beginnerColorTip" : board.playable.length ? "beginnerPlayTip" : "beginnerDrawTip")}
+      </p>}
+      {currentSelected && !canPlay && (
         <p className="muted" role="status">
-          {t("cannotPlayCard")}
+          {t(whyUnavailable)}
         </p>
       )}
+      </div>
+      </div>
       {wild && (
-        <Dialog title={t("chooseColor")} onClose={() => {
+        <Dialog className="uno-color-dialog" title={t("chooseColor")} onClose={() => {
           if (pending) returnCard(pending.id);
           setWild(null);
         }}>

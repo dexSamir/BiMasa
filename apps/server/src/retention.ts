@@ -1,4 +1,4 @@
-import type {ActivityView, DailyTask, GameResult, MatchStatistics, PlayerStatistics, RecentMatchStats} from '../../../packages/shared/src/index';
+import {gameIds, type ActivityView, type DailyTask, type GameResult, type MatchStatistics, type PlayerStatistics, type RecentMatchStats} from '../../../packages/shared/src/index';
 import type {Room} from './rooms';
 import type {SocialData} from './store';
 
@@ -65,7 +65,9 @@ function optedIn(data: SocialData, id: string) {
 }
 
 function totals(games: PlayerStatistics): MatchStatistics {
-  return {played:(games.renk?.played ?? 0) + (games.okey?.played ?? 0), wins:(games.renk?.wins ?? 0) + (games.okey?.wins ?? 0)};
+  return gameIds.reduce((total, game) => ({
+    played:total.played + (games[game]?.played ?? 0), wins:total.wins + (games[game]?.wins ?? 0),
+  }), {played:0,wins:0});
 }
 
 export function activityView(data: SocialData, time: number, viewer?: string): ActivityView {
@@ -78,8 +80,8 @@ export function activityView(data: SocialData, time: number, viewer?: string): A
       const profile = data.profiles[id];
       const result = data.matchProgress?.[id]?.currentWeek;
       if (!profile || result?.start !== week) continue;
-      const {nickname, avatar} = profile;
-      rows.push({player:{id,nickname,avatar}, stats:totals(result.games), games:result.games, self:id === viewer});
+      const {nickname, avatar, avatarStyle} = profile;
+      rows.push({player:{id,nickname,avatar,avatarStyle}, stats:totals(result.games), games:result.games, self:id === viewer});
     }
     rows.sort((a,b) => b.stats.wins - a.stats.wins || b.stats.played - a.stats.played || a.player.id.localeCompare(b.player.id));
   }

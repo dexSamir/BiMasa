@@ -2,7 +2,6 @@ import { useEffect, useState, type CSSProperties } from "react";
 import {
   ArrowRight,
   Check,
-  Copy,
   DoorOpen,
   Hash,
   ChevronDown,
@@ -23,6 +22,8 @@ import {
 import { useTranslation } from "react-i18next";
 import {
   languages,
+  goygoyMaxPlayers,
+  goygoyMinPlayers,
   lobbyCanStart,
   seatCount,
   type Command,
@@ -32,7 +33,6 @@ import {
   type QueueOptions,
   type SessionView,
 } from "@bimasa/shared";
-import { roomInviteLink } from "./room-invite";
 import { ReactionBubble } from './TableReactionBubble'
 import { Avatar } from "./Avatar";
 import type { PlayMethod } from "./Landing";
@@ -47,6 +47,7 @@ export const languageNames: Record<Language, string> = {
 const optionsByGame: Record<GameId, ModeId[]> = {
   renk: ["duel", "trio", "classic", "teams"],
   okey: ["classic", "teams"],
+  goygoy: ["trio"],
 };
 
 const seating: Record<ModeId, readonly [number, number][]> = {
@@ -76,23 +77,28 @@ export function GameSetup({
   game,
   method,
   language,
+  defaults,
   onStart,
   busy,
 }: {
   game: GameId;
   method: PlayMethod;
   language: Language;
+  defaults?: QueueOptions;
   busy: boolean;
   onStart: (options: QueueOptions) => void;
 }) {
   const { t } = useTranslation();
   const [mode, setMode] = useState<ModeId>(
-    game === "renk" ? "duel" : "classic",
+    defaults?.mode ?? (game === "renk" ? "duel" : game === "goygoy" ? "trio" : "classic"),
   );
-  const [capacity, setCapacity] = useState(2);
-  const [chat, setChat] = useState(method !== "practice");
-  const [chatLanguage, setChatLanguage] = useState(language);
-  const [length, setLength] = useState<"quick" | "standard">("quick");
+  const [capacity, setCapacity] = useState(defaults?.capacity ?? seatCount[mode]);
+  const [chat, setChat] = useState(defaults?.chat ?? method !== "practice");
+  const [chatLanguage, setChatLanguage] = useState(defaults?.language ?? language);
+  const [beginner, setBeginner] = useState(defaults?.beginner === true);
+  const goygoy = game === "goygoy";
+  const [length, setLength] = useState<NonNullable<QueueOptions["length"]>>(defaults?.length ?? (goygoy ? "standard" : "quick"));
+  const lengths = goygoy ? ["quick", "standard", "extended"] as const : ["quick", "standard"] as const;
 
   return (
     <form
@@ -100,7 +106,8 @@ export function GameSetup({
       aria-busy={busy}
       onSubmit={(event) => {
         event.preventDefault();
-        onStart({ game, mode, chat, language: chatLanguage, length, ...(game === "renk" && mode !== "teams" && { capacity }) });
+        onStart({ game, mode, chat, language: chatLanguage, length, beginner:!goygoy && beginner,
+          ...((goygoy || game === "renk" && mode !== "teams") && { capacity }) });
       }}
     >
       <div className="matchmaking-game">
@@ -109,7 +116,7 @@ export function GameSetup({
       </div>
       <fieldset>
         <legend>{t("mode")}</legend>
-        <div className="segmented mode-options visual-seating">
+        {!goygoy && <div className="segmented mode-options visual-seating">
           {optionsByGame[game].map((option) => (
             <label key={option}>
               <input
@@ -122,22 +129,25 @@ export function GameSetup({
               <span><SeatingPreview mode={option} />{t(option)}</span>
             </label>
           ))}
-        </div>
-        {game === "renk" && mode !== "teams" && <label className="matchmaking-language capacity-option">
+        </div>}
+        {(goygoy || game === "renk" && mode !== "teams") && <label className="matchmaking-language capacity-option">
           <UsersRound size={17} aria-hidden="true"/>
           <span>{t("maxSeats")}</span>
           <select value={capacity} onChange={event => {
             const count = Number(event.currentTarget.value);
             setCapacity(count);
-            setMode(count === 2 ? "duel" : count === 3 ? "trio" : "classic");
-          }}>{Array.from({ length: 9 }, (_, index) => <option key={index} value={index + 2}>{index + 2}</option>)}</select>
+            if (!goygoy) setMode(count === 2 ? "duel" : count === 3 ? "trio" : "classic");
+          }}>{Array.from({ length: goygoy ? goygoyMaxPlayers - goygoyMinPlayers + 1 : 9 }, (_, index) => {
+            const count = index + (goygoy ? goygoyMinPlayers : 2);
+            return <option key={count} value={count}>{count}</option>;
+          })}</select>
           <ChevronDown size={15} aria-hidden="true"/>
         </label>}
       </fieldset>
       <fieldset>
         <legend>{t("length")}</legend>
         <div className="segmented">
-          {(["quick", "standard"] as const).map((option) => (
+          {lengths.map((option) => (
             <label key={option}>
               <input
                 type="radio"
@@ -146,11 +156,15 @@ export function GameSetup({
                 checked={length === option}
                 onChange={() => setLength(option)}
               />
-              <span>{option === "quick" ? <Layers3 size={17} aria-hidden="true" /> : <Trophy size={17} aria-hidden="true" />}{t(`${option}Match`)}</span>
+              <span>{option === "quick" ? <Layers3 size={17} aria-hidden="true" /> : <Trophy size={17} aria-hidden="true" />}{t(goygoy ? `goygoyLength_${option}` : `${option}Match`)}</span>
             </label>
           ))}
         </div>
       </fieldset>
+      {!goygoy && <label className="checkbox-row beginner-option">
+        <input type="checkbox" checked={beginner} onChange={event => setBeginner(event.currentTarget.checked)}/>
+        <span><strong>{t("beginnerTable")}</strong><small>{t("beginnerDescription")}</small></span>
+      </label>}
       {game === "okey" && <p className="muted">{t(length === "standard" ? "okeyStandardScoring" : "okeyQuickScoring")}</p>}
       {method !== "practice" && (
         <>
@@ -265,16 +279,45 @@ export function JoinForm({
   );
 }
 
+function PracticeOffer({ since, clockOffset, busy, start, standard }: {
+  since?: number; clockOffset: number; busy: boolean; start: (keepSearching: boolean) => void; standard?: () => void;
+}) {
+  const { t } = useTranslation();
+  const [ready, setReady] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const [keepSearching, setKeepSearching] = useState(false);
+  useEffect(() => {
+    if (since === undefined) return;
+    const timer = window.setTimeout(() => setReady(true), Math.max(0, since + 25_000 - Date.now() - clockOffset));
+    return () => window.clearTimeout(timer);
+  }, [since, clockOffset]);
+  if (!ready || dismissed || since === undefined) return null;
+  return <div className="practice-offer">
+    <div role="status"><strong>{t("practiceOffer")}</strong><p>{t("practiceOfferText")}</p></div>
+    <label className="checkbox-row"><input type="checkbox" checked={keepSearching}
+      onChange={event => setKeepSearching(event.currentTarget.checked)}/>{t("keepSearching")}</label>
+    <div className="actions centered">
+      <button className="button primary" disabled={busy} onClick={() => start(keepSearching)}>{t("startPractice")}</button>
+      {standard && <button className="button secondary" disabled={busy} onClick={standard}>{t("beginnerStandardFallback")}</button>}
+      <button className="quiet-button" disabled={busy} onClick={() => setDismissed(true)}>{t("keepWaiting")}</button>
+    </div>
+  </div>;
+}
+
 export function Queue({
   queue,
   cancel,
+  practice,
+  standard,
   transition,
   clockOffset,
   busy,
 }: {
   queue: NonNullable<SessionView["queue"]>;
   cancel: () => void;
-  transition: (method: "quick" | "private" | "practice" | "invite") => void;
+  practice: (keepSearching: boolean) => void;
+  standard: () => void;
+  transition: (method: "quick" | "practice") => void;
   clockOffset: number;
   busy: boolean;
 }) {
@@ -298,15 +341,14 @@ export function Queue({
         <div className="actions centered">
           <span className="small-pill">{t(queue.game)}</span>
           <span className="small-pill">{t(queue.mode)}</span>
+          {queue.beginner && <span className="small-pill">{t("beginnerTable")}</span>}
           <span className="small-pill">
             {t(queue.chat ? "chatEnabled" : "gameOnly")}
           </span>
         </div>
+        <PracticeOffer key={queue.since} since={queue.since} clockOffset={clockOffset} busy={busy} start={practice} standard={queue.beginner ? standard : undefined}/>
         <div className="actions centered queue-actions">
-          <button className="button primary" disabled={busy} onClick={() => transition("practice")}>{t("practice")}</button>
           <button className="button secondary" disabled={busy} onClick={() => transition("quick")}>{t("changeQueue")}</button>
-          <button className="button secondary" disabled={busy} onClick={() => transition("private")}>{t("privateRoom")}</button>
-          <button className="button secondary" disabled={busy} onClick={() => transition("invite")}>{t("inviteFriendQueue")}</button>
           <button className="quiet-button" disabled={busy} onClick={cancel}>
           {t("cancel")}
         </button></div>
@@ -329,13 +371,12 @@ export function WaitingRoom({
   profile: SessionView["profile"];
   command: (value: Command) => void;
   busy: boolean;
-  openPlayer?: (seat: NonNullable<SessionView["room"]>["players"][number]) => void;
+  openPlayer?: (seat: NonNullable<SessionView["room"]>["players"][number], anchor: HTMLElement) => void;
   clockOffset?: number;
   embedded?: boolean;
-  transition?: (method: "quick" | "practice" | "invite") => void;
+  transition?: (method: "quick" | "practice") => void;
 }) {
   const { t } = useTranslation();
-  const [copyState, setCopyState] = useState<"idle" | "success" | "failure">("idle");
   const [mySeat] = room.players.filter((player) => player.id === profile.id);
   const missing = Math.max(0, room.capacity - room.players.length);
   const isHost = room.host === profile.id;
@@ -347,10 +388,10 @@ export function WaitingRoom({
     return <ul className="lobby-seats" style={{ "--seat-columns": to - from } as CSSProperties}>
       {seats.slice(from, to).map((seat, index) => seat
         ? <li className="lobby-seat lobby-occupied" key={seat.id} data-lobby-seat={seat.id}>
-          <Avatar animal={seat.avatar} size={44} square/>
+          <span data-speech-seat={seat.id}><Avatar animal={seat.avatar} appearance={seat.avatarStyle} size={44} square/></span>
           <ReactionBubble room={room} target={seat.id} clockOffset={clockOffset}/>
-          {openPlayer && room.socialMoments?.targets.includes(seat.id) && <button type="button" className="lobby-player-action"
-            aria-label={t("playerActions", { name: seat.nickname })} onClick={() => openPlayer(seat)}/>}
+          {openPlayer && seat.id !== profile.id && <button type="button" className="lobby-player-action" aria-haspopup="dialog"
+            aria-label={t("playerActions", { name: seat.nickname })} onClick={event => openPlayer(seat, event.currentTarget)}/>}
           <strong title={seat.nickname}>{seat.nickname}</strong>
           <small>{t(seat.bot ? "bot" : !seat.connected ? "notOnline" : seat.id === room.host ? "lobbyHost" : seat.ready ? "playerReady" : "online")}</small>
           {waiting && isHost && seat.bot && <button type="button" className="icon-button lobby-remove" title={t("removeLobbyBot", { name: seat.nickname })}
@@ -362,15 +403,6 @@ export function WaitingRoom({
         </li>)}
     </ul>;
   }
-  async function copyCode() {
-    if (!room.code) return;
-    try {
-      await navigator.clipboard.writeText(roomInviteLink(room.code, room.id));
-      setCopyState("success");
-    } catch {
-      setCopyState("failure");
-    }
-  }
   const Container = embedded ? "div" : "main";
   return (
     <Container
@@ -378,37 +410,18 @@ export function WaitingRoom({
       className={embedded ? "embedded-waiting" : "site-main isolated"}
     >
       <section className="status-panel waiting-room">
-        <p className="lobby-game">{t(room.game)} · {t("lobbyCapacity", { count: room.capacity })}</p>
+        <p className="lobby-game">{t(room.game)} · {t("lobbyCapacity", { count: room.capacity })}{room.beginner && ` · ${t("beginnerTable")}`}</p>
         <h1>{t(room.status === "ready" ? "readyCheck" : "waitingTitle")}</h1>
-        <p>{t(room.status === "ready" ? "waitingOthers" : room.code ? "privateWaiting" : "waitingQueue")}</p>
-        {room.code && (
-          <div className="room-code">
-            <div>
-              <span>{t("code")}</span>
-              <strong>{room.code}</strong>
-            </div>
-            <button
-              className="quiet-button"
-              onClick={() => {
-                void copyCode();
-              }}
-              title={t("copyInviteLink")}
-              aria-label={t("copyInviteLink")}
-            >
-              {copyState === "success" ? <Check size={19} /> : <Copy size={19} />}
-            </button>
-          </div>
-        )}
-        {copyState !== "idle" && <p role="status">{t(copyState === "success" ? "inviteLinkCopied" : "inviteCopyFailed")}</p>}
-        {copyState === "failure" && room.code && <label className="field">
-          <span>{t("copyInviteLink")}</span>
-          <input readOnly value={roomInviteLink(room.code, room.id)} onFocus={event => event.currentTarget.select()}/>
-        </label>}
+        <p>{t(room.status === "ready" ? "waitingOthers" : room.directChallenge ? "challengeWaiting" : room.code ? "privateWaiting" : "waitingQueue")}</p>
         <div className="lobby-table">
           {seatRow(0, split)}
           <p className="lobby-occupancy" role="status"><UsersRound size={19} aria-hidden="true"/>{t("lobbyOccupancy", { occupied: room.players.filter(seat => seat.connected).length, capacity: room.capacity })}</p>
           {seatRow(split, room.capacity)}
         </div>
+        {room.code && !room.directChallenge && waiting && missing > 0 && <details className="lobby-preferences">
+          <summary>{t("code")}</summary>
+          <p className="room-code"><strong>{room.code}</strong></p>
+        </details>}
         {room.chat && !room.practice && (isHost || room.challenges) && <label className="moment-challenge-setting">
           <input type="checkbox" checked={Boolean(room.challenges)} disabled={busy || !isHost}
             onChange={event => command({ type:"room.challenges", enabled:event.target.checked })}/>{t("challengeSetting")}
@@ -443,12 +456,14 @@ export function WaitingRoom({
             {t("leave")}
           </button>
         </div>
+        {room.matchmaking && waiting && <PracticeOffer key={room.searchSince} since={room.searchSince}
+          clockOffset={clockOffset} busy={busy} start={keepSearching => command({type:"queue.practice", keepSearching})}
+          standard={room.beginner ? () => command({type:"queue.standard"}) : undefined}/>}
         {room.matchmaking && waiting && transition && <details className="lobby-preferences">
           <summary>{t("lobbyOptions")}</summary>
           <div className="actions centered">
             <button className="quiet-button" disabled={busy} onClick={() => transition("quick")}>{t("changeQueue")}</button>
             <button className="quiet-button" disabled={busy} onClick={() => transition("practice")}>{t("practice")}</button>
-            <button className="quiet-button" disabled={busy} onClick={() => transition("invite")}>{t("inviteFriendQueue")}</button>
           </div>
         </details>}
       </section>

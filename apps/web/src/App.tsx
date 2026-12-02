@@ -1,61 +1,79 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowRight, BookOpen, ChevronDown, CircleHelp, Gamepad2, Globe2, LoaderCircle, LogIn, Mail, Moon, Sun, UsersRound } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { ArrowRight, BookOpen, ChevronDown, CircleHelp, Ellipsis, Gamepad2, Globe2, LoaderCircle, LogIn, Mail, Moon, Sun, UsersRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { languages, type Command, type Friend, type GameId, type Profile, type ProfileDetails, type QueueOptions, type SessionView } from '@bimasa/shared'
-import { useNavigate } from 'react-router-dom'
+import { gameIds, languages, type Command, type Friend, type GameId, type Profile, type QueueOptions, type PublicTable, type SessionView } from '@bimasa/shared'
+import { useBlocker, useLocation, useNavigate } from 'react-router-dom'
+import { ChallengeAccept } from './ChallengeAccept'
 import { Avatar } from './Avatar'
 import AccountControls from './AccountControls'
 import { Dialog } from './Dialog'
 import { clearRoomInvitation, readRoomInvitation, rememberRoomInvitation } from './room-invite'
 import { BrowserMessageSetting, useDirectAlerts } from './DirectNotification'
+import { FollowInbox, FollowToast, FollowingList } from './FollowNotifications'
 import { Landing, type PlayMethod } from './Landing'
 import { GameSetup, JoinForm, Queue, languageNames } from './Lobby'
+import { InstallSuggestion } from './InstallSuggestion'
 import { changeLanguage } from './i18n'
+import { useGameplayWakeLock } from './wake-lock'
+import { preloadTable, Table, TableLoading, TableLoadBoundary } from './table-loading'
+import { quickOptions, rememberQuickOptions } from './quick-play'
 import { sendCommand, sessionRequest, useConnection } from './api'
 import { createGuestSession, googleAccount, hasLinkedGoogle, restoreGoogleSession } from './auth'
 import BetaSurvey from './BetaSurvey'
 import './social-workspace.css'
 import type { RunCommand } from './Conversation'
+import type { ProfileSave } from './PlayerProfile'
 
-const Table = lazy(() => import('./Table'))
 const DirectConversation = lazy(() => import('./DirectConversation'))
 const ProfilePreferences = lazy(() => import('./PlayerProfile').then(module => ({ default: module.ProfilePreferences })))
 const ContactProfile = lazy(() => import('./PlayerProfile').then(module => ({ default: module.ContactProfile })))
 
-type ActionDialog =
-  | { kind: 'chooser'; method: PlayMethod }
-  | { kind: 'setup'; method: PlayMethod; game: GameId }
-  | { kind: 'profile' | 'friends' }
-  | { kind: 'join'; code?: string; viaLink?: boolean; inviteRoom?: string }
-  | { kind: 'direct' | 'contact'; player: Friend }
-type Modal = ActionDialog | { kind: 'rules' | 'guidelines' | 'feedback' | 'privacy' | 'survey' } | { kind: 'age'; next: ActionDialog }
+type InstantAction = QueueOptions | { roomId: string }
 
-function ProfileForm({ profile, busy, save, google, link }: {
+type ActionDialog =
+  | { kind: 'chooser'; method: PlayMethod; beginner?: boolean }
+  | { kind: 'setup'; method: PlayMethod; game: GameId; beginner?: boolean }
+  | { kind: 'instant'; options: InstantAction }
+  | { kind: 'profile' | 'friends' }
+  | { kind: 'join'; code?: string; viaLink?: boolean; inviteRoom?: string; directChallenge?: boolean }
+  | { kind: 'direct' | 'contact'; player: Friend }
+type Modal = ActionDialog | { kind: 'rules' | 'guidelines' | 'feedback' | 'privacy' | 'survey' | 'tableSettings' } | { kind: 'age'; next: ActionDialog }
+
+function ProfileForm({ profile, busy, save, cancel, google, link, wakeSetting }: {
   profile: Profile; busy: boolean
-  save: (fields: Pick<Profile, 'nickname' | 'avatar' | 'recentAllowed'> & { details: ProfileDetails }) => void
-  google: boolean; link: () => void
+  save: (fields: ProfileSave) => void; cancel: () => void
+  google: boolean; link: () => void; wakeSetting: ReactNode
 }) {
   const { t } = useTranslation()
   const [linked, setLinked] = useState(false)
+  const [vibrate, setVibrate] = useState(() => localStorage.getItem('bimasa.turnVibration') === 'on')
   useEffect(() => { if (google) void hasLinkedGoogle().then(setLinked).catch(() => {}) }, [google])
-  return <Suspense fallback={<p role="status">{t('loading')}</p>}><ProfilePreferences profile={profile} busy={busy} onSave={save}>
+  return <Suspense fallback={<p role="status">{t('loading')}</p>}><ProfilePreferences profile={profile} busy={busy} onSave={save} onCancel={cancel}>
+    {wakeSetting}
+    {'vibrate' in navigator && <label className="checkbox-row"><input type="checkbox" checked={vibrate} onChange={event => {
+      const enabled = event.currentTarget.checked
+      setVibrate(enabled)
+      localStorage.setItem('bimasa.turnVibration', enabled ? 'on' : 'off')
+    }}/>{t('turnVibration')}</label>}
     {google && (linked ? <p className="muted">{t('googleLinked')}</p> : <button type="button" className="button secondary full-width" disabled={busy} onClick={link}><LogIn size={17}/>{t('googleLink')}</button>)}
   </ProfilePreferences></Suspense>
 }
 
 function FriendsPanel({ session, command, openDirect, openProfile }: { session: SessionView | null; command: RunCommand; openDirect: (player: Friend) => void; openProfile: (player: Friend) => void }) {
   const { t } = useTranslation()
-  const inviting = session?.room?.status === 'waiting' && Boolean(session.room.code)
+  const room = session?.room
+  const inviting = room?.status === 'waiting' && room.players.length < room.capacity && room.code
   const friends = session?.friends ?? []
   const requests = session?.requests ?? []
   const outgoing = new Set(requests.filter(({ incoming }) => !incoming).map(({ player }) => player.id))
   return <div className="form-stack">
-    {requests.map(({ player, incoming }) => <div className="seat" key={player.id}><Avatar animal={player.avatar}/><strong className="seat-name">{player.nickname}</strong>
+    {requests.map(({ player, incoming }) => <div className="seat" key={player.id}>
+      <button type="button" className="friend-name profile-open" onClick={() => openProfile(player)}><Avatar animal={player.avatar} appearance={player.avatarStyle}/><strong className="seat-name">{player.nickname}</strong></button>
       {incoming ? <button className="quiet-button" onClick={() => { void command({ type: 'friend.accept', player: player.id }) }}>{t('friendAccept')}</button> : <span className="muted">{t('requestPending')}</span>}
     </div>)}
     {friends.length ? <ul className="seats">
       {friends.map((player) => <li className="seat friend-seat" key={player.id}>
-        <button type="button" className="friend-name profile-open" onClick={() => openProfile(player)}><Avatar animal={player.avatar}/><span className="seat-name"><strong>{player.nickname}</strong><small>{t(player.connected ? 'online' : 'notOnline')}</small></span></button>
+        <button type="button" className="friend-name profile-open" onClick={() => openProfile(player)}><Avatar animal={player.avatar} appearance={player.avatarStyle}/><span className="seat-name"><strong>{player.nickname}</strong><small>{t(player.connected ? 'online' : 'notOnline')}</small></span></button>
         <div className="actions">
           <button className="quiet-button" onClick={() => openDirect(player)}><Mail size={16}/>{t('directMessage')}{Boolean(session?.unread[player.id]) && <span className="unread">{session?.unread[player.id]}</span>}</button>
           {inviting && player.connected && <button className="quiet-button" onClick={() => { void command({ type: 'friend.invite', player: player.id }) }}>{t('friendInvite')}</button>}
@@ -65,7 +83,7 @@ function FriendsPanel({ session, command, openDirect, openProfile }: { session: 
     <h3>{t('recent')}</h3>
     {session?.recent.length ? <ul className="seats">
       {session.recent.map((player) => <li className="seat" key={player.id}>
-        <button type="button" className="friend-name profile-open" onClick={() => openProfile(player)}><Avatar animal={player.avatar}/><strong className="seat-name">{player.nickname}</strong></button>
+        <button type="button" className="friend-name profile-open" onClick={() => openProfile(player)}><Avatar animal={player.avatar} appearance={player.avatarStyle}/><strong className="seat-name">{player.nickname}</strong></button>
         {!outgoing.has(player.id) && !friends.some(({ id }) => id === player.id) && <button className="quiet-button" onClick={() => { void command({ type: 'friend.request', player: player.id }) }}>{t('friendRequest')}</button>}
       </li>)}
     </ul> : <p className="muted">{t('emptyRecent')}</p>}
@@ -75,6 +93,10 @@ function FriendsPanel({ session, command, openDirect, openProfile }: { session: 
 export function App() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
+  const location = useLocation()
+  const [leaveOpen, setLeaveOpen] = useState(false)
+  const intentionalReload = useRef(false)
+  const departingRoom = useRef<string | undefined>(undefined)
   const language = languages.find((candidate) => candidate === i18n.language) ?? 'tr'
   const [theme, setTheme] = useState(localStorage.getItem('bimasa.theme') === 'light' ? 'light' : 'dark')
   const [profile, setProfile] = useState<Profile | null>(null)
@@ -82,28 +104,102 @@ export function App() {
   const [authError, setAuthError] = useState('')
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [surveySent, setSurveySent] = useState<string>()
+  const [personalization, setPersonalization] = useState<string>()
   const [modal, setModal] = useState<Modal | null>(null)
   const [busy, setBusy] = useState(false)
+  const [instant, setInstant] = useState<InstantAction | null>(null)
   const processing = useRef(false)
-  const gameProcessing = useRef(false)
+  const gameProcessing = useRef<{ roomId: string } | null>(null)
+  const currentRoomId = useRef<string | undefined>(undefined)
   const [gameplayError, setGameplayError] = useState('')
   const [gameplayState, setGameplayState] = useState<'idle' | 'sending' | 'synchronizing' | 'confirmed' | 'rejected'>('idle')
   const [error, setError] = useState('')
   const [online, setOnline] = useState<number | null>(null)
+  const [publicTables, setPublicTables] = useState<PublicTable[] | null>(null)
   const [adult, setAdult] = useState(false)
   const [ageGuide, setAgeGuide] = useState(false)
-  const [beta, setBeta] = useState<{ enabled: boolean; admitted: boolean; feedback: boolean }>()
-  const [betaCode, setBetaCode] = useState('')
-  const [betaError, setBetaError] = useState(false)
+  const [betaFeedback, setBetaFeedback] = useState(false)
   const [feedbackKind, setFeedbackKind] = useState<'feedback' | 'bug'>('feedback')
   const [feedbackText, setFeedbackText] = useState('')
   const [feedbackSent, setFeedbackSent] = useState(false)
   const [google, setGoogle] = useState(false)
   const visited = useRef(false)
-  const { session, connected, expired, direct, directNotice, invite, setInvite, clockOffset } = useConnection(profile)
+  const { session, connected, connection, rtt, expired, transportLoadFailed, direct, directNotice, invite, setInvite, clockOffset, lobby, friendActivity, setFriendActivity } = useConnection(profile)
   const room = session?.room
+  currentRoomId.current = room?.id
+  const activityFriend = session?.friendActivityEnabled && friendActivity
+    ? session.friends.find(({ id }) => id === friendActivity.player) : undefined
+  useEffect(() => {
+    if (!friendActivity) return
+    if (!activityFriend || room) { setFriendActivity(null); return }
+    const timeout = window.setTimeout(() => setFriendActivity(null), Math.max(0, friendActivity.expires - Date.now() - clockOffset))
+    return () => window.clearTimeout(timeout)
+  }, [activityFriend?.id, clockOffset, friendActivity, room?.id, setFriendActivity])
+  const currentInvite = invite && session?.friends.some(friend => friend.id === invite.by) ? invite : null
+  useEffect(() => { if (invite && !currentInvite) setInvite(null) }, [currentInvite, invite, setInvite])
   useEffect(() => { setGameplayState('idle'); setGameplayError('') }, [room?.id])
   const current = session?.profile ?? profile
+  const finished = room?.status === 'aftergame' && (room.board?.result?.reason === 'finish' || room.board?.result?.reason === 'draw')
+  const started = room?.status === 'playing' && Boolean(room.board)
+  const playing = room?.status === 'playing'
+  useEffect(() => {
+    if (!new URLSearchParams(location.search).has('join')) return
+    const challenge = readRoomInvitation()
+    if (challenge && challenge !== 'invalid') rememberRoomInvitation(challenge.code, challenge.inviteRoom, challenge.directChallenge)
+  }, [location.search])
+  const wakeLock = useGameplayWakeLock(Boolean(playing))
+  const wakeSetting = wakeLock.supported && <label className="checkbox-row"><input type="checkbox" checked={wakeLock.enabled}
+    onChange={event => wakeLock.update(event.currentTarget.checked)}/>{t('keepGameplayAwake')}</label>
+  const gameToLoad = room?.game
+  useEffect(() => {
+    if (gameToLoad) preloadTable(gameToLoad, false)
+  }, [gameToLoad])
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    playing && departingRoom.current !== room?.id && currentLocation.pathname === '/masa' && nextLocation.pathname !== '/masa')
+  const confirmingLeave = playing && (leaveOpen || blocker.state === 'blocked')
+  useEffect(() => {
+    if (playing && departingRoom.current !== room?.id && location.pathname !== '/masa') {
+      void navigate('/masa', { replace: location.pathname !== '/' })
+    } else if (!room && ((connected && session) || expired) && location.pathname === '/masa' && blocker.state === 'unblocked') {
+      void navigate('/', { replace:true })
+    }
+  }, [blocker.state, connected, expired, location.pathname, navigate, playing, room?.id, session?.profile.id])
+  useEffect(() => {
+    if (playing) return
+    setLeaveOpen(false)
+  }, [playing])
+  useEffect(() => {
+    if (!playing) return
+    document.documentElement.classList.add('active-gameplay')
+    return () => document.documentElement.classList.remove('active-gameplay')
+  }, [playing])
+  useEffect(() => {
+    if (!playing || room?.practice) return
+    function confirmUnload(event: BeforeUnloadEvent) {
+      if (intentionalReload.current) return
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', confirmUnload)
+    return () => window.removeEventListener('beforeunload', confirmUnload)
+  }, [playing, room?.practice])
+  useEffect(() => {
+    if (!connected) return
+    for (const name of [
+      ...(started || finished ? ['first_match_started'] as const : []),
+      ...(finished ? ['first_match_completed'] as const : []),
+    ]) {
+      const key = `bimasa.analytics.${name}`
+      if (localStorage.getItem(key)) continue
+      localStorage.setItem(key, 'yes')
+      void sendCommand({type:'analytics', name})
+    }
+  }, [connected, finished, started])
+  useEffect(() => {
+    if (!finished || !room || !current || localStorage.getItem('bimasa.personalizeGuest') !== current.id) return
+    localStorage.removeItem('bimasa.personalizeGuest')
+    setPersonalization(`${current.id}:${room.id}:${room.board?.version}`)
+  }, [current?.id, finished, room?.board?.version, room?.id])
   useEffect(() => { setDrafts({}) }, [current?.id, expired])
   const socialFocus = useRef<HTMLElement | null>(null)
   const openThread = modal?.kind === 'direct' ? modal.player.id : undefined
@@ -151,11 +247,10 @@ export function App() {
   useEffect(() => {
     void fetch('/api/config').then(async (response) => {
       if (!response.ok) throw new Error('error')
-      const configuration = await response.json() as { beta?: typeof beta; supabase?: { google?: boolean } }
-      setBeta(configuration.beta)
+      const configuration = await response.json() as { beta?: { feedback: boolean }; supabase?: { google?: boolean } }
+      setBetaFeedback(configuration.beta?.feedback === true)
       setGoogle(Boolean(configuration.supabase?.google))
-      if (!configuration.beta?.enabled || configuration.beta.admitted) await restoreProfile()
-      else setLoading(false)
+      await restoreProfile()
     }).catch(() => { void restoreProfile() })
   }, [])
 
@@ -165,11 +260,12 @@ export function App() {
     async function updatePresence() {
       try {
         const response = await fetch('/api/presence', { signal: controller.signal })
-        if (!response.ok) { setOnline(null); return }
-        const payload = await response.json() as { online?: unknown }
+        if (!response.ok) { setOnline(null); setPublicTables(null); return }
+        const payload = await response.json() as { online?: unknown; tables?: PublicTable[] }
         setOnline(typeof payload.online === 'number' ? payload.online : null)
+        setPublicTables(payload.tables ?? null)
       } catch {
-        if (!controller.signal.aborted) setOnline(null)
+        if (!controller.signal.aborted) { setOnline(null); setPublicTables(null) }
       }
     }
     void updatePresence()
@@ -212,9 +308,13 @@ export function App() {
       const { profile: result } = await createGuestSession()
       localStorage.setItem('bimasa.adult', 'yes')
       if (!result) throw new Error('error')
+      localStorage.setItem('bimasa.personalizeGuest', result.id)
       setProfile(result)
       setAuthError('')
-      show(modal.next)
+      if (modal.next.kind === 'instant') {
+        setInstant(modal.next.options)
+        show(null)
+      } else show(modal.next)
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'error')
     } finally {
@@ -225,16 +325,19 @@ export function App() {
   const send = useCallback(async (value: Command, dismiss = false) => {
     if (value.type === 'chat.typing' || value.type === 'dm.read') return (await sendCommand(value)).ok
     if (value.type === 'game.action') {
-      if (gameProcessing.current) return false
-      gameProcessing.current = true
+      if (gameProcessing.current?.roomId === value.roomId) return false
+      const pending = { roomId: value.roomId }
+      const stillPlaying = () => currentRoomId.current === pending.roomId && gameProcessing.current === pending
+      gameProcessing.current = pending
       setGameplayState('sending')
       setGameplayError('')
       try {
         let result = await sendCommand(value)
-        if (!result.ok && result.error === 'ack_timeout') {
+        if (stillPlaying() && !result.ok && result.error === 'ack_timeout') {
           setGameplayState('synchronizing')
           result = await sendCommand(value)
         }
+        if (!stillPlaying()) return result.ok
         if (result.ok) setGameplayState('confirmed')
         else {
           setGameplayState('rejected')
@@ -242,7 +345,7 @@ export function App() {
         }
         return result.ok
       } finally {
-        gameProcessing.current = false
+        if (gameProcessing.current === pending) gameProcessing.current = null
       }
     }
     if (processing.current) return false
@@ -264,7 +367,7 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    if (loading || modal || session?.queue || (beta?.enabled && !beta.admitted)) return
+    if (loading || modal || session?.queue) return
     const invitation = readRoomInvitation()
     if (!invitation) return
     if (invitation === 'invalid') {
@@ -278,24 +381,57 @@ export function App() {
     }
     const next = { kind:'join' as const, ...invitation, viaLink:true }
     setModal(current ? next : { kind:'age', next })
-  }, [beta, current, loading, modal, room, session?.queue])
+  }, [current, loading, modal, room, session?.queue])
 
-  function setup(game: GameId, method: PlayMethod) {
+  useEffect(() => {
+    if (!instant || !connected || !session || processing.current) return
+    setInstant(null)
+    if (session.room || session.queue) return
+    if ('roomId' in instant) {
+      void send({ type: 'room.public.join', roomId: instant.roomId })
+      return
+    }
+    void send({ type: 'queue.join', ...instant }).then(ok => {
+      if (ok) rememberQuickOptions(instant)
+    })
+  }, [connected, instant, send, session])
+
+  function playNow(game?: GameId) {
+    if (loading || instant || busy || room || session?.queue) return
+    const options = quickOptions(game)
+    preloadTable(options.game)
+    void fetch('/api/visit', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event: 'quick_play_clicked' }),
+    }).catch(() => {})
+    if (current) setInstant(options)
+    else withGuest({ kind: 'instant', options })
+  }
+
+  function setup(game: GameId, method: PlayMethod, beginner?: boolean) {
     void fetch('/api/visit', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({event:'game_selected'})}).catch(() => {})
-    withGuest({ kind: 'setup', method, game })
+    preloadTable(game)
+    withGuest({ kind: 'setup', method, game, beginner })
   }
 
   function start(options: QueueOptions) {
     if (modal?.kind !== 'setup') return
+    preloadTable(options.game, false)
     const type = modal.method === 'quick' ? 'queue.join' : modal.method === 'private' ? 'room.create' : 'room.practice'
-    void send({ type, ...options }, true)
+    void send({ type, ...options }, true).then(ok => {
+      if (ok && type === 'queue.join') rememberQuickOptions(options)
+    })
   }
 
-  async function save(fields: Pick<Profile, 'nickname' | 'avatar' | 'recentAllowed'> & { details: ProfileDetails }) {
+  async function save(fields: ProfileSave) {
     setBusy(true)
     setError('')
     try {
       const result = await sessionRequest('/api/profile', { ...fields, language })
+      if (current && result.profile?.nickname !== current.nickname) {
+        if (localStorage.getItem('bimasa.personalizeGuest') === current.id) localStorage.removeItem('bimasa.personalizeGuest')
+        setPersonalization(undefined)
+      }
       setProfile(result.profile)
       show(null)
     } catch (failure) {
@@ -311,7 +447,7 @@ export function App() {
     try {
       localStorage.setItem('bimasa.adult', 'yes')
       if (modal?.kind === 'age' && modal.next.kind === 'join' && modal.next.code) {
-        rememberRoomInvitation(modal.next.code, modal.next.inviteRoom)
+        rememberRoomInvitation(modal.next.code, modal.next.inviteRoom, modal.next.directChallenge)
       }
       await googleAccount(link)
     } catch (failure) {
@@ -321,9 +457,38 @@ export function App() {
     }
   }
 
+  function reloadTable() {
+    intentionalReload.current = true
+    window.location.reload()
+  }
+
+  function cancelDeparture() {
+    setLeaveOpen(false)
+    setError('')
+    if (blocker.state === 'blocked') blocker.reset()
+  }
+
+  async function confirmDeparture() {
+    if (!await send({ type:'room.leave' })) return
+    departingRoom.current = room?.id
+    setLeaveOpen(false)
+    show(null)
+    if (blocker.state === 'blocked') blocker.proceed()
+    else if (location.pathname !== '/') void navigate('/', { replace:true })
+    window.scrollTo({ top:0 })
+  }
+
+  const tableCommand: RunCommand = command => {
+    if (playing && command.type === 'room.leave') {
+      setLeaveOpen(true)
+      return Promise.resolve(false)
+    }
+    return send(command)
+  }
+
   async function findNew() {
     if (!room) return
-    const options: QueueOptions = { game: room.game, mode: room.mode, capacity: room.capacity, chat: room.chat, challenges: room.challenges, language: room.language, length: room.length }
+    const options: QueueOptions = { game: room.game, mode: room.mode, capacity: room.capacity, chat: room.chat, challenges: room.challenges, language: room.language, length: room.length, beginner: room.beginner }
     if (await sendCommand({ type: 'room.leave' }).then(({ ok }) => ok)) {
       await send({ type: 'queue.join', ...options })
     }
@@ -337,18 +502,24 @@ export function App() {
 
   const errorMessage = error ? t(error, { defaultValue: t('error') }) : ''
   const count = connected ? session?.online ?? online : online
-  const unreadTotal = Object.values(session?.unread ?? {}).reduce((sum, unread) => sum + unread, 0)
-  const friendsLabel = unreadTotal ? t('dmUnreadFriends', { count:unreadTotal, friends:t('friends') }) : t('friends')
+  const unreadFollows = session?.followNotifications?.filter(notice => !notice.read).length ?? 0
+  const unreadTotal = Object.values(session?.unread ?? {}).reduce((sum, unread) => sum + unread, 0) + unreadFollows
+  const friendsLabel = unreadTotal ? t(unreadFollows ? 'socialUnreadFriends' : 'dmUnreadFriends', { count:unreadTotal, friends:t('friends') }) : t('friends')
   const unreadBadge = unreadTotal > 0 && <span className="unread header-unread" aria-hidden="true">{unreadTotal > 99 ? '99+' : unreadTotal}</span>
   const socialOpen = modal?.kind === 'friends' || modal?.kind === 'direct'
-  const modalTitle = modal?.kind === 'survey' ? 'surveyTitle' : modal?.kind === 'feedback' ? 'betaFeedback' : modal?.kind === 'age' ? 'adultTitle' : modal?.kind === 'rules' ? 'rules' : modal?.kind === 'guidelines' ? 'guidelines' : modal?.kind === 'chooser' ? 'chooseGame' : modal?.kind === 'setup' ? 'goTable' : modal?.kind === 'join' ? 'join' : modal?.kind === 'direct' ? 'directMessage' : modal?.kind === 'contact' ? 'profile' : modal?.kind
+  const modalTitle = modal?.kind === 'survey' ? 'surveyTitle' : modal?.kind === 'feedback' ? 'betaFeedback' : modal?.kind === 'age' ? 'adultTitle' : modal?.kind === 'rules' ? 'rules' : modal?.kind === 'guidelines' ? 'guidelines' : modal?.kind === 'chooser' ? 'chooseGame' : modal?.kind === 'setup' ? 'goTable' : modal?.kind === 'join' ? modal.directChallenge ? 'directChallengeTitle' : 'join' : modal?.kind === 'direct' ? 'directMessage' : modal?.kind === 'contact' ? 'profile' : modal?.kind
   const roomActive = room && current
-  const canEvaluateTable = beta?.feedback && room?.status === 'aftergame' && (room.board?.result?.reason === 'finish' || room.board?.result?.reason === 'draw') && !room.practice && !room.casualRestart && surveySent !== `${room.id}:${room.board?.version}`
-  const betaBlocked = beta?.enabled && !beta.admitted
+  const themeToggle = <button type="button" className="icon-button theme-button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={t(theme === 'dark' ? 'light' : 'dark')} title={t(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={19}/> : <Moon size={19}/>}</button>
+  const friendsToggle = <button type="button" className="icon-button mobile-social-trigger" aria-label={friendsLabel} title={friendsLabel} onClick={() => withGuest({kind:'friends'})}><UsersRound size={19}/>{unreadBadge}</button>
+  function chooseLanguage(value: string) {
+    const choice = languages.find(candidate => candidate === value)
+    if (choice) changeLanguage(choice)
+  }
+  const canEvaluateTable = betaFeedback && room?.status === 'aftergame' && (room.board?.result?.reason === 'finish' || room.board?.result?.reason === 'draw') && !room.practice && !room.casualRestart && surveySent !== `${room.id}:${room.board?.version}`
   return (
     <>
       <a className="skip-link" href="#main">{t('skip')}</a>
-      <header className="site-header">
+      <header className={`site-header${playing ? " site-header-in-match" : ""}`}>
         <div className="header-content">
           {room || session?.queue
             ? <span className="brand"><img src="/art/mark.svg" alt="" width="37" height="37"/><span>BiMasa</span></span>
@@ -360,94 +531,120 @@ export function App() {
           </nav>
           <div className="header-actions">
             {count !== null && <span className="presence" role="status"><i />{t('presence', { count })}</span>}
-            <label className="language-control"><Globe2 size={18}/><select value={language} aria-label={t('language')} onChange={(event) => {
-              const choice = languages.find((candidate) => candidate === event.currentTarget.value)
-              if (choice) changeLanguage(choice)
-            }}>{languages.map((option) => <option key={option} value={option}>{languageNames[option]}</option>)}</select><ChevronDown size={12}/></label>
-            <button type="button" className="icon-button theme-button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={t(theme === 'dark' ? 'light' : 'dark')} title={t(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={19}/> : <Moon size={19}/>}</button>
-            <button type="button" className="icon-button mobile-social-trigger" aria-label={friendsLabel} title={friendsLabel} onClick={() => withGuest({kind:'friends'})}><UsersRound size={19}/>{unreadBadge}</button>
-            <button type="button" className="profile-button" onClick={() => withGuest({ kind: 'profile' })} aria-label={`${current?.nickname ?? t('guest')} · ${t('profile')}`} title={t('profile')}><Avatar size={34} animal={current?.avatar ?? 'fox'}/><span>{current?.nickname ?? t('guest')}</span><ChevronDown size={13}/></button>
+            <label className="language-control"><Globe2 size={18}/><select value={language} aria-label={t('language')} onChange={event => chooseLanguage(event.currentTarget.value)}>{languages.map((option) => <option key={option} value={option}>{languageNames[option]}</option>)}</select><ChevronDown size={12}/></label>
+            {themeToggle}
+            {friendsToggle}
+            <button type="button" className="profile-button" onClick={() => withGuest({ kind: 'profile' })} aria-label={`${current?.nickname ?? t('guest')} · ${t('profile')}`} title={t('profile')}><Avatar size={34} animal={current?.avatar ?? 'fox'} appearance={current?.avatarStyle}/><span>{current?.nickname ?? t('guest')}</span><ChevronDown size={13}/></button>
           </div>
         </div>
       </header>
-      {!betaBlocked && dmAlert}
+      {dmAlert}
+      {session && <FollowToast key={session.profile.id} notices={session.followNotifications} enabled={connected && room?.status !== 'playing' && !modal}
+        command={send} openProfile={player => show({kind:'contact', player})}/>}
 
-      {((current && !connected) || authError || (!modal && errorMessage)) && <div className="notice" role="status">
-        {(!modal && errorMessage) || (authError ? t(authError, { defaultValue: t('error') }) : expired ? t('sessionExpired') : t('offline'))}
-        {(authError || expired) && <button className="quiet-button" onClick={() => { if (expired) window.location.reload(); else void restoreProfile() }}>{t('retry')}</button>}
+      {((current && !connected && !playing) || authError || expired || transportLoadFailed || (!modal && !confirmingLeave && errorMessage)) && <div className="notice" role="status">
+        {(!modal && !confirmingLeave && errorMessage) || (authError ? t(authError, { defaultValue: t('error') }) : expired ? t('sessionExpired') : transportLoadFailed ? t('tableLoadError') : t('offline'))}
+        {(authError || expired || transportLoadFailed) && <button className="quiet-button" onClick={() => { if (expired || transportLoadFailed) reloadTable(); else void restoreProfile() }}>{t('retry')}</button>}
       </div>}
 
-      {invite && !socialOpen && <div className="notice" role="status">
-        {t('friendInviteReceived', { name: invite.nickname })}
-        <button className="quiet-button" onClick={() => { void send({ type: 'room.join', code: invite.code }).then((ok) => { if (ok) setInvite(null) }) }}>{t('acceptInvite')}</button>
+      {instant && !connected && <div className="notice">
+        <span role="status">{t('quickConnecting')}</span>
+        <button type="button" className="quiet-button" onClick={() => setInstant(null)}>{t('cancel')}</button>
+      </div>}
+
+      {activityFriend && friendActivity && !room && connected && <aside className="notice friend-activity-notice">
+        <span role="status">{t('friendActivitySearching', { name:activityFriend.nickname, game:t(friendActivity.game) })}</span>
+        <button type="button" className="quiet-button" onClick={() => { setFriendActivity(null); document.getElementById('live-lobby-heading')?.scrollIntoView() }}>{t('liveLobby')}</button>
+        <button type="button" className="quiet-button" onClick={() => setFriendActivity(null)}>{t('surveySkip')}</button>
+      </aside>}
+      {currentInvite && !socialOpen && <div className="notice" role="status">
+        {t('friendInviteReceived', { name: currentInvite.nickname })}
+        <button className="quiet-button" onClick={() => { void send({ type: 'room.join', code: currentInvite.code, inviteRoom: currentInvite.roomId }).then((ok) => { if (ok) setInvite(null) }) }}>{t('acceptInvite')}</button>
         <button className="quiet-button" onClick={() => setInvite(null)}>{t('close')}</button>
       </div>}
 
-      {betaBlocked ? <main id="main" className="site-main isolated">
-        <section className="status-panel">
-          <h1>{t('betaTitle')}</h1>
-          <form className="form-stack" onSubmit={(event) => {
-            event.preventDefault()
-            setBetaError(false)
-            setBusy(true)
-            void fetch('/api/beta/access', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invite: betaCode }),
-            }).then((response) => {
-              if (!response.ok) throw new Error('beta_required')
-              setBeta({ ...beta, admitted: true })
-              setBetaCode('')
-              return restoreProfile()
-            }).catch(() => setBetaError(true)).finally(() => setBusy(false))
-          }}>
-            <label className="field"><span>{t('betaInvite')}</span><input value={betaCode} onChange={(event) => setBetaCode(event.target.value)} required autoComplete="off"/></label>
-            <button className="button primary" disabled={busy || !betaCode.trim()}>{t('continue')}</button>
-            {betaError && <p role="alert">{t('betaInvalid')}</p>}
-          </form>
-        </section>
-      </main> : roomActive
-        ? <Suspense fallback={<main id="main" className="site-main isolated" role="status">{t('loading')}</main>}>
-          <Table key={room.id} room={room} player={current} friends={session.friends} requests={session.requests} language={language} command={send} busy={busy} gameplayBusy={gameplayState === 'sending' || gameplayState === 'synchronizing' || !connected} gameplayState={connected ? gameplayState : 'reconnecting'} gameplayError={gameplayError} clockOffset={clockOffset} findNew={() => { void findNew() }} evaluateTable={canEvaluateTable ? () => show({kind:'survey'}) : undefined} openDirect={player => show({ kind:'direct', player })} lobbyTransition={method => {
-            const options = { game: room.game, mode: room.mode, capacity: room.capacity, chat: room.chat, challenges: room.challenges, language: room.language, length: room.length }
+      {roomActive
+        ? <TableLoadBoundary key={room.id} fallback={<main id="main" className="site-main isolated">
+          <div className="status-panel"><h1>{t('tableLoadError')}</h1><p>{t('tableLoadRecovery')}</p>
+            <button className="button primary" onClick={reloadTable}>{t('tableReload')}</button></div>
+        </main>}>
+          <Suspense fallback={<TableLoading reload={reloadTable}/>}>
+          <Table key={room.id} mobileTools={<>{themeToggle}{friendsToggle}
+            <button type="button" className="icon-button" aria-haspopup="dialog" aria-label={t('tableSettings')} title={t('tableSettings')} onClick={() => show({ kind: 'tableSettings' })}><Ellipsis size={20}/></button>
+          </>} room={room} player={current} friends={session.friends} requests={session.requests} language={language} command={tableCommand} busy={busy} gameplayBusy={gameplayState === 'sending' || gameplayState === 'synchronizing' || !connected} gameplayState={connected ? gameplayState : 'reconnecting'} gameplayError={gameplayError} clockOffset={clockOffset} findNew={() => { void findNew() }} connection={connection} rtt={rtt} practiceSearch={session.practiceSearch} evaluateTable={canEvaluateTable ? () => show({kind:'survey'}) : undefined} openDirect={player => show({ kind:'direct', player })} lobbyTransition={method => {
             void (async () => {
+              if (method === 'practice') { await send({ type: 'queue.practice', keepSearching: false }); return }
               if (!await send({ type: 'queue.cancel' })) return
-              if (method === 'practice') await send({ ...options, type: 'room.practice', challenges: false })
-              else if (method === 'invite') {
-                if (await send({ ...options, type: 'room.create' })) show({ kind: 'friends' })
-              } else show({ kind: 'setup', method, game: options.game })
+              show({ kind: 'setup', method, game: room.game })
             })()
           }} goHome={() => {
+            if (playing) { setLeaveOpen(true); return }
             void send({ type: 'room.leave' }).then(ok => {
               if (ok) { navigate('/'); window.scrollTo({ top: 0 }) }
             })
           }}/>
-        </Suspense>
+          </Suspense>
+        </TableLoadBoundary>
+        : location.pathname === '/masa' && (loading || (current && !session && !expired))
+          ? <TableLoading restoring reload={reloadTable}/>
         : session?.queue
-          ? <Queue queue={session.queue} clockOffset={clockOffset} busy={busy} cancel={() => { void send({ type: 'queue.cancel' }) }} transition={(method) => {
+          ? <Queue standard={() => { void send({type:'queue.standard'}) }} practice={keepSearching => { void send({ type: 'queue.practice', keepSearching }) }} queue={session.queue} clockOffset={clockOffset} busy={busy} cancel={() => { void send({ type: 'queue.cancel' }) }} transition={(method) => {
               const options = session.queue!
               void (async () => {
+                if (method === 'practice') { await send({ type: 'queue.practice', keepSearching: false }); return }
                 if (!await send({ type: 'queue.cancel' })) return
-                if (method === 'practice') await send({ ...options, type: 'room.practice', challenges: false })
-                else if (method === 'invite') {
-                  if (await send({ ...options, type: 'room.create' })) show({ kind: 'friends' })
-                } else show({ kind: 'setup', method, game: options.game })
+                show({ kind: 'setup', method, game: options.game })
               })()
             }}/>
-          : <Landing profile={profile} play={(game) => setup(game, 'quick')} choose={(method) => show({ kind: 'chooser', method })} join={() => withGuest({ kind: 'join' })} rules={() => show({ kind: 'rules' })} count={count}/>}
+          : <Landing profile={profile} play={(game) => setup(game, 'quick')} instant={playNow} instantPending={Boolean(instant) || busy || loading} tables={connected ? lobby : publicTables} watchPlayers={session?.publicWatches} joinPublic={roomId => {
+              if (loading || instant || busy) return
+              const game = (connected ? lobby : publicTables)?.find(table => table.id === roomId)?.game
+              if (game) preloadTable(game)
+              if (current) setInstant({ roomId })
+              else withGuest({ kind: 'instant', options: { roomId } })
+            }} choose={(method, beginner) => show({ kind: 'chooser', method, beginner })} join={() => withGuest({ kind: 'join' })} rules={() => show({ kind: 'rules' })} count={count}/>}
 
 
 
-      <footer className="site-footer">
-        {beta?.feedback && current && <button className="quiet-button" onClick={() => { setFeedbackSent(false); show({ kind: 'feedback' }) }}>{t('betaFeedback')}</button>}
+      {finished && personalization === `${current?.id}:${room?.id}:${room?.board?.version}` && <aside className="site-main install-suggestion">
+        <p>{t('personalizePrompt')}</p>
+        <button type="button" className="quiet-button" onClick={() => show({kind:'profile'})}>{t('personalizeGuest')}</button>
+      </aside>}
+      <InstallSuggestion engaged={finished} available={!loading && !modal && (room?.status === 'aftergame' || (!room && location.pathname !== '/masa')) && !session?.queue}/>
+      {!playing && <footer className="site-footer">
+        {betaFeedback && current && <button className="quiet-button" onClick={() => { setFeedbackSent(false); show({ kind: 'feedback' }) }}>{t('betaFeedback')}</button>}
         <span>BiMasa</span>
         <button className="quiet-button" onClick={() => show({ kind: 'rules' })}><BookOpen size={15}/>{t('rules')}</button>
         <button className="quiet-button" onClick={() => show({ kind: 'guidelines' })}>{t('guidelines')}</button>
         <button className="quiet-button" onClick={() => show({ kind: 'privacy' })}>{t('betaPrivacy')}</button>
-      </footer>
+      </footer>}
 
-      {modal && modalTitle && (!betaBlocked || modal.kind === 'rules' || modal.kind === 'guidelines' || modal.kind === 'privacy') && <Dialog key={socialOpen ? 'social' : modal.kind} className={socialOpen ? 'social-workspace' : modal.kind === 'setup' ? 'matchmaking-dialog' : undefined} animated={modal.kind === 'setup'} title={t(modalTitle === 'privacy' ? 'betaPrivacy' : modalTitle)} onClose={() => {
+      {confirmingLeave && <Dialog title={t(room?.practice ? 'leavePracticeTitle' : 'leaveMatchTitle')}
+        onClose={() => { if (!busy) cancelDeparture() }} className="leave-match-dialog">
+        <div className="form-stack">
+          <p>{t(room?.practice ? 'leavePracticeBody' : 'leaveMatchBody')}</p>
+          <button type="button" autoFocus className="button primary full-width" disabled={busy} onClick={cancelDeparture}>{t('returnToGame')}</button>
+          <button type="button" className="quiet-button leave-destructive" disabled={busy} onClick={() => { void confirmDeparture() }}>{t('leave')}</button>
+          {errorMessage && <p className="form-error" role="alert">{errorMessage}</p>}
+        </div>
+      </Dialog>}
+      {!confirmingLeave && modal && modalTitle && <Dialog key={socialOpen ? 'social' : modal.kind} className={socialOpen ? 'social-workspace' : modal.kind === 'setup' ? 'matchmaking-dialog' : modal.kind === 'contact' ? 'player-preview' : undefined} animated={modal.kind === 'setup'} title={t(modalTitle === 'privacy' ? 'betaPrivacy' : modalTitle)} onClose={() => {
         if (modal.kind === 'join' || (modal.kind === 'age' && modal.next.kind === 'join')) clearRoomInvitation()
         show(null)
       }}>
+        {modal.kind === 'tableSettings' && <div className="form-stack">
+          <label className="field"><span>{t('language')}</span><select value={language} onChange={event => chooseLanguage(event.currentTarget.value)}>
+            {languages.map(option => <option key={option} value={option}>{languageNames[option]}</option>)}
+          </select></label>
+          {themeToggle}
+          {wakeSetting}
+          <button type="button" className="quiet-button" onClick={() => show({ kind: 'profile' })}>{t('profile')}</button>
+          <button type="button" className="quiet-button" onClick={() => show({ kind: 'rules' })}>{t('rules')}</button>
+          {betaFeedback && current && <button type="button" className="quiet-button" onClick={() => {
+            setFeedbackSent(false)
+            show({ kind: 'feedback' })
+          }}>{t('betaFeedback')}</button>}
+        </div>}
         {modal.kind === 'survey' && room?.status === 'aftergame' && room.board && <BetaSurvey roomId={room.id} resultVersion={room.board.version} onSent={() => { setSurveySent(`${room.id}:${room.board?.version}`); show(null) }}/>}
         {modal.kind === 'feedback' && (feedbackSent ? <p role="status">{t('betaThanks')}</p> : <form className="form-stack" onSubmit={(event) => {
           event.preventDefault()
@@ -465,6 +662,7 @@ export function App() {
           <button className="button primary" disabled={busy}>{t('sendMessage')}</button>
         </form>)}
         {modal.kind === 'age' && <form className="form-stack" onSubmit={(event) => { void createGuest(event) }}>
+          {modal.next.kind === 'join' && modal.next.directChallenge && <strong>{t('directChallengeTitle')}</strong>}
           <p className="muted">{t('adultText')}</p>
           <label className="checkbox-row"><input type="checkbox" checked={adult} onChange={(event) => setAdult(event.target.checked)}/><span>{t('adultAccept')}</span></label>
           <button type="button" className="quiet-button" aria-expanded={ageGuide} onClick={() => setAgeGuide(!ageGuide)}>{t('guidelines')} <ChevronDown size={16}/></button>
@@ -473,39 +671,63 @@ export function App() {
           {google && <button type="button" className="button secondary full-width" disabled={!adult || busy} onClick={() => { void useGoogle(false) }}><LogIn size={17}/>{t('googleSignIn')}</button>}
         </form>}
         {modal.kind === 'chooser' && <div className="form-stack chooser">
-          {(['renk', 'okey'] satisfies GameId[]).map((game) => <button className="setup-summary" key={game} onClick={() => setup(game, modal.method)}>
+          {gameIds.filter(game => !modal.beginner || game !== 'goygoy').map((game) => <button className="setup-summary" key={game} onClick={() => setup(game, modal.method, modal.beginner)}>
             <img src={`/art/${game}.svg`} alt="" width="112" height="70"/><span><strong>{t(game)}</strong><small>{t(`${game}Players`)}</small></span><ArrowRight size={19}/>
           </button>)}
         </div>}
-        {modal.kind === 'setup' && <GameSetup game={modal.game} method={modal.method} language={language} onStart={start} busy={busy || !connected}/>}
-        {modal.kind === 'join' && <JoinForm initialCode={modal.code} onJoin={async code => {
+        {modal.kind === 'setup' && <GameSetup game={modal.game} method={modal.method} language={language} defaults={modal.method === 'quick' ? { ...quickOptions(modal.game, language), ...(modal.beginner && { beginner:true }) } : undefined} onStart={start} busy={busy || !connected}/>}
+        {modal.kind === 'join' && modal.directChallenge && modal.code && modal.inviteRoom && <ChallengeAccept
+          code={modal.code} roomId={modal.inviteRoom} busy={busy} accept={() => {
+            void send({type:'room.join', code:modal.code!, inviteRoom:modal.inviteRoom, viaLink:true, directChallenge:true}).then(ok => {
+              if (ok) { clearRoomInvitation(); show(null) }
+            })
+          }} back={() => { clearRoomInvitation(); show(null); goToGames() }}
+          practice={() => { clearRoomInvitation(); show({ kind:'chooser', method:'practice' }) }}/>}
+        {modal.kind === 'join' && !modal.directChallenge && <JoinForm initialCode={modal.code} onJoin={async code => {
           const viaLink = modal.viaLink && code === modal.code
           if (await send({ type:'room.join', code, viaLink, inviteRoom:viaLink ? modal.inviteRoom : undefined })) {
             clearRoomInvitation()
             show(null)
           }
         }} busy={busy || !connected}/>}
-        {modal.kind === 'profile' && current && <><ProfileForm profile={current} busy={busy} save={(fields) => { void save(fields) }} google={google} link={() => { void useGoogle(true) }}/><AccountControls onSignedOut={() => { setProfile(null); show(null); navigate('/') }}/></>}
+        {modal.kind === 'profile' && current && <><ProfileForm profile={current} busy={busy} wakeSetting={wakeSetting} cancel={() => show(null)} save={(fields) => { void save(fields) }} google={google} link={() => { void useGoogle(true) }}/><AccountControls onSignedOut={() => { departingRoom.current = room?.id; setProfile(null); show(null); void navigate('/') }}/></>}
         {modal.kind === 'contact' && <Suspense fallback={<p role="status">{t('loading')}</p>}><ContactProfile player={modal.player} session={session}
-          command={send} close={() => show({kind:'friends'})} openDirect={() => show({kind:'direct', player:modal.player})}/></Suspense>}
+          command={send} close={() => show({kind:'friends'})}
+          openDirect={() => show({kind:'direct', player:modal.player})}/></Suspense>}
         {socialOpen && <div className={`social-columns ${modal.kind === 'direct' ? 'has-thread' : ''}`}>
           <aside className="social-front" aria-label={t('friends')} tabIndex={-1} ref={modal.kind === 'friends' ? socialFocus : undefined}>
-            {invite && <section aria-label={t('socialInvitations')}>
+            {currentInvite && <section aria-label={t('socialInvitations')}>
               <h3>{t('socialInvitations')}</h3>
-              <p>{t('friendInviteReceived', {name:invite.nickname})}</p>
-              <button className="quiet-button" onClick={() => { void send({type:'room.join',code:invite.code}).then(ok=>{if(ok) setInvite(null)}) }}>{t('acceptInvite')}</button>
+              <p>{t('friendInviteReceived', {name:currentInvite.nickname})}</p>
+              <button className="quiet-button" onClick={() => { void send({type:'room.join',code:currentInvite.code,inviteRoom:currentInvite.roomId}).then(ok=>{if(ok) setInvite(null)}) }}>{t('acceptInvite')}</button>
               <button className="quiet-button" onClick={()=>setInvite(null)}>{t('surveySkip')}</button>
             </section>}
+            <FollowInbox notices={session?.followNotifications} command={send} openProfile={player => show({kind:'contact', player})}/>
+            {session && <FollowingList viewer={session.profile.id}
+              revision={session.followNotifications?.filter(notice => notice.following).map(notice => notice.id).join(',') ?? ''}
+              openProfile={player => show({kind:'contact', player})}/>}
             <h3>{t('socialConversations')}</h3>
             {session?.friends.filter(friend => (session.unread[friend.id] ?? 0) > 0 || direct[friend.id]?.messages.length).map(friend => <button type="button" key={friend.id} className="button secondary social-recent-thread" onClick={() => show({kind:'direct',player:friend})}>
               <Mail size={16}/>{friend.nickname}{(session.unread[friend.id] ?? 0) > 0 && <span className="unread">{session.unread[friend.id]}</span>}
             </button>)}
             <FriendsPanel session={session} command={send} openDirect={(player) => show({ kind: 'direct', player })} openProfile={(player) => show({ kind: 'contact', player })}/>
+            <div className="browser-message-setting">
+              <label className="checkbox-row">
+                <input type="checkbox" checked={session?.friendActivityEnabled === true} disabled={busy || !connected}
+                  aria-describedby="friend-activity-description" onChange={event => {
+                    const enabled = event.currentTarget.checked
+                    void send({type:'friend.activity', enabled})
+                    if (!enabled) setFriendActivity(null)
+                  }}/>{t('friendActivitySetting')}
+              </label>
+              <p className="muted" id="friend-activity-description">{t('friendActivityDescription')}</p>
+            </div>
             <BrowserMessageSetting/>
           </aside>
           <section className="social-thread" aria-label={t('directMessage')} tabIndex={-1} ref={modal.kind === 'direct' ? socialFocus : undefined}>
             {modal.kind === 'direct' && current && directFriend ? <Suspense fallback={<p role="status">{t('loading')}</p>}>
               <DirectConversation key={modal.player.id} player={current} friend={modal.player} incoming={direct[modal.player.id]} connected={connected} command={send} onBack={() => show({ kind: 'friends' })}
+                openProfile={() => show({kind:'contact', player:modal.player})}
                 muted={Boolean(session?.mutedDirect?.includes(modal.player.id))} busy={busy} unread={session?.unread[modal.player.id] ?? 0}
                 draft={drafts[modal.player.id] ?? ''} onDraft={(value) => { const id = modal.player.id; setDrafts(previous => ({...previous, [id]:value})) }}/>
             </Suspense> : <p className="muted social-empty-thread">{t('socialChooseThread')}</p>}
@@ -515,7 +737,8 @@ export function App() {
         {modal.kind === 'privacy' && <div className="form-stack">
           <p>{t('betaPrivacySessions')}</p><p>{t('betaPrivacyChat')}</p><p>{t('betaPrivacyEvidence')}</p>
         </div>}
-        {modal.kind === 'rules' && <div className="form-stack rules-copy"><h3>{t('renk')}</h3><p>{t('renkRules')}</p><h3>{t('okey')}</h3><p>{t('okeyRules')}</p></div>}
+        {modal.kind === 'rules' && <div className="form-stack rules-copy">{gameIds.map(game =>
+          <section key={game}><h3>{t(game)}</h3><p>{t(`${game}Rules`)}</p></section>)}</div>}
         {errorMessage && <p className="form-error" role="alert">{errorMessage}</p>}
       </Dialog>}
     </>

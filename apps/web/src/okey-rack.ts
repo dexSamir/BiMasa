@@ -55,6 +55,11 @@ export function moveRackTile(rack: Rack, id: string, to: number, side?: Insertio
   return next
 }
 
+export function okeyPracticeGroups(hand: readonly Tile[], joker: OkeyView['joker']): Tile[][] {
+  if (joker.color === null || joker.number === null) return []
+  return suggestOkeyGroups(hand, { color: joker.color, number: joker.number }).filter(group => group.length >= 3)
+}
+
 export function initialRack(hand: readonly Tile[], joker: OkeyView['joker']): Rack {
   if (joker.color === null || joker.number === null) return reconcileRack([], hand)
   const sorted = [...hand].sort((a, b) => {

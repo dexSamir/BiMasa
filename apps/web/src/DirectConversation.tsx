@@ -18,6 +18,7 @@ export default function DirectConversation({
   onBack,
   draft,
   onDraft,
+  openProfile,
 }: {
   player: Profile;
   friend: Friend;
@@ -30,6 +31,7 @@ export default function DirectConversation({
   onBack: () => void;
   draft?: string;
   onDraft?: (value: string) => void;
+  openProfile: () => void;
 }) {
   const { t } = useTranslation();
   const live = useRef(incoming);
@@ -85,10 +87,10 @@ export default function DirectConversation({
 
   return (
     <div className="form-stack">
-      <div className="friend-name">
-        <Avatar animal={friend.avatar} />
+      <button type="button" className="friend-name profile-open" aria-label={t('openPlayerProfile', {name:friend.nickname})} onClick={openProfile}>
+        <Avatar animal={friend.avatar} appearance={friend.avatarStyle} />
         <strong>{friend.nickname}</strong>
-      </div>
+      </button>
       {error ? (
         <p className="form-error" role="alert">
           {t("error")}
@@ -102,6 +104,7 @@ export default function DirectConversation({
           command={command}
           draft={draft}
           onDraft={onDraft}
+          openProfile={openProfile}
         />
       )}
       <p className="muted safety-explanation">{t("conversationSafety")}</p>

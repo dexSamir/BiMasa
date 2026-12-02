@@ -4,7 +4,7 @@ import {challengeById, challenges} from '../../../packages/i18n/src/challenges';
 import {prompts} from '../../../packages/i18n/src/prompts';
 import {challengeEmojis} from '../../../packages/shared/src/index';
 import type {
-  AftergameChallenge, ChallengeCategory, Command, Friend, GameResult, Invite, Message, RoomView,
+  AftergameChallenge, ChallengeCategory, Command, FollowNotification, Friend, GameResult, Invite, Message, PlayerIdentity, RoomView,
   SessionView, SocialMoments, SocialProfile, SpectatorView, TableReaction,
 } from '../../../packages/shared/src/index';
 import {GameRooms} from './game-room';
@@ -12,6 +12,8 @@ import type {ChallengeMatch, Room} from './rooms';
 import {mutualFriend} from './retention';
 
 const day = 86_400_000;
+const maxFollows = 500;
+const maxFollowNotifications = 50;
 const reactionLifetime = 4_000;
 type ChallengeCommand = Extract<Command, {matchId: string}>;
 const directKey = (a: string, b: string) => [a, b].sort().join(':');
@@ -27,7 +29,7 @@ export function cleanMessage(input: string) {
 
 const contactCommands = new Set<Command['type']>([
   'chat.send', 'chat.typing', 'chat.react', 'dm.send', 'friend.request',
-  'friend.invite', 'social.like', 'social.react', 'prompt.choose', 'award.send',
+  'friend.invite', 'social.follow', 'social.like', 'social.react', 'prompt.choose', 'award.send',
   'challenge.select', 'challenge.reroll', 'challenge.answer',
 ]);
 
@@ -75,6 +77,9 @@ export class SocialRooms extends GameRooms {
       case 'friend.request': return this.requestFriend(id, command.player);
       case 'friend.accept': return this.acceptFriend(id, command.player);
       case 'friend.remove': return this.removeFriend(id, command.player);
+      case 'social.follow': return this.changeFollow(id, command.player, true);
+      case 'social.unfollow': return this.changeFollow(id, command.player, false);
+      case 'social.notification.read': return this.readFollowNotification(id, command.notification);
       case 'social.block': return this.block(id, command.player);
       case 'social.mute': return this.mute(id, command.player);
       case 'social.report': return this.report(id, command.player, command.reason, command.message);
@@ -83,6 +88,14 @@ export class SocialRooms extends GameRooms {
       case 'dm.mute': return this.muteDm(id, command.player, command.muted);
       case 'dm.hide': return this.hideDm(id, command.player);
       case 'friend.invite': return this.invite(id, command.player);
+      case 'friend.activity': {
+        const preferences = this.store.data.friendActivity ??= {};
+        if (command.enabled && !preferences[id]) {
+          preferences[id] = true;
+          this.store.track('friend_activity_opt_in', this.now());
+        } else if (!command.enabled) delete preferences[id];
+        return;
+      }
       case 'prompt.choose': return this.prompt(id, command.kind, command.prompt);
       case 'prompt.dismiss': return this.dismiss(id);
       case 'prompt.clear': return this.clearPrompt(id);
@@ -107,8 +120,17 @@ export class SocialRooms extends GameRooms {
     const unread = Object.fromEntries(friends.map(other => [
       other.id, this.direct(id, other.id).filter(message => message.author.id !== id && message.time > (data.dmRead[`${id}:${other.id}`] ?? 0)).length,
     ]));
+    const publicWatches = this.watchablePublicTables(id, friends);
+    const followNotifications = (data.followNotifications?.[id] ?? []).flatMap((notice): FollowNotification[] => {
+      const other = notice.follower;
+      if (!candidate(other) || !this.canSocialize(other)) return [];
+      const {nickname, avatar, avatarStyle} = data.profiles[other]!;
+      return [{...notice, follower:{id:other, nickname, avatar, avatarStyle},
+        following:this.isFollowing(id, other), canFollow:this.canFollow(id, other)}];
+    });
     return {
-      ...view, friends, unread, requests: [...incoming, ...outgoing],
+      ...view, friends, unread, ...(Object.keys(publicWatches).length > 0 && {publicWatches}), friendActivityEnabled: data.friendActivity?.[id] === true, requests: [...incoming, ...outgoing],
+      ...(followNotifications.length > 0 && {followNotifications}),
       mutedDirect: friends.filter(other => data.dmMuted?.[`${id}:${other.id}`]).map(other => other.id),
       recent: (data.recent[id] ?? []).filter(other => candidate(other) && data.profiles[other]?.recentAllowed).map(other => this.friend(other)),
     };
@@ -230,9 +252,18 @@ export class SocialRooms extends GameRooms {
 
   takeInvites() { return this.pendingInvites.splice(0); }
 
+  followingProfiles(viewer: string): PlayerIdentity[] {
+    return Object.entries(this.store.data.follows?.[viewer] ?? {}).flatMap(([id, follow]) => {
+      const player = this.store.data.profiles[id];
+      if (!follow.active || !player || this.blocked(viewer, id)) return [];
+      const {nickname, avatar, avatarStyle} = player;
+      return [{id, nickname, avatar, avatarStyle}];
+    });
+  }
+
   private friend(id: string): Friend {
-    const {nickname, avatar} = this.store.data.profiles[id]!;
-    return {id, nickname, avatar, connected: this.online(id)};
+    const {nickname, avatar, avatarStyle} = this.store.data.profiles[id]!;
+    return {id, nickname, avatar, avatarStyle, connected: this.online(id)};
   }
 
   private requireTarget(id: string, other: string) {
@@ -241,16 +272,26 @@ export class SocialRooms extends GameRooms {
   }
 
   profileView(viewer: string, player: string): SocialProfile {
-    if (viewer !== player) this.requireReachable(viewer, player);
-    const { id, avatar, nickname } = this.store.data.profiles[player]!;
+    if (viewer !== player) this.requireProfileAccess(viewer, player);
+    const { id, avatar, avatarStyle, nickname } = this.store.data.profiles[player]!;
     const details = this.store.data.profileDetails?.[player];
-    const canSeeDetails = viewer === player || details?.share;
-    return {id, avatar, nickname,
+    const canSeeDetails = viewer === player || (details?.share && this.canReach(viewer, player));
+    const canSeeRecent = viewer === player || mutualFriend(this.store.data, viewer, player);
+    return {id, avatar, avatarStyle, nickname,
       ...(canSeeDetails && {
         details: details && {...details, ...(viewer !== player && {weeklyRanking:undefined})},
         statistics: this.store.data.statistics?.[player],
-        recentStats: this.store.data.matchProgress?.[player]?.summary,
+        ...(canSeeRecent && {recentStats: this.store.data.matchProgress?.[player]?.summary}),
       }),
+      ...((viewer === player || details?.showFollowCounts) && {followCounts:{
+        followers:this.store.followerCount(player),
+        following:Object.values(this.store.data.follows?.[player] ?? {}).filter(follow => follow.active).length,
+      }}),
+      ...(viewer !== player && {relationship:{
+        following:this.isFollowing(viewer, player),
+        canFollow:this.canFollow(viewer, player),
+        canRequestFriend:this.canReach(viewer, player),
+      }}),
       ...(this.watchableRoom(viewer, player) && {watchable:true}),
     };
   }
@@ -276,6 +317,21 @@ export class SocialRooms extends GameRooms {
     return room;
   }
 
+  private watchablePublicTables(viewer: string, friends: readonly {id: string}[]) {
+    const watchable: Record<string, string> = {};
+    if (this.roomFor(viewer) || this.queue.has(viewer)) return watchable;
+    for (const friend of friends) {
+      const room = this.watchableRoom(viewer, friend.id);
+      if (room && !room.code && room.searchSince !== undefined) watchable[room.id] = friend.id;
+    }
+    return watchable;
+  }
+
+  spectatorAudience(room: Room) {
+    return room.players.flatMap(seat => this.store.data.friends[seat.id] ?? [])
+      .filter(id => this.online(id) && !this.roomFor(id) && !this.queue.has(id));
+  }
+
   spectatorView(viewer: string, player: string): SpectatorView | undefined {
     const room = this.watchableRoom(viewer, player);
     const board = room && this.board(room, player);
@@ -283,11 +339,12 @@ export class SocialRooms extends GameRooms {
     const result = board.result;
     return {
       game:board.kind,
-      players:room.players.map(({id, nickname, avatar, bot}) => ({id,nickname,avatar,bot})),
-      turn:room.status === 'playing' && !board.roundResult ? board.turn : null,
+      players:room.players.map(({id, nickname, avatar, avatarStyle, bot}) => ({id,nickname,avatar,avatarStyle,bot})),
+      turn:board.kind !== 'goygoy' && room.status === 'playing' && !board.roundResult ? board.turn : null,
       ...(board.roundResult && !result && {roundComplete:true}),
       result:result ? {winners:result.winners, reason:result.reason} : null,
-      board:board.kind === 'renk' ? {top:{kind:board.top.kind, color:board.top.color, number:board.top.number}} : {
+      board:board.kind === 'goygoy' ? {situation:board.situation.text, phase:board.phase} :
+        board.kind === 'renk' ? {top:{kind:board.top.kind, color:board.top.color, number:board.top.number}} : {
         indicator:{color:board.indicator.color, number:board.indicator.number},
         discards:Object.fromEntries(Object.entries(board.discards).flatMap(([id, pile]) => {
           const tile = pile.at(-1);
@@ -314,6 +371,61 @@ export class SocialRooms extends GameRooms {
     if (!this.canReach(id, other)) throw new RuleError('player_not_found');
   }
 
+  private requireProfileAccess(id: string, other: string) {
+    this.requireTarget(id, other);
+    if (this.canReach(id, other) || this.hasFollowNotification(id, other) || this.isFollowing(id, other)) return;
+    if (this.store.requestSenders(id)?.has(other) || this.store.data.requests[id]?.includes(other)) return;
+    const room = this.roomFor(id);
+    if (!room || !this.tableMessages(room, id).some(message => message.author.id === other)) throw new RuleError('player_not_found');
+  }
+
+  private hasFollowNotification(id: string, other: string) {
+    return this.canSocialize(other) && Boolean(this.store.data.followNotifications?.[id]?.some(notice => notice.follower === other));
+  }
+
+  private isFollowing(id: string, other: string) {
+    return this.store.data.follows?.[id]?.[other]?.active === true;
+  }
+
+  private canFollow(id: string, other: string) {
+    return this.canSocialize(id) && this.canSocialize(other) && !this.blocked(id, other) &&
+      (this.canReach(id, other) || this.isFollowing(other, id));
+  }
+
+  private changeFollow(id: string, other: string, active: boolean) {
+    this.requireTarget(id, other);
+    const data = this.store.data;
+    const previous = data.follows?.[id]?.[other];
+    if ((previous?.active ?? false) === active) return false;
+    if (!active) {
+      this.store.setFollow(id, other, {...previous!, active:false});
+      return true;
+    }
+    if (!this.canFollow(id, other)) throw new RuleError('player_not_found');
+    const now = this.now();
+    const records = Object.entries(data.follows?.[id] ?? {});
+    const retained = records.filter(([, follow]) => follow.active || follow.lastNotified > now - day);
+    if (!(previous && previous.lastNotified > now - day) && retained.length >= maxFollows) throw new RuleError('rate_limit');
+    for (const [target, follow] of records) {
+      if (target !== other && !follow.active && follow.lastNotified <= now - day) this.store.setFollow(id, target);
+    }
+    const notify = !previous || previous.lastNotified <= now - day;
+    this.store.setFollow(id, other, {active:true, lastNotified:notify ? now : previous.lastNotified});
+    if (notify) {
+      const notifications = data.followNotifications ??= {};
+      const notices = (notifications[other] ?? []).filter(notice => notice.follower !== id);
+      notifications[other] = [{id:randomUUID(), follower:id, time:now, read:false}, ...notices.slice(0, maxFollowNotifications - 1)];
+    }
+    return true;
+  }
+
+  private readFollowNotification(id: string, notification: string) {
+    const notice = this.store.data.followNotifications?.[id]?.find(item => item.id === notification);
+    if (!notice || notice.read) return false;
+    notice.read = true;
+    return true;
+  }
+
   private newMessage(id: string, text: string, messages: Message[], replyTo?: string): Message {
     const now = this.now();
     const content = cleanMessage(text);
@@ -327,8 +439,8 @@ export class SocialRooms extends GameRooms {
   }
 
   private authoredMessage(id: string, text: string, now: number, replyTo?: string): Message {
-    const {nickname, avatar} = this.store.data.profiles[id]!;
-    return {id: randomUUID(), text, time: now, author: {id, nickname, avatar}, replyTo, reactions: {}};
+    const {nickname, avatar, avatarStyle} = this.store.data.profiles[id]!;
+    return {id: randomUUID(), text, time: now, author: {id, nickname, avatar, avatarStyle}, replyTo, reactions: {}};
   }
 
   private sendTable(id: string, text: string, replyTo?: string, prompt?: number) {
@@ -389,6 +501,7 @@ export class SocialRooms extends GameRooms {
 
   private addFriend(id: string, other: string) {
     const {friends, requests} = this.store.data;
+    if (!friends[id]?.includes(other) || !friends[other]?.includes(id)) this.store.track('friendship_formed', this.now());
     friends[id] = [...new Set([...(friends[id] ?? []), other])];
     friends[other] = [...new Set([...(friends[other] ?? []), id])];
     this.store.replaceRequests(id, (requests[id] ?? []).filter(user => user !== other));
@@ -420,12 +533,22 @@ export class SocialRooms extends GameRooms {
 
   private block(id: string, other: string) {
     if (this.store.data.blocks[id]?.includes(other)) return;
-    this.requireReachable(id, other);
+    this.requireProfileAccess(id, other);
     const {blocks, dm, recent} = this.store.data;
     blocks[id] = [...(blocks[id] ?? []), other];
     recent[id] = (recent[id] ?? []).filter(user => user !== other);
     recent[other] = (recent[other] ?? []).filter(user => user !== id);
     this.removeFriend(id, other);
+    this.store.setFollow(id, other);
+    this.store.setFollow(other, id);
+    const notices = this.store.data.followNotifications;
+    if (notices) {
+      for (const [recipient, follower] of [[id, other], [other, id]] as const) {
+        const remaining = notices[recipient]?.filter(notice => notice.follower !== follower);
+        if (remaining?.length) notices[recipient] = remaining;
+        else delete notices[recipient];
+      }
+    }
     delete dm[directKey(id, other)];
     const room = this.roomFor(id);
     if (room) this.reconcileChallenge(room);
@@ -442,7 +565,7 @@ export class SocialRooms extends GameRooms {
 
   private report(id: string, other: string, reason: string, messageId?: string) {
     if (messageId) this.requireTarget(id, other);
-    else this.requireReachable(id, other);
+    else this.requireProfileAccess(id, other);
     const room = this.roomFor(id);
     const direct = this.store.data.friends[id]?.includes(other) ? this.direct(id, other) : [];
     const table = room ? this.tableMessages(room, id) : [];
@@ -495,12 +618,19 @@ export class SocialRooms extends GameRooms {
     if (last) this.store.data.dmHidden[`${id}:${other}`] = last.time;
   }
 
+  friendActivityRecipients(id: string) {
+    const data = this.store.data;
+    if (!data.friendActivity?.[id] || !this.canSocialize(id)) return [];
+    return (data.friends[id] ?? []).filter(other => data.friendActivity?.[other] === true &&
+      !this.roomFor(other) && !this.queue.has(other) && this.online(other) && this.canSocialize(other) && mutualFriend(data, id, other));
+  }
+
   private invite(id: string, other: string) {
     this.requireFriend(id, other);
     const room = this.requireRoom(id);
     if (!room.code || room.status !== 'waiting' || room.players.length >= room.capacity) throw new RuleError('private_room_required');
     if (!this.online(other)) throw new RuleError('friend_offline');
-    this.pendingInvites.push({to: other, invite: {by: id, nickname: this.store.data.profiles[id]!.nickname, code: room.code}});
+    this.pendingInvites.push({to: other, invite: {by: id, nickname: this.store.data.profiles[id]!.nickname, code: room.code, roomId: room.id}});
   }
 
   protected override begin(room: Room) {

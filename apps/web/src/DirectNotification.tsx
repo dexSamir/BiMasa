@@ -130,7 +130,7 @@ function DirectToast({ notice, dismiss, open }: { notice: DirectNotice; dismiss:
     onFocus={() => setFocused(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false) }}>
     <span className="sr-only" role="status">{t('dmBrowserMessage', { name:notice.author.nickname })}</span>
     <button type="button" className="dm-toast-open" aria-label={t('dmOpen', { name:notice.author.nickname })} onClick={open}>
-      <Avatar size={32} animal={notice.author.avatar}/>
+      <Avatar size={32} animal={notice.author.avatar} appearance={notice.author.avatarStyle}/>
       <span><strong>{notice.author.nickname}</strong><small dir="auto">{notice.text}</small></span>
       <ChevronRight size={16} aria-hidden="true"/>
     </button>

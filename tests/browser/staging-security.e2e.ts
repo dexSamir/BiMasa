@@ -4,16 +4,12 @@ import {createServer} from '../../apps/server/src/server';
 import {createModeratorCredential} from '../../apps/server/src/moderation';
 
 const secret = 'independent browser fixture, synthetic session secret';
-const invite = 'independent synthetic staging invitation fixture';
 
-test('the invited guest can delete their local account and loses the session', async ({page}) => {
-  const app = await createServer({secret,betaInvite:invite});
+test('the public guest can delete their local account and loses the session', async ({page}) => {
+  const app = await createServer({secret});
   const origin = await app.listen({host:'127.0.0.1',port:0});
   try {
     const guest = () => page.request.post(origin + '/api/guest',{data:{adult:true}});
-    expect((await guest()).status()).toBe(403);
-    const admission = await page.request.post(origin + '/api/beta/access',{data:{invite}});
-    expect(admission.ok()).toBe(true);
     expect((await guest()).ok()).toBe(true);
     const identity = await (await page.request.get(origin + '/api/session')).json();
     expect(identity.profile.id).toBeTruthy();

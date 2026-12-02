@@ -168,7 +168,8 @@ export function registerModeration(app: FastifyInstance, options: {
         ageMs:Math.max(0,now()-report.created), assigned:report.assigned,
         status:report.resolved ? 'resolved' : report.escalated ? 'escalated' : 'open',
         severity:report.severity ?? 'standard',
-        nickname:profiles[report.player]?.nickname ?? '—',
+        nickname:report.contentId ? `Goygoy · ${report.contentId}` : profiles[report.player]?.nickname ?? '—',
+        contentId:report.contentId,
         suspension:suspensions[report.player] ?? null,
       })),
     };
@@ -206,6 +207,7 @@ export function registerModeration(app: FastifyInstance, options: {
       if (!authenticate(request)) return false;
       const report = store.data.reports.find(item => item.id === reportId);
       if (!report) return false;
+      if (report.contentId && ['suspend','ban','restore'].includes(action)) return 'content_report' as const;
       const time = now();
       const prior = store.data.suspensions[report.player];
       const temporaryUntil = time + (hours ?? 24) * 3600_000;
@@ -227,6 +229,7 @@ export function registerModeration(app: FastifyInstance, options: {
       return true;
     });
     if (changed === 'stronger_sanction') return reply.code(409).send({error:'stronger_sanction'});
+    if (changed === 'content_report') return reply.code(400).send({error:'invalid_action'});
     return changed ? {ok:true} : reply.code(404).send({error:'report_not_found'});
   });
 }

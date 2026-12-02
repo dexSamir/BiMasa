@@ -1,0 +1,95 @@
+import { expect, test } from '@playwright/test';
+import { addRenkPlayer, fitsViewport, room, type Player } from './helpers';
+
+test('follows, profile editing, and private themes work across devices', async ({browser, baseURL}) => {
+  const peers: Player[] = [];
+  try {
+    for (const name of ['Theme Host', 'Theme Guest']) {
+      const peer = await addRenkPlayer(browser, baseURL!, name);
+      peers.push(peer);
+      await peer.page.getByRole('dialog', {name:'Take a seat'}).getByRole('button', {name:'Close'}).click();
+    }
+    const [host, guest] = peers as [Player, Player];
+    const profileTrigger = host.page.getByRole('button', {name:'Theme Host · Profile'});
+    const profileEditor = host.page.getByRole('dialog', {name:'Profile'});
+    await profileTrigger.click();
+    await expect(profileEditor.getByRole('textbox', {name:'Nickname'})).toBeVisible();
+    for (const [width, height] of [[320,568], [390,844], [430,932], [844,390], [1280,900]] as const) {
+      await host.page.setViewportSize({width, height});
+      await fitsViewport(host.page);
+      expect(await profileEditor.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+    }
+    await profileEditor.getByRole('combobox', {name:'Character group'}).selectOption('space');
+    await profileEditor.getByRole('radio', {name:'Star', exact:true}).check({force:true});
+    await profileEditor.getByRole('button', {name:'Cancel', exact:true}).click();
+    expect(await host.page.request.get('/api/session').then(response => response.json())).toMatchObject({
+      profile:{avatar:host.wire.view.profile.avatar},
+    });
+    await profileTrigger.click();
+    await profileEditor.getByRole('combobox', {name:'Character group'}).selectOption('space');
+    await profileEditor.getByRole('radio', {name:'Star', exact:true}).check({force:true});
+    await profileEditor.getByText('Avatar appearance', {exact:true}).click();
+    await profileEditor.getByRole('combobox', {name:'Expression', exact:true}).selectOption('wink');
+    await profileEditor.getByRole('button', {name:'Save', exact:true}).click();
+    await expect(profileEditor).toBeHidden();
+    await host.wire.wait(view => view.profile.avatar === 'star' && view.profile.avatarStyle?.expression === 'wink');
+
+    expect(await host.wire.command({type:'room.create', game:'renk', mode:'duel', chat:true, language:'en'})).toEqual({ok:true});
+    const current = room(host.wire.view);
+    expect(await guest.wire.command({type:'room.join', code:current.code!, inviteRoom:current.id})).toEqual({ok:true});
+    await host.page.getByRole('button', {name:/Player options · Theme Guest|Open Theme Guest’s profile/}).click();
+    const peerProfile = host.page.getByRole('dialog', {name:/Theme Guest/});
+    await expect(peerProfile).toHaveAttribute('data-anchored', 'true');
+    await peerProfile.getByRole('button', {name:'Follow', exact:true}).click();
+    await expect(peerProfile.getByRole('button', {name:'Unfollow', exact:true})).toBeVisible();
+    await peerProfile.getByRole('button', {name:'Close', exact:true}).click();
+    await guest.wire.wait(view => view.followNotifications?.length === 1);
+    expect(guest.wire.view.friends).toEqual([]);
+    await expect(guest.page.getByRole('complementary', {name:'Follow notifications'})).toContainText('Theme Host started following you.');
+
+    await guest.page.reload();
+    await guest.page.getByRole('button', {name:'Friends · 1 unread update', exact:true}).first().click();
+    await expect(guest.page.getByRole('region', {name:'Follow notifications'})).toBeVisible();
+    await guest.page.getByRole('button', {name:'Follow back', exact:true}).click();
+    await guest.wire.wait(view => view.followNotifications?.[0]?.read === true && view.followNotifications[0].following);
+    await guest.page.getByText('Following', {exact:true}).click();
+    await expect(guest.page.getByRole('button', {name:'Theme Host', exact:true})).toBeVisible();
+    await guest.page.getByRole('dialog', {name:'Friends'}).getByRole('button', {name:'Close', exact:true}).click();
+
+    const savedThemes: string[] = [];
+    host.page.on('request', request => {
+      if (new URL(request.url()).pathname === '/api/profile/chat-theme') savedThemes.push(request.method());
+    });
+    const themeNames = ['BiMasa', 'Night', 'Lavender', 'Sunset', 'Ocean', 'Coffee', 'Cherry', 'Minimal'];
+    const palettes: string[][] = [];
+    const themeEditor = host.page.getByRole('dialog', {name:'Chat theme'});
+    const logBackground = (peer: Player) => peer.page.getByRole('log', {name:'Chat'}).evaluate(log => getComputedStyle(log).backgroundColor);
+    const untouched = await logBackground(guest);
+    for (const mode of ['dark', 'light']) {
+      if (mode === 'light') await host.page.getByRole('button', {name:'Switch to light theme'}).first().click();
+      await host.page.getByRole('button', {name:'Chat theme', exact:true}).click();
+      const colors: string[] = [];
+      for (const name of themeNames) {
+        await themeEditor.getByRole('radio', {name, exact:true}).check();
+        colors.push(await themeEditor.locator('.chat-theme-preview').evaluate(preview => getComputedStyle(preview).backgroundColor));
+      }
+      expect(new Set(colors).size).toBe(8);
+      palettes.push(colors);
+      expect(savedThemes).toEqual([]);
+      if (mode === 'dark') await themeEditor.getByRole('button', {name:'Cancel', exact:true}).click();
+    }
+    expect(palettes[0]).not.toEqual(palettes[1]);
+    await themeEditor.getByRole('radio', {name:'Ocean', exact:true}).check();
+    const currentUrl = host.page.url();
+    await themeEditor.getByRole('button', {name:'Apply', exact:true}).click();
+    await expect(themeEditor).toBeHidden();
+    expect(host.page.url()).toBe(currentUrl);
+    expect(savedThemes).toEqual(['POST']);
+    expect(await logBackground(guest)).toBe(untouched);
+    expect(await logBackground(host)).toBe(palettes[1]![4]);
+    await host.page.reload();
+    await expect.poll(() => logBackground(host)).toBe(palettes[1]![4]);
+  } finally {
+    for (const {context, wire} of peers) { wire.close(); await context.close(); }
+  }
+});

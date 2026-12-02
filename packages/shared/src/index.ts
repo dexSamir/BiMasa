@@ -1,10 +1,33 @@
 export const languages = ['tr', 'az', 'en'] as const;
 export type Language = typeof languages[number];
-export const avatars = ['fox', 'panda', 'owl', 'cat', 'bear', 'rabbit'] as const;
+export const avatarCategories = {
+  starters: ['fox', 'panda', 'owl', 'cat', 'bear', 'rabbit'],
+  animals: ['dog', 'raccoon', 'koala', 'sloth', 'otter', 'tiger', 'lion', 'zebra', 'giraffe', 'elephant', 'hippo', 'cow', 'pig', 'sheep', 'goat', 'deer', 'hedgehog', 'squirrel'],
+  birds: ['penguin', 'duck', 'chick', 'parrot', 'flamingo', 'eagle', 'toucan', 'peacock'],
+  water: ['frog', 'turtle', 'octopus', 'whale', 'shark', 'seahorse', 'jellyfish', 'crab'],
+  fantasy: ['dragon', 'unicorn', 'ghost', 'yeti', 'mushroom', 'slime', 'cyclops', 'bat'],
+  food: ['apple', 'avocado', 'strawberry', 'orange', 'lemon', 'peach', 'donut', 'cupcake'],
+  space: ['robot', 'antenna', 'rover', 'astronaut', 'alien', 'moon', 'planet', 'star'],
+} as const;
+export const avatars = [...avatarCategories.starters, ...avatarCategories.animals, ...avatarCategories.birds,
+  ...avatarCategories.water, ...avatarCategories.fantasy, ...avatarCategories.food, ...avatarCategories.space] as const;
 export type Avatar = typeof avatars[number];
-export type GameId = 'renk' | 'okey';
+export const avatarStyleOptions = {
+  background: ['natural', 'forest', 'clay', 'ocean', 'lavender', 'night', 'gold'],
+  pattern: ['plain', 'dots', 'rings'],
+  expression: ['classic', 'happy', 'wink', 'surprised'],
+  accessory: ['none', 'glasses', 'flower', 'bow', 'cap'],
+  frame: ['none', 'cream', 'lime', 'copper', 'silver'],
+} as const;
+export type AvatarStyle = {[Field in keyof typeof avatarStyleOptions]?: typeof avatarStyleOptions[Field][number]};
+export const profileBanners = ['none', 'linen', 'sunset', 'coast', 'night'] as const;
+export const profileBadges = ['firstMatch', 'firstWin'] as const;
+export const gameIds = ['renk', 'okey', 'goygoy'] as const;
+export type GameId = typeof gameIds[number];
+export const goygoyMinPlayers = 3;
+export const goygoyMaxPlayers = 8;
 export type ModeId = 'duel' | 'trio' | 'classic' | 'teams';
-export type MatchLength = 'quick' | 'standard';
+export type MatchLength = 'quick' | 'standard' | 'extended';
 export type QueueOptions = {
   game: GameId;
   mode: ModeId;
@@ -13,9 +36,22 @@ export type QueueOptions = {
   challenges?: boolean;
   language: Language;
   length?: MatchLength;
+  beginner?: boolean;
 };
 export const profileTones = ['forest', 'clay', 'slate'] as const;
 export const playStyles = ['casual', 'competitive', 'social'] as const;
+export const chatThemePresets = ['bimasa', 'night', 'lavender', 'sunset', 'ocean', 'coffee', 'cherry', 'minimal'] as const;
+export const chatThemePatterns = ['plain', 'dots', 'lines'] as const;
+export const chatBubbleStyles = ['rounded', 'compact'] as const;
+export type ChatTheme = {
+  preset: typeof chatThemePresets[number];
+  background?: string;
+  incoming?: string;
+  outgoing?: string;
+  accent?: string;
+  pattern?: typeof chatThemePatterns[number];
+  bubble?: typeof chatBubbleStyles[number];
+};
 export type ProfileDetails = {
   bio: string;
   interests: string[];
@@ -24,10 +60,20 @@ export type ProfileDetails = {
   playStyle?: typeof playStyles[number];
   tone: typeof profileTones[number];
   share: boolean;
+  showFollowCounts?: boolean;
+  banner?: typeof profileBanners[number];
+  badge?: typeof profileBadges[number];
   weeklyRanking?: boolean;
 };
 export type MatchStatistics = {played: number; wins: number};
 export type PlayerStatistics = Partial<Record<GameId, MatchStatistics>>;
+export function earnedProfileBadges(stats?: PlayerStatistics): typeof profileBadges[number][] {
+  const rows = Object.values(stats ?? {});
+  return [
+    ...(rows.some(game => game.played > 0) ? ['firstMatch'] as const : []),
+    ...(rows.some(game => game.wins > 0) ? ['firstWin'] as const : []),
+  ];
+}
 export type RecentMatchStats = {
   since: number;
   friendMatches: number;
@@ -41,21 +87,24 @@ export type ActivityView = {
   weekly: {
     start: number;
     enabled: boolean;
-    rows: Array<{player: Pick<Profile, 'id' | 'nickname' | 'avatar'>; stats: MatchStatistics; games: PlayerStatistics; self: boolean}>;
+    rows: Array<{player: PlayerIdentity; stats: MatchStatistics; games: PlayerStatistics; self: boolean}>;
   };
 };
-export type SocialProfile = Pick<Profile, 'id' | 'nickname' | 'avatar'> & {
+export type SocialProfile = PlayerIdentity & {
   details?: ProfileDetails;
   statistics?: PlayerStatistics;
   recentStats?: RecentMatchStats;
   watchable?: true;
+  relationship?: {following: boolean; canFollow: boolean; canRequestFriend: boolean};
+  followCounts?: {followers: number; following: number};
 };
-export type Profile = { id: string; nickname: string; avatar: Avatar; language: Language; recentAllowed?: boolean };
+export type Profile = { id: string; nickname: string; avatar: Avatar; avatarStyle?: AvatarStyle; language: Language; recentAllowed?: boolean; chatTheme?: ChatTheme };
+export type PlayerIdentity = Pick<Profile, 'id' | 'nickname' | 'avatar' | 'avatarStyle'>;
 export type SessionResponse = {profile: Profile | null; authMode: 'local' | 'supabase'};
-export type Seat = Pick<Profile, 'id' | 'nickname' | 'avatar'> & { bot: boolean; connected: boolean; ready: boolean; reconnectUntil?: number };
+export type Seat = PlayerIdentity & { bot: boolean; connected: boolean; ready: boolean; reconnectUntil?: number };
 export type Message = {
   id: string;
-  author: Pick<Profile, 'id' | 'nickname' | 'avatar'>;
+  author: PlayerIdentity;
   text: string;
   time: number;
   replyTo?: string;
@@ -101,19 +150,33 @@ export type AftergameChallenge = {
   reveal?: {guess: number; preference: number};
   choiceCounts?: number[];
 };
-export type Friend = Pick<Profile, 'id' | 'nickname' | 'avatar'> & { connected: boolean };
+export type Friend = PlayerIdentity & { connected: boolean };
 export type FriendRequest = { player: Friend; incoming: boolean };
+export type FollowNotification = {
+  id: string;
+  follower: PlayerIdentity;
+  time: number;
+  read: boolean;
+  following: boolean;
+  canFollow: boolean;
+};
 export type Color = 'red' | 'yellow' | 'green' | 'blue';
 export type TileColor = 'red' | 'yellow' | 'blue' | 'black';
 export type Card = { id: string; color: Color | null; kind: 'number' | 'skip' | 'reverse' | 'draw2' | 'wild' | 'wild4'; number?: number };
 export type Tile = { id: string; color: TileColor | null; number: number | null; joker?: boolean };
 export type GameResult = { winners: string[]; scores: Record<string, number>; reason: 'finish' | 'draw' | 'abandoned'; roundWinner?: string };
+export type CompletedTableResult = { game: GameId; version: number; result: GameResult; players: PlayerIdentity[] };
 export type CardAction =
   | {type:'play'; id:string; color?:Color; declare?:boolean}
   | {type:'chooseColor'; color:Color}
   | {type:'draw'|'pass'|'declare'|'catch'|'accept'|'challenge'};
 export type TileAction = {type:'draw'|'take'} | {type:'discard'|'finish'; id:string} | {type:'indicator'};
-export type GameAction = CardAction | TileAction;
+export type GoygoyRating = {entry: string; rating: number | null};
+export type GoygoyAction =
+  | {type: 'goygoy.submit'; card: string}
+  | {type: 'goygoy.vote'; ratings: GoygoyRating[]}
+  | {type: 'goygoy.ready'};
+export type GameAction = CardAction | TileAction | GoygoyAction;
 export type TableMove = {
   version: number;
   action: GameAction['type'] | 'deal' | 'unoPenalty';
@@ -183,22 +246,40 @@ export type OkeyView = GameBase & {
   winningHand?: OkeyWinningHand;
   drawCause?: 'empty_stock' | 'no_stock_progress';
 };
-export type GameView = RenkView | OkeyView;
+export type GoygoyText = {tr: string; en: string};
+export type GoygoyMeme = {id: string; asset: string; caption: GoygoyText};
+export type GoygoyEntry = {id: string; meme: GoygoyMeme};
+export type GoygoyScoredEntry = GoygoyEntry & {owner: string; score: number; votes: number; qualified: boolean};
+export type GoygoyView = GameBase & {
+  kind: 'goygoy';
+  phase: 'selection' | 'voting' | 'results';
+  rounds: number;
+  situation: {id: string; text: GoygoyText};
+  hand: GoygoyMeme[];
+  entries: GoygoyEntry[];
+  eligible: string[];
+  completed: string[];
+  history: Array<{situation: {id: string; text: GoygoyText}; entries: GoygoyScoredEntry[]}>;
+};
+export type GameView = RenkView | OkeyView | GoygoyView;
 export type SpectatorView = {
   game: GameId;
-  players: Array<Pick<Seat, 'id' | 'nickname' | 'avatar' | 'bot'>>;
+  players: Array<PlayerIdentity & Pick<Seat, 'bot'>>;
   turn: string | null;
   result: Pick<GameResult, 'winners' | 'reason'> | null;
   roundComplete?: true;
   lastMove?: Pick<TableMove, 'action'> & {actor: string};
   board: {top: Pick<Card, 'kind' | 'color' | 'number'>} |
-    {indicator: Pick<Tile, 'color' | 'number'>; discards: Record<string, Pick<Tile, 'color' | 'number'>>};
+    {indicator: Pick<Tile, 'color' | 'number'>; discards: Record<string, Pick<Tile, 'color' | 'number'>>} |
+    {situation: GoygoyText; phase: GoygoyView['phase']};
 };
 export type RoomView = QueueOptions & {
+  directChallenge?: boolean;
   id: string;
   code: string | null;
   capacity: number;
   matchmaking?: boolean;
+  searchSince?: number;
   host: string;
   practice: boolean;
   casualRestart?: boolean;
@@ -206,6 +287,10 @@ export type RoomView = QueueOptions & {
   groupRequeueVotes?: string[];
   switchVotes?: Record<string, GameId>;
   switchPollUntil?: number;
+  switchPollGame?: GameId;
+  switchGames?: GameId[];
+  idleMinutes?: number;
+  completedResult?: CompletedTableResult;
   previousInterruption?: {game: GameId; scores: Record<string, number>};
   promptHidden?: boolean;
   status: 'waiting' | 'ready' | 'playing' | 'aftergame';
@@ -219,6 +304,7 @@ export type RoomView = QueueOptions & {
   typing: string[];
   deadline: number | null;
   turnDurationMs?: number;
+  turnVersion?: number;
   rackKey?: string;
   rematch: string[];
   prompt: number | null;
@@ -229,30 +315,44 @@ export type RoomView = QueueOptions & {
   revengeVote?: string;
   awards: Record<string, number>;
 };
+export type ChallengePreview = { game: GameId; openSeats: number };
+
+export type PublicTable = { id: string; game: GameId; beginner?: boolean; humans: number; openSeats: number; status: 'waiting' | 'ready' | 'playing' };
 export type SessionView = {
   serverNow: number;
+  sequence?: number;
+  publicWatches?: Record<string, string>;
   profile: Profile;
   online: number;
   queue: (QueueOptions & { since: number }) | null;
+  practiceSearch?: { available: boolean };
+  friendActivityEnabled?: boolean;
   room: RoomView | null;
   friends: Friend[];
   requests: FriendRequest[];
   recent: Friend[];
   unread: Record<string, number>;
   mutedDirect?: string[];
+  followNotifications?: FollowNotification[];
 };
 export type Command =
-  | ({ type: 'queue.join' | 'room.create' | 'room.practice' } & QueueOptions)
+  | ({ type: 'queue.join' | 'room.create' | 'room.practice' | 'room.challenge' } & QueueOptions)
   | { type: 'queue.cancel' | 'room.leave' | 'room.ready' | 'room.start' | 'room.bot.add' | 'room.bot.fill' | 'room.rematch' | 'room.next' | 'chat.typing' | 'prompt.dismiss' | 'prompt.clear' | 'room.continue' | 'room.requeue' | 'room.stay' }
+  | { type: 'queue.practice'; keepSearching: boolean }
+  | { type: 'queue.resume' | 'queue.standard' }
+  | { type: 'room.public.join'; roomId: string }
   | { type: 'room.bot.remove'; bot: string }
-  | { type: 'room.challenges'; enabled: boolean }
+  | { type: 'room.challenges' | 'friend.activity'; enabled: boolean }
   | { type: 'room.spectators'; roomId: string; enabled: boolean }
-  | { type: 'room.join'; code: string; viaLink?: boolean; inviteRoom?: string }
+  | { type: 'room.join'; code: string; viaLink?: boolean; inviteRoom?: string; directChallenge?: boolean }
   | { type: 'room.switch'; game: GameId; stay?: boolean; poll?: number }
   | { type: 'game.action'; roomId: string; version: number; actionId: string; action: GameAction }
+  | { type: 'goygoy.report'; card: string }
   | { type: 'chat.send'; text: string; replyTo?: string; prompt?: number }
   | { type: 'chat.react'; message: string; reaction: string }
   | { type: 'social.react'; player: string; reaction: TableReaction['reaction'] }
+  | { type: 'social.follow' | 'social.unfollow'; player: string }
+  | { type: 'social.notification.read'; notification: string }
   | { type: 'social.like' | 'friend.request' | 'friend.accept' | 'friend.remove' | 'social.block' | 'social.mute' | 'dm.hide' | 'friend.invite'; player: string }
   | { type: 'dm.read'; player: string; message: string }
   | { type: 'dm.mute'; player: string; muted: boolean }
@@ -265,15 +365,22 @@ export type Command =
   | { type: 'revenge.nominate'; player: string }
   | { type: 'award.send'; player: string; award: number }
   | { type: 'dm.send'; player: string; text: string; replyTo?: string }
-  | { type: 'analytics'; name: 'landing_visit' | 'game_selected' };
+  | { type: 'analytics'; name: 'landing_visit' | 'game_selected' | 'invitation_shared' | 'pwa_install_accepted' | 'first_match_started' | 'first_match_completed' };
 export type Ack = { ok: true } | { ok: false; error: string };
 export type DirectView = { player: string; messages: Message[] };
 export type DirectNotice = Pick<Message, 'id' | 'author' | 'text'>;
-export type Invite = { by: string; nickname: string; code: string };
+export type Invite = { by: string; nickname: string; code: string; roomId: string };
+export type FriendActivity = { player: string; game: GameId; expires: number };
 export const seatCount: Record<ModeId, number> = {duel: 2, trio: 3, classic: 4, teams: 4};
+
+export function roomResultPlayers(room: Pick<RoomView, 'board' | 'completedResult' | 'players'>) {
+  const { board, completedResult } = room;
+  return board && completedResult?.game === board.kind && completedResult.version === board.version ? completedResult.players : room.players;
+}
 
 export function lobbyCanStart(room: Pick<RoomView, 'game' | 'mode' | 'capacity' | 'players'>) {
   const fixed = room.game === 'okey' || room.mode === 'teams'
-  return room.players.length >= (fixed ? room.capacity : 2) && room.players.length <= room.capacity &&
+  const minimum = fixed ? room.capacity : room.game === 'goygoy' ? goygoyMinPlayers : 2
+  return room.players.length >= minimum && room.players.length <= room.capacity &&
     room.players.every(player => player.connected)
 }

@@ -22,9 +22,6 @@ export function validateProduction(
   if (!httpsAddress(deploymentOrigin(env), true)) {
     throw new Error('Production requires an exact HTTPS PUBLIC_ORIGIN without a path or trailing slash.');
   }
-  if ((env.BETA_INVITE?.trim().length ?? 0) < 24 || (env.BETA_INVITE?.trim().length ?? 0) > 256) {
-    throw new Error('Production requires BETA_INVITE with 24–256 characters.');
-  }
   if (!moderators.some(({role}) => role === 'admin')) {
     throw new Error('Production requires a named moderator admin.');
   }

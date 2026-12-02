@@ -260,3 +260,8 @@
 
 .card-hand .piece-parked { visibility: hidden; }
 .renk-table .pending-discard { position: relative; z-index: 4; }
+
+.avatar-clock[data-urgent] svg { stroke-width: 3.5; }
+@media (prefers-reduced-motion: no-preference) {
+  .table-surface .spatial-seats li { transition: border-color 140ms ease, box-shadow 140ms ease; }
+}

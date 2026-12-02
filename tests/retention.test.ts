@@ -137,7 +137,9 @@ describe('friend spectator projection', () => {
         type:'game.action', roomId:f.room.id, version:f.room.match!.version, actionId:randomUUID(), action:move,
       });
       if (board.legal.includes('draw')) action({type:'draw'});
-      const tile = f.rooms.view(f.room, turn).board!.hand[0]!;
+      const current = f.rooms.view(f.room, turn).board;
+      if (current?.kind !== 'okey') throw new Error('Expected an Okey board');
+      const tile = current.hand[0]!;
       action({type:'discard', id:tile.id});
       const result = f.rooms.spectatorView(watcher, host)!;
       expect(result.lastMove).toEqual({actor:turn, action:'discard'});
@@ -153,4 +155,26 @@ describe('friend spectator projection', () => {
     f.store.data.blocks[guest] = [watcher];
     expect(f.rooms.spectatorView(watcher, host)).toBeUndefined();
   });
+});
+
+it('lists only public matchmaking summaries and grants spectate references only after unanimous consent', () => {
+  const f = fixture(Date.parse('2026-11-30T12:00:00Z'));
+  const [host, guest, stranger, watcher] = f.ids;
+  f.friends(watcher, host);
+  f.rooms.command(host, {type:'room.leave'});
+  f.rooms.command(guest, {type:'room.leave'});
+  const options = {game:'renk', mode:'duel', chat:true, language:'tr'} as const;
+  f.rooms.command(host, {type:'queue.join', ...options});
+  const table = f.rooms.roomFor(host)!;
+  expect(f.rooms.publicTables()).toEqual([{id:table.id, game:'renk', humans:1, openSeats:1, status:'waiting'}]);
+  f.rooms.command(guest, {type:'room.public.join', roomId:table.id});
+  f.rooms.command(host, {type:'room.ready'});
+  f.rooms.command(guest, {type:'room.ready'});
+  f.rooms.command(host, {type:'room.spectators', roomId:table.id, enabled:true});
+  expect(f.rooms.session(watcher).publicWatches).toBeUndefined();
+  f.rooms.command(guest, {type:'room.spectators', roomId:table.id, enabled:true});
+  expect(f.rooms.session(watcher).publicWatches).toEqual({[table.id]:host});
+  expect(f.rooms.session(stranger).publicWatches).toBeUndefined();
+  f.rooms.command(guest, {type:'room.spectators', roomId:table.id, enabled:false});
+  expect(f.rooms.session(watcher).publicWatches).toBeUndefined();
 });

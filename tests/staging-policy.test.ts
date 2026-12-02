@@ -6,12 +6,12 @@ const admins: ModeratorAccount[] = [{id:'fixture',name:'Test',role:'admin',crede
 const production = {
   NODE_ENV:'production', PUBLIC_ORIGIN:'https://staging.example.test',
   DATABASE_URL:'postgresql://localhost/fixture',
-  BETA_INVITE:'this-is-a-synthetic-invitation-fixture',
 };
 
 describe('production startup policy', () => {
-  it('permits guest-only staging and local development', () => {
+  it('permits public guests in production and ignores obsolete invite settings during the transition', () => {
     expect(() => validateProduction(production, admins)).not.toThrow();
+    expect(() => validateProduction({...production,BETA_INVITE:'legacy'}, admins)).not.toThrow();
     expect(() => validateProduction({NODE_ENV:'development'}, [])).not.toThrow();
   });
 
@@ -28,7 +28,6 @@ describe('production startup policy', () => {
   it.each([
     ['PUBLIC_ORIGIN','https://staging.example.test/join'],
     ['PUBLIC_ORIGIN','http://staging.example.test'],
-    ['BETA_INVITE','short'],
     ['DATABASE_URL',undefined],
   ])('fails when %s has unsupported configuration', (name,value) => {
     expect(() => validateProduction({...production,[name]:value}, admins)).toThrow(name);

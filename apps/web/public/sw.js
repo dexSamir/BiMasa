@@ -1,0 +1,56 @@
+const cacheName = 'bimasa-static-v2'
+const offlinePage = '/offline.html'
+const maxStaticEntries = 65
+const versionedAsset = /^\/assets\/[\w-]+-[\w-]{8,}\.(?:js|css|woff2)$/
+const assetTypes = { script: /javascript/, style: /text\/css/, font: /font|octet-stream/ }
+
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(cacheName).then(cache =>
+    cache.add(new Request(offlinePage, { cache:'reload', credentials:'omit' }))))
+})
+
+self.addEventListener('activate', event => {
+  event.waitUntil(Promise.all([
+    self.registration.navigationPreload?.enable().catch(() => {}),
+    caches.keys().then(keys => Promise.all(keys
+      .filter(key => key.startsWith('bimasa-static-') && key !== cacheName)
+      .map(key => caches.delete(key)))),
+  ]))
+})
+
+async function loadStatic(request) {
+  let cache
+  try {
+    cache = await caches.open(cacheName)
+    const cached = await cache.match(request)
+    if (cached) return cached
+  } catch { /* Cache storage is optional. */ }
+  const response = await fetch(request)
+  if (cache && response.ok && !response.redirected && response.type === 'basic' &&
+      /\bimmutable\b/.test(response.headers.get('Cache-Control') ?? '') &&
+      assetTypes[request.destination].test(response.headers.get('Content-Type') ?? '')) {
+    try {
+      await cache.put(request, response.clone())
+      const entries = (await cache.keys()).filter(entry => new URL(entry.url).pathname !== offlinePage)
+      await Promise.all(entries.slice(0, Math.max(0, entries.length - maxStaticEntries)).map(entry => cache.delete(entry)))
+    } catch { /* A full or unavailable cache cannot prevent a game from opening. */ }
+  }
+  return response
+}
+
+self.addEventListener('fetch', event => {
+  const request = event.request
+  const url = new URL(request.url)
+  if (request.method !== 'GET' || url.origin !== self.location.origin) return
+  if (request.mode === 'navigate' && (url.pathname === '/' || url.pathname === '/masa')) {
+    event.respondWith((async () => {
+      try {
+        return await event.preloadResponse ?? await fetch(request)
+      } catch {
+        return (await caches.match(offlinePage, { cacheName })) ?? Response.error()
+      }
+    })())
+  } else if (!url.search && assetTypes[request.destination] && versionedAsset.test(url.pathname)) {
+    event.respondWith(loadStatic(request))
+  }
+})

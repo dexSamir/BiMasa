@@ -12,8 +12,10 @@ test('UNO parks a submitted card through a slow server response and returns it o
     }
     const [local, other] = peers;
     let reject = true;
+    let sendFrame: ((frame: string) => void) | undefined;
     await local.page.routeWebSocket('**/socket.io/**', client => {
       const server = client.connectToServer();
+      sendFrame = frame => client.send(frame);
       client.onMessage(raw => {
         const wrapped = typeof raw === 'string' ? /^(42\d+)(\[.*)$/.exec(raw) : null;
         if (!wrapped || !wrapped[2].includes('"game.action"')) {
@@ -55,6 +57,7 @@ test('UNO parks a submitted card through a slow server response and returns it o
     await expect(hand).toBeVisible();
     expect(renkBoard(local.wire.view).version).toBe(version);
 
+    const staleSession = `42${JSON.stringify(['session', local.wire.view])}`;
     reject = false;
     await local.page.evaluate(() => {
       document.body.dataset.localPlayFlights = '0';
@@ -82,6 +85,13 @@ test('UNO parks a submitted card through a slow server response and returns it o
     await expect(hand).toHaveCount(0);
     await expect(parked).toHaveCount(0);
     await expect(local.page.locator('body')).toHaveAttribute('data-local-play-flights', '0');
+
+    // Deliver the previous projection twice after its successor committed.
+    sendFrame!(staleSession);
+    sendFrame!(staleSession);
+    await local.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(pile.locator(`[data-discard-id="${candidate.id}"]`)).toBeVisible();
+    await expect(hand).toHaveCount(0);
   } finally {
     for (const peer of peers) { peer.wire.close(); await peer.context.close(); }
   }

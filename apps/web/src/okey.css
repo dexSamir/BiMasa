@@ -208,3 +208,40 @@
   .okey-center { align-self: start; translate: 0 -18px; }
   .okey-reveal { bottom: 58px; }
 }
+
+.okey-practice-guide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem .75rem;
+  margin-block: .55rem;
+  padding: .5rem .65rem;
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+  background: var(--surface);
+}
+.okey-practice-guide p {
+  flex: 1 1 220px;
+  margin: 0;
+  font-size: .85rem;
+}
+.okey-practice-tools { flex-wrap: wrap; }
+.okey-table [data-guide-target],
+.okey-rack [data-guide-target],
+.rack-tile-face[data-meld] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.rack-tile-face[data-meld] { position: relative; }
+.okey-meld-number {
+  position: absolute;
+  right: .08rem;
+  bottom: .08rem;
+  padding: 0 .16rem;
+  border-radius: .2rem;
+  background: #182f27;
+  color: #f6f4df;
+  font-size: .66rem;
+  font-weight: 800;
+}
+.okey-tile[data-unavailable] { filter: saturate(.65); }

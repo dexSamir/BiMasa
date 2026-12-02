@@ -1,22 +1,24 @@
-import {createHash, randomInt, randomUUID, timingSafeEqual} from 'node:crypto';
+import {randomInt, randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {existsSync} from 'node:fs';
+import {isIP} from 'node:net';
 import {resolve} from 'node:path';
 import {setImmediate as nextTurn} from 'node:timers/promises';
-import Fastify, {LogController} from 'fastify';
+import Fastify, {LogController, type FastifyRequest} from 'fastify';
 import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import {Server as SocketServer} from 'socket.io';
 import {createClient} from '@supabase/supabase-js';
-import {avatars, type Ack, type GameView} from '../../../packages/shared/src/index';
+import {avatarCategories, earnedProfileBadges, type Ack, type GameView} from '../../../packages/shared/src/index';
 import {RuleError, type GamePlugin} from '../../../packages/game-core/src/index';
-import {commandSchema, guestSchema, profileSchema, visitSchema} from './protocol';
+import {challengePreviewSchema, chatThemeSchema, commandSchema, guestSchema, profileSchema, visitSchema} from './protocol';
 import {activityView} from './retention';
 import {gameDriver} from './game-room';
 import {cleanMessage, SocialRooms} from './social';
 import type {Room} from './rooms';
 import {renk} from '../../../packages/game-renk/src/index';
 import {okey} from '../../../packages/game-okey/src/index';
+import {goygoy, type GoygoyTiming} from '../../../packages/game-goygoy/src/index';
 import {Store, type SocialData} from './store';
 import {playerSessions, providerMarker, registerAccounts, sessionCookie} from './accounts';
 import {registerModeration, type ModeratorAccount} from './moderation';
@@ -33,10 +35,11 @@ export type ServerOptions = {
   webRoot?: string;
   secure?: boolean;
   trustProxy?: string;
+  renderEdge?: boolean;
   grace?: number;
   now?: () => number;
   turnMs?: number;
-  betaInvite?: string;
+  goygoyTiming?: GoygoyTiming;
   betaFeedback?: boolean;
   riskVerification?: boolean;
   observe?: PerformanceObserver;
@@ -46,6 +49,12 @@ export type ServerOptions = {
 };
 
 export async function createServer(options: ServerOptions) {
+  function visitorAddress(request: FastifyRequest) {
+    // Render's public Cloudflare ingress overwrites this header. Other deployments
+    // keep Fastify's explicit proxy trust configuration.
+    const edge = options.renderEdge && request.headers['cf-connecting-ip'];
+    return typeof edge === 'string' && isIP(edge) ? edge : request.ip;
+  }
   const app = Fastify({
     bodyLimit: 16_384,
     trustProxy: options.trustProxy ?? false,
@@ -62,18 +71,8 @@ export async function createServer(options: ServerOptions) {
   });
   const authMode = authentication ? 'supabase' : 'local';
   const now = options.now ?? Date.now;
-  const betaCookie = 'bimasa_beta';
-  const digest = (value: string) => createHash('sha256').update(value).digest();
-  const betaDigest = options.betaInvite ? digest(options.betaInvite) : undefined;
-  if (options.betaInvite && options.betaInvite.length < 24) throw new Error('BETA_INVITE requires at least 24 characters.');
-  function betaAllowed(cookieValue: string | undefined) {
-    if (!betaDigest) return true;
-    if (!cookieValue) return false;
-    const signed = app.unsignCookie(cookieValue);
-    const [version, expiry] = signed.value?.split('.') ?? [];
-    return signed.valid && version === betaDigest.toString('hex') && Number(expiry) > now();
-  }
-  const rooms: SocialRooms = new SocialRooms(store, now, options.grace, {renk: measuredGame(renk), okey: measuredGame(okey)}, options.turnMs);
+  const rooms: SocialRooms = new SocialRooms(store, now, options.grace,
+    {renk: measuredGame(renk), okey: measuredGame(okey), goygoy: measuredGame(goygoy)}, options.turnMs, options.goygoyTiming);
   rooms.riskVerification = options.riskVerification === true;
   const requests = new Map<string, {count: number; expiry: number}>();
 
@@ -176,7 +175,7 @@ export async function createServer(options: ServerOptions) {
   }
   function activeSocket(id: string) {
     const socket = io.sockets.sockets.get(id);
-    if (socket && (!sessions.active(socket.data.profileId,socket.data.sessionId,socket.data.expires) || !betaAllowed(socket.data.betaCookie))) {
+    if (socket && !sessions.active(socket.data.profileId,socket.data.sessionId,socket.data.expires)) {
       socket.emit('session_expired');
       socket.disconnect(true);
       return undefined;
@@ -184,15 +183,46 @@ export async function createServer(options: ServerOptions) {
     return socket;
   }
 
+  let lobby = rooms.publicTables();
+  let lobbyStamp = JSON.stringify(lobby);
+  let practiceOffers = new Set<string>();
+  let sessionSequence = 0;
   const publish = (audience: Iterable<string> = clients.keys()) => {
+    const nextLobby = rooms.publicTables();
+    const nextStamp = JSON.stringify(nextLobby);
+    if (nextStamp !== lobbyStamp) {
+      lobby = nextLobby;
+      lobbyStamp = nextStamp;
+      for (const [id, sockets] of clients) {
+        if (rooms.roomFor(id) || rooms.queue.has(id)) continue;
+        for (const socketId of sockets) {
+          const socket = activeSocket(socketId);
+          if (!socket) continue;
+          socket.emit('lobby', lobby);
+          socket.data.lobbyStamp = lobbyStamp;
+        }
+      }
+    }
+    const offers = new Set([...rooms.practiceSearches.keys()].filter(id => rooms.practiceMatchAvailable(id)));
+    const recipients = new Set(audience);
+    for (const id of offers) if (!practiceOffers.has(id)) recipients.add(id);
+    for (const id of practiceOffers) if (!offers.has(id)) recipients.add(id);
+    practiceOffers = offers;
     const started = observe && performance.now();
-    for (const id of audience) {
+    const sequence = ++sessionSequence;
+    for (const id of recipients) {
       const sockets = clients.get(id);
       if (!sockets?.size) continue;
       const active = [...sockets].map(activeSocket).filter(socket => socket !== undefined);
       if (!active.length) continue;
-      const view = rooms.session(id);
-      for (const socket of active) socket.emit('session', view);
+      const view = {...rooms.session(id), sequence};
+      for (const socket of active) {
+        if (!view.room && !view.queue) {
+          if (socket.data.lobbyStamp !== lobbyStamp) socket.emit('lobby', lobby);
+          socket.data.lobbyStamp = lobbyStamp;
+        } else delete socket.data.lobbyStamp;
+        socket.emit('session', view);
+      }
     }
     scheduleUnoActions();
     measure('broadcast', started);
@@ -252,11 +282,9 @@ export async function createServer(options: ServerOptions) {
 
   io.use((socket, next) => {
     const session = sessionFor(app.parseCookie(socket.request.headers.cookie ?? '')[sessionCookie]);
-    if (!betaAllowed(app.parseCookie(socket.request.headers.cookie ?? '')[betaCookie])) return next(new Error('beta_required'));
     if (storageFailed) return next(new Error('storage_unavailable'));
     if (!session) return next(new Error('unauthorized'));
     socket.data.profileId = session.profile.id;
-    socket.data.betaCookie = app.parseCookie(socket.request.headers.cookie ?? '')[betaCookie];
     socket.data.sessionId = session.id;
     socket.data.expires = session.expires;
     next();
@@ -281,6 +309,9 @@ export async function createServer(options: ServerOptions) {
       app.log.error(error);
       socket.disconnect(true);
     });
+    socket.on('clock', (reply: unknown) => {
+      if (typeof reply === 'function' && activeSocket(socket.id) && !limited(`clock:${id}`, 8, 25_000)) reply(now());
+    });
     socket.on('command', async (payload: unknown, acknowledgement: unknown) => {
       if (typeof acknowledgement !== 'function') return;
       const ack = (result: Ack) => {
@@ -288,7 +319,7 @@ export async function createServer(options: ServerOptions) {
         (acknowledgement as (result: Ack) => void)(result);
         measure('ack', started);
       };
-      if (!sessions.active(socket.data.profileId,socket.data.sessionId,socket.data.expires) || !betaAllowed(socket.data.betaCookie)) {
+      if (!sessions.active(socket.data.profileId,socket.data.sessionId,socket.data.expires)) {
         ack({ok:false,error:'unauthorized'});
         activeSocket(socket.id);
         return;
@@ -298,7 +329,8 @@ export async function createServer(options: ServerOptions) {
       const parsed = commandSchema.safeParse(payload);
       measure('validation', validation);
       if (!parsed.success) return ack({ok: false, error: 'invalid_payload'});
-      if (parsed.data.type === 'room.join' && limited(`code:${id}`, 12, 60_000)) return ack({ok: false, error: 'rate_limit'});
+      if (parsed.data.type === 'friend.invite' && limited(`friend-invite:${id}:${parsed.data.player}`, 2, 60_000)) return ack({ok:false,error:'rate_limit'});
+      if ((parsed.data.type === 'room.join' || parsed.data.type === 'room.public.join') && limited(`code:${id}`, 12, 60_000)) return ack({ok: false, error: 'rate_limit'});
       try {
         await initialized;
         if (parsed.data.type === 'analytics') {
@@ -308,7 +340,6 @@ export async function createServer(options: ServerOptions) {
         }
         function requireConnection() {
           if (!socket.connected || !sessions.active(socket.data.profileId,socket.data.sessionId,socket.data.expires) || !clients.get(id)?.has(socket.id)) throw new RuleError('offline');
-          if (!betaAllowed(socket.data.betaCookie)) throw new RuleError('beta_required');
         }
         const command = parsed.data;
         if (command.type === 'game.action') {
@@ -321,16 +352,29 @@ export async function createServer(options: ServerOptions) {
         }
         await serialize(async () => {
           requireConnection();
-          const cohort = new Set([id, ...((rooms.roomFor(id)?.players ?? []).map(player => player.id))]);
+          const previousRoom = rooms.roomFor(id);
+          const cohort = new Set([id, ...(previousRoom?.players.map(player => player.id) ?? [])]);
           if ('player' in command) cohort.add(command.player);
           const mutating = observe && performance.now();
           const result = rooms.command(id, command);
           measure('mutation', mutating);
-          if (command.type === 'dm.read' && result === false) return;
-          for (const player of rooms.roomFor(id)?.players ?? []) cohort.add(player.id);
+          if (result === false && ['dm.read', 'social.follow', 'social.unfollow', 'social.notification.read', 'goygoy.report'].includes(command.type)) return;
+          const currentRoom = rooms.roomFor(id);
+          for (const player of currentRoom?.players ?? []) cohort.add(player.id);
+          if (command.type === 'room.spectators' && currentRoom) {
+            for (const friend of rooms.spectatorAudience(currentRoom)) cohort.add(friend);
+          }
           // Typing and avatar reactions only update ephemeral room signals.
           if (command.type !== 'chat.typing' && command.type !== 'social.react') await persist();
           publish(cohort);
+          if (command.type === 'queue.join' && !previousRoom && rooms.roomFor(id)?.status === 'waiting') {
+            for (const friend of rooms.friendActivityRecipients(id)) {
+              if (limited(`friend-search:${id}:${friend}`, 1, 300_000)) continue;
+              for (const socketId of clients.get(friend) ?? []) {
+                activeSocket(socketId)?.emit('friendActivity', {player:id, game:command.game, expires:now() + 120_000});
+              }
+            }
+          }
           for (const {to, invite} of rooms.takeInvites()) {
             for (const socketId of clients.get(to) ?? []) activeSocket(socketId)?.emit('invite', invite);
           }
@@ -389,11 +433,6 @@ export async function createServer(options: ServerOptions) {
     if (request.method !== 'GET' && !allowedOrigin(request.headers.origin, request.headers.host)) {
       return reply.code(403).send({error: 'invalid_origin'});
     }
-    const path = request.url.split('?')[0];
-    const publicApi = path === '/api/health' || path === '/api/ready' || path === '/api/config' || path === '/api/beta/access' || path.startsWith('/api/mod/');
-    if (path.startsWith('/api/') && !publicApi && !betaAllowed(request.cookies[betaCookie])) {
-      return reply.code(403).send({error: 'beta_required'});
-    }
   });
 
   app.get('/api/health', async (_request, reply) => reply.code(storageFailed ? 503 : 200).send({ok: !storageFailed}));
@@ -403,17 +442,7 @@ export async function createServer(options: ServerOptions) {
   });
   app.get('/api/config', async (_request, reply) => {
     reply.header('Cache-Control', 'no-store');
-    return {authMode, supabase: options.supabase, beta: {enabled: Boolean(betaDigest), admitted: betaAllowed(_request.cookies[betaCookie]), feedback: options.betaFeedback === true}};
-  });
-  app.post('/api/beta/access', async (request, reply) => {
-    if (!betaDigest) return reply.code(404).send({error: 'not_found'});
-    if (limited(`beta:${request.ip}`, 8, 60_000)) return reply.code(429).send({error: 'rate_limit'});
-    const input = z.object({invite: z.string().trim().min(1).max(256)}).safeParse(request.body);
-    if (!input.success || !timingSafeEqual(digest(input.data.invite), betaDigest)) return reply.code(403).send({error:'beta_required'});
-    const maxAge = 7 * 86_400;
-    return reply.setCookie(betaCookie, `${betaDigest.toString('hex')}.${now() + maxAge * 1000}`, {
-      path: '/', signed: true, httpOnly: true, secure: options.secure, sameSite: 'lax', maxAge,
-    }).header('Cache-Control', 'no-store').send({ok:true});
+    return {authMode, publicOrigin: options.publicOrigin, supabase: options.supabase, beta: {feedback: options.betaFeedback === true}};
   });
   app.post('/api/beta/feedback', async (request, reply) => {
     if (!options.betaFeedback) return reply.code(404).send({error:'not_found'});
@@ -423,7 +452,7 @@ export async function createServer(options: ServerOptions) {
     const input = betaFeedbackInput.safeParse(request.body);
     if (!input.success) return reply.code(400).send({error:'invalid_feedback'});
     return serialize(async () => {
-      if (!betaAllowed(request.cookies[betaCookie]) || profileFor(request.cookies[sessionCookie])?.id !== profile.id) {
+      if (profileFor(request.cookies[sessionCookie])?.id !== profile.id) {
         return reply.code(403).send({error:'unauthorized'});
       }
       const time = now();
@@ -449,11 +478,11 @@ export async function createServer(options: ServerOptions) {
       return {ok:true};
     });
   });
-  app.get('/api/presence', async () => ({online: rooms.connected.size}));
+  app.get('/api/presence', async () => ({online: rooms.connected.size, tables: lobby}));
   app.post('/api/visit', async (request, reply) => {
     const parsed = visitSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({error: 'invalid_payload'});
-    if (!limited(`visit:${request.ip}`, 100, 60_000)) {
+    if (!limited(`visit:${visitorAddress(request)}`, 100, 60_000)) {
       if ('event' in parsed.data) recordVisit(parsed.data.event);
       else {
         recordVisit('landing_visit');
@@ -481,7 +510,7 @@ export async function createServer(options: ServerOptions) {
         return {profile: active, authMode};
       });
     }
-    if (limited(`guest:${request.ip}`, 15, 60_000)) return reply.code(429).send({error: 'rate_limit'});
+    if (limited(`guest:${visitorAddress(request)}`, 15, 60_000)) return reply.code(429).send({error: 'rate_limit'});
     let providerId: string | undefined;
     let providerSession: string | undefined;
     let providerVerified = false;
@@ -509,8 +538,8 @@ export async function createServer(options: ServerOptions) {
       }
       let profile = linkedId ? store.data.profiles[linkedId] : existing;
       if (!profile) {
-        const choice = randomInt(avatars.length);
-        profile = {id: randomUUID(), nickname: `${descriptors[randomInt(descriptors.length)]} ${animals[choice]}`, avatar: avatars[choice]!, language: 'tr'};
+        const choice = randomInt(avatarCategories.starters.length);
+        profile = {id: randomUUID(), nickname: `${descriptors[randomInt(descriptors.length)]} ${animals[choice]}`, avatar: avatarCategories.starters[choice]!, language: 'tr'};
         store.data.profiles[profile.id] = profile;
         if (providerId) store.data.authUsers[providerId] = profile.id;
       }
@@ -526,6 +555,23 @@ export async function createServer(options: ServerOptions) {
         path: '/', httpOnly: true, secure: options.secure, signed: true, sameSite: 'lax', maxAge,
       }).header('Cache-Control', 'no-store');
       return {profile, authMode};
+    });
+  });
+  app.post('/api/challenge/preview', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const viewer = profileFor(request.cookies[sessionCookie]);
+    if (!viewer) return reply.code(401).send({error:'unauthorized'});
+    if (limited(`challenge-preview:${viewer.id}`, 30, 60_000)) return reply.code(429).send({error:'rate_limit'});
+    const input = challengePreviewSchema.safeParse(request.body);
+    if (!input.success) return reply.code(404).send({error:'invite_invalid'});
+    return serialize(async () => {
+      if (profileFor(request.cookies[sessionCookie])?.id !== viewer.id) return reply.code(401).send({error:'unauthorized'});
+      try {
+        return rooms.challengePreview(viewer.id, input.data.code, input.data.roomId);
+      } catch (error) {
+        if (!(error instanceof RuleError)) throw error;
+        return reply.code(409).send({error:error.code});
+      }
     });
   });
   app.get('/api/activity', async (request, reply) => {
@@ -545,6 +591,14 @@ export async function createServer(options: ServerOptions) {
       return view ?? reply.code(404).send({error:'watchUnavailable'});
     });
   });
+  app.get('/api/following', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return serialize(async () => {
+      const viewer = profileFor(request.cookies[sessionCookie]);
+      if (!viewer) return reply.code(401).send({error:'unauthorized'});
+      return {players:rooms.followingProfiles(viewer.id)};
+    });
+  });
   app.get<{Params: {player: string}}>('/api/profile/:player', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     return serialize(async () => {
@@ -556,6 +610,21 @@ export async function createServer(options: ServerOptions) {
         if (error instanceof RuleError) return reply.code(404).send({error: 'player_not_found'});
         throw error;
       }
+    });
+  });
+  app.post('/api/profile/chat-theme', async (request, reply) => {
+    const profile = profileFor(request.cookies[sessionCookie]);
+    if (!profile) return reply.code(401).send({error:'unauthorized'});
+    const parsed = chatThemeSchema.safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({error:'invalid_profile'});
+    if (limited(`chat-theme:${profile.id}`, 20, 60_000)) return reply.code(429).send({error:'rate_limit'});
+    return serialize(async () => {
+      if (profileFor(request.cookies[sessionCookie])?.id !== profile.id) return reply.code(401).send({error:'unauthorized'});
+      profile.chatTheme = parsed.data;
+      await persist();
+      publish([profile.id]);
+      reply.header('Cache-Control', 'no-store');
+      return {profile, authMode};
     });
   });
   app.post('/api/profile', async (request, reply) => {
@@ -585,11 +654,14 @@ export async function createServer(options: ServerOptions) {
     }
     return serialize(async () => {
       if (profileFor(request.cookies[sessionCookie])?.id !== profile.id) return reply.code(401).send({error:'unauthorized'});
+      if (cleaned?.badge && !earnedProfileBadges(store.data.statistics?.[profile.id]).includes(cleaned.badge)) {
+        return reply.code(400).send({error:'invalid_profile'});
+      }
       Object.assign(profile, identity);
       if (cleaned) (store.data.profileDetails ??= {})[profile.id] = cleaned;
       const room = rooms.roomFor(profile.id);
       const seat = room && rooms.members(room, profile.id);
-      if (seat) Object.assign(seat, {nickname: profile.nickname, avatar: profile.avatar});
+      if (seat) Object.assign(seat, {nickname: profile.nickname, avatar: profile.avatar, avatarStyle: profile.avatarStyle});
       await persist();
       publish();
       reply.header('Cache-Control', 'no-store');
@@ -635,12 +707,16 @@ export async function createServer(options: ServerOptions) {
     commit: write => serialize(async () => {const result = write(); await persist(); publish(); return result;}),
     disconnect: player => {for (const id of clients.get(player) ?? []) activeSocket(id);},
     leave: player => rooms.leave(player),
-    eraseRoomMessages: player => {
+    eraseRoomPlayerData: player => {
       for (const room of rooms.rooms.values()) {
         room.messages = room.messages.filter(message => message.author.id !== player).map(message => ({
           ...message, reactions:Object.fromEntries(Object.entries(message.reactions)
             .map(([reaction, ids]) => [reaction,ids.filter(id => id !== player)])),
         }));
+        if (room.completedResult) {
+          room.completedResult.players = room.completedResult.players.map(identity =>
+            identity.id === player ? {id:player,nickname:'—',avatar:'owl'} : identity);
+        }
         for (const mapping of [room.likedBy,room.mutedBy]) {
           delete mapping[player];
           for (const [owner, ids] of Object.entries(mapping)) mapping[owner] = ids.filter(id => id !== player);
@@ -675,21 +751,23 @@ export async function createServer(options: ServerOptions) {
       root,
       preCompressed: true,
       setHeaders: (reply, file) => {
-        if (file.startsWith(resolve(root, 'assets') + '/')) {
+        if (file.startsWith(resolve(root, 'assets') + '/') || file.startsWith(resolve(root, 'goygoy', 'v1') + '/')) {
           reply.header('Cache-Control', 'public, max-age=31536000, immutable');
+        } else if (file === resolve(root, 'sw.js') || file === resolve(root, 'index.html')) {
+          reply.header('Cache-Control', 'no-cache');
         }
       },
     });
     app.setNotFoundHandler((request, reply) => {
-      if (request.method === 'GET' && request.headers.accept?.includes('text/html') && !request.url.startsWith('/api/')) {
-        return reply.sendFile('index.html', {cacheControl: false});
+      if (request.method === 'GET' && request.headers.accept?.includes('text/html') && !request.url.startsWith('/api/') && !request.url.startsWith('/assets/')) {
+        return reply.header('Cache-Control', 'no-cache').sendFile('index.html', {cacheControl: false});
       }
       return reply.code(404).send({error: 'not_found'});
     });
   }
 
   const roomStamp = (room: Room) => [
-    room.status, room.match?.version, room.deadline, room.players.length,
+    room.status, room.match?.version, room.deadline, room.players.length, room.switchPollUntil,
     room.updated, Object.keys(room.typingUntil).length,
   ].join(':');
 

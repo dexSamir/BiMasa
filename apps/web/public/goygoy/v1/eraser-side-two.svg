@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 192" width="320" height="192">
+<rect width="320" height="192" rx="18" fill="#efd1c2"/>
+<path d="M0 158q80-20 160 0t160-7v41H0Z" fill="#d7a493"/>
+<path d="M63 14 49 10 44 36m225-18 11 16-9 17" fill="none" stroke="#172b28" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(54 18) rotate(-9 88 75)">
+<path d="M34 144q4-55 54-54t54 54q-49 22-108 0Z" fill="#bdc27b" stroke="#172b28" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M46 61 32 31m99 30 13-29" fill="none" stroke="#172b28" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="31" cy="27" rx="8" ry="8" fill="#cce1a2" stroke="#172b28" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="145" cy="27" rx="8" ry="8" fill="#cce1a2" stroke="#172b28" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M41 64Q40 29 88 28t47 36Q128 96 88 113 48 104 41 64Z" fill="#bdc27b" stroke="#172b28" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M83 39l5-4 6 4-6 5Z" fill="#f2e0a5" stroke="#172b28" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="69" cy="62" rx="9" ry="11" fill="#fff3db" stroke="#172b28" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="108" cy="62" rx="9" ry="11" fill="#fff3db" stroke="#172b28" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="88" cy="85" rx="9" ry="10" fill="#172b28" stroke="#172b28" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(217 69) rotate(13 36 36) scale(1.08)"><path d="M8 40 51 18l14 13-43 23Z" fill="#929cab" stroke="#172b28" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 40v9l14 14 43-24v-8L22 54Z" fill="#c3b0a0" stroke="#172b28" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="m24 22 9-6m-19 14 6-2m33-18 8-4m-7 48 9-5" fill="none" stroke="#172b28" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

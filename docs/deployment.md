@@ -3,7 +3,7 @@
 Deploy on a persistent Node.js 22.13+ service supporting WebSocket upgrades. Use one application process and terminate HTTPS at a trusted reverse proxy. Keep Fastify and the browser on the same public origin, including `/api` and `/socket.io`.
 
 1. Install and build with `npm ci` and `npm run build`.
-2. Set `NODE_ENV=production`, `PUBLIC_ORIGIN`, a random `SESSION_SECRET` of at least 32 characters, and optionally `PORT`. Provision named operators using `MODERATOR_ACCOUNTS` and configure `BETA_INVITE` for an invited cohort. See [moderation operations](v2/MODERATION_OPERATIONS.md).
+2. Set `NODE_ENV=production`, `PUBLIC_ORIGIN`, a random `SESSION_SECRET` of at least 32 characters, and optionally `PORT`. Provision named operators using `MODERATOR_ACCOUNTS`. Public guests confirm their age before creating an identity. See [moderation operations](v2/MODERATION_OPERATIONS.md).
 3. Set `DATABASE_URL` after following the [database provisioning guide](database.md), or mount a writable, private persistent volume at `BIMASA_DATA_DIR` for the local storage backend. Point `TRUST_PROXY` only at a known proxy address or subnet when client-address rate limiting is needed behind it.
 4. Start with `npm start`. Probe `GET /api/health`. Configure the proxy to forward WebSocket upgrade headers and to allow idle connections past the Socket.IO ping cycle. Serve the app over HTTPS with no intermediate CDN cache on session and chat endpoints.
 5. Open two independent browser profiles, verify a private Renk table and an Okey practice hand, then verify restart recovery. Use a separate test project for OAuth and database smoke tests.

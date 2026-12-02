@@ -26,6 +26,8 @@
 .aftergame-actions .aftergame-leave { width: auto; padding-inline: 7px; gap: 5px; font-size: 13px; white-space: nowrap; }
 .aftergame-result-link { justify-self: start; }
 .aftergame-options .quiet-button { justify-content: flex-start; gap: 9px; text-align: start; }
+.aftergame-options .quiet-button small { display: block; font-weight: 550; }
+.table-idle-note { color: var(--muted); font-size: .75rem; margin: 2px 0 0; }
 .aftergame-results .winning-rack { margin-block: 16px 0; }
 
 .aftergame-layout .room-chat.aftergame-chat {
@@ -100,3 +102,25 @@ button.aftergame-participant:hover { background: var(--panel); }
   .aftergame-chat .chat-heading { min-height: 44px; }
   .aftergame-layout .room-chat.aftergame-chat .chat-log { min-height: min(35dvh, 280px); max-height: min(47dvh, 400px); }
 }
+
+.rematch-readiness {
+  color: var(--muted);
+  font-size: .78rem;
+}
+.rematch-readiness ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rematch-readiness li {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: .2rem .45rem;
+  border: 1px solid var(--border);
+  border-radius: .4rem;
+}
+.rematch-readiness li[data-ready] { color: var(--text); }
+.rematch-readiness p { margin: .2rem 0 0; }

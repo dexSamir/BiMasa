@@ -7,8 +7,11 @@ import {recordPerformance, type PerformanceObserver} from './performance-metrics
 const formatVersion = 2;
 const postgresOids = { bigint: 20, smallint: 21, text: 25 } as const;
 
-type StableData = Pick<SocialData, 'profiles' | 'authUsers' | 'friends' | 'blocks'>;
-type ProfileRow = Omit<Profile, 'recentAllowed'> & { recent_allowed: boolean | null };
+type ProfilePreferences = Pick<Profile, 'avatarStyle' | 'chatTheme'>;
+type StableProfile = Omit<Profile, keyof ProfilePreferences>;
+type StableData = Pick<SocialData, 'authUsers' | 'friends' | 'blocks'> & {profiles: Record<string, StableProfile>};
+type RuntimeData = Partial<SocialData> & {profilePreferences?: Record<string, ProfilePreferences>};
+type ProfileRow = Omit<StableProfile, 'recentAllowed'> & { recent_allowed: boolean | null };
 type AuthRow = { identity: string; player_id: string };
 type FriendshipRow = { first_id: string; second_id: string; first_position: number; second_position: number };
 type BlockRow = { blocker_id: string; blocked_id: string; position: number };
@@ -259,17 +262,27 @@ export async function openPostgres(url: string, ca?: string, observe?: Performan
     async load() {
       await pending;
       if (runtimePayload === undefined) return undefined;
-      const runtime = JSON.parse(runtimePayload) as Partial<SocialData>;
+      const {profilePreferences, ...runtime} = JSON.parse(runtimePayload) as RuntimeData;
       if (connections === undefined) return runtime;
-      return { ...runtime, ...JSON.parse(connections) as StableData };
+      const stable = JSON.parse(connections) as StableData;
+      const profiles = Object.fromEntries(Object.entries(stable.profiles).map(([id, profile]) => [
+        id, {...profile, ...profilePreferences?.[id]},
+      ]));
+      return {...runtime, ...stable, profiles};
     },
 
     async save(data) {
       if (closing) throw new Error('BiMasa database is closing.');
       const started = observe && performance.now();
       const { profiles, authUsers, friends, blocks, ...runtime } = data;
-      const encoded = JSON.stringify(runtime);
-      const stable = JSON.stringify({ profiles, authUsers, friends, blocks });
+      const stableProfiles: StableData['profiles'] = {};
+      const profilePreferences: NonNullable<RuntimeData['profilePreferences']> = {};
+      for (const [id, {avatarStyle, chatTheme, ...profile}] of Object.entries(profiles)) {
+        stableProfiles[id] = profile;
+        if (avatarStyle || chatTheme) profilePreferences[id] = {avatarStyle, chatTheme};
+      }
+      const encoded = JSON.stringify({...runtime, ...(Object.keys(profilePreferences).length && {profilePreferences})});
+      const stable = JSON.stringify({ profiles:stableProfiles, authUsers, friends, blocks });
       if (observe && started !== undefined) {
         recordPerformance(observe, {kind: 'serialize', ms: performance.now() - started, bytes: Buffer.byteLength(encoded)});
       }

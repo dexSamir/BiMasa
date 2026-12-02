@@ -106,8 +106,12 @@ function renderReport(report, operator) {
   hours.setAttribute('aria-label',labels.hours)
   const controls = node('div')
   controls.className = 'controls'
-  const actions = operator.role === 'triage' ? ['assign','escalate'] :
-    ['assign','escalate','resolve','suspend',...(operator.role === 'admin' ? ['ban','restore'] : [])]
+  const actions = ['assign','escalate']
+  if (operator.role !== 'triage') actions.push('resolve')
+  if (operator.role !== 'triage' && !report.contentId) {
+    actions.push('suspend')
+    if (operator.role === 'admin') actions.push('ban','restore')
+  }
   for (const kind of actions) controls.append(action(labels[kind], async () => {
     if (kind !== 'assign' && !note.value.trim()) throw new Error(labels.noteRequired)
     if (kind === 'ban' && !window.confirm(labels.confirmBan)) return

@@ -257,29 +257,23 @@ test('UNO bot wins hold the last card through points rounds and match completion
     await page.getByRole('dialog', { name:'Take a seat' }).getByRole('button', { name:'Close' }).click();
     await page.setViewportSize({ width: 390, height: 844 });
     await observeFlights(page);
+    const player = wire.view.profile.id;
+    const fixture = await page.request.post('/__fixtures/uno-bot-finish', { data:{player} });
+    expect(fixture.status()).toBe(204);
     expect(await wire.command({ type:'room.practice', game:'renk', mode:'duel', chat:false, language:'en', length:'standard' })).toEqual({ ok:true });
     await observeAudio(page);
 
-    for (let round = 0; round < 8; round++) {
+    for (let round = 0; round < 2; round++) {
       const start = renkBoard(wire.view);
-      for (let step = 0; step < 300 && !renkBoard(wire.view).roundResult; step++) {
-        const board = renkBoard(wire.view);
-        if (board.turn === wire.view.profile.id) {
-          if (board.declarationUntil && Date.now() < board.declarationUntil) {
-            await page.waitForTimeout(board.declarationUntil - Date.now() + 25);
-            continue;
-          }
-          const action = board.legal.includes('draw') ? { type:'draw' } as const
-            : board.legal.includes('pass') ? { type:'pass' } as const : planMove(board);
-          expect(await wire.command({ type:'game.action', roomId:room(wire.view).id, version:board.version, actionId:randomUUID(), action })).toEqual({ ok:true });
-        }
-        await wire.wait(value => (value.room?.board?.version ?? 0) > board.version);
-      }
+      expect(start.turn).toBe(player);
+      expect(await wire.command({ type:'game.action', roomId:room(wire.view).id, version:start.version,
+        actionId:randomUUID(), action:{type:'draw'} })).toEqual({ ok:true });
 
-      const ending = renkBoard(wire.view);
+      const ending = renkBoard(await wire.wait(value => Boolean(value.room?.board?.roundResult)));
       const bot = room(wire.view).players.find(seat => seat.bot)!;
       expect(ending.roundResult?.winners).toEqual([bot.id]);
       expect(ending.scores[bot.id]).toBeGreaterThan(start.scores[bot.id]);
+      expect(Boolean(ending.result)).toBe(round === 1);
       expect(room(wire.view).status).toBe(ending.result ? 'aftergame' : 'playing');
       await expect(page.locator('[data-result-pending=true] .target-pile .renk-card')).toHaveAttribute('data-discard-id', ending.top.id);
       if (round === 0) {

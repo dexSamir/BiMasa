@@ -76,7 +76,7 @@ export function SpectatorPreview({ player }: { player: string }) {
 }
 
 function PublicTable({ view }: { view: SpectatorView }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const who = (id: string) => view.players.find(player => player.id === id)?.nickname ?? ''
   const winnerNames = view.result?.winners.map(who).filter(Boolean)
   const result = view.result && (winnerNames?.length ? t(winnerNames.length === 1 ? 'winner' : 'winners',
@@ -85,17 +85,19 @@ function PublicTable({ view }: { view: SpectatorView }) {
     [piece.color && t(piece.color), piece.number === null ? '★' : piece.number].filter(value => value !== null && value !== undefined).join(' · ')
   return <div className="spectator-board">
     <header><span>{t('watchReadOnly')}</span><strong>{t(view.game)}</strong></header>
-    <p role="status">{result || (view.turn ? t('otherTurn', {name:who(view.turn)}) : t('watchRoundComplete'))}</p>
+    <p role="status">{result || ('phase' in view.board ? t(`goygoyPhase_${view.board.phase}`) :
+      view.turn ? t('otherTurn', {name:who(view.turn)}) : t('watchRoundComplete'))}</p>
     <ul className="spectator-seats">
       {view.players.map(player => <li key={player.id} data-turn={view.turn === player.id || undefined}>
-        <Avatar animal={player.avatar} size={25}/>
+        <Avatar animal={player.avatar} appearance={player.avatarStyle} size={25}/>
         <span>{player.nickname}{player.bot && <small> · {t('bot')}</small>}</span>
       </li>)}
     </ul>
     <dl className="spectator-piles">
       {'top' in view.board ? <div><dt>{t('watchPublicCard')}</dt>
         <dd>{face(view.board.top)}{view.board.top.kind !== 'number' && <> {t(`watchCard_${view.board.top.kind}`)}</>}</dd></div>
-        : <>
+        : 'situation' in view.board ? <div><dt>{t('goygoySituation')}</dt>
+          <dd>{view.board.situation[i18n.language === 'en' ? 'en' : 'tr']}</dd></div> : <>
           <div><dt>{t('indicator')}</dt><dd>{face(view.board.indicator)}</dd></div>
           {Object.entries(view.board.discards).map(([id, tile]) => <div key={id}>
             <dt>{t('watchPublicTile', {name:who(id)})}</dt><dd>{face(tile)}</dd>

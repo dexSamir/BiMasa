@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {describe, expect, it} from 'vitest';
+import {createModeratorCredential} from '../apps/server/src/moderation';
 import {createServer} from '../apps/server/src/server';
 import type {Room} from '../apps/server/src/rooms';
 import type {SocialData} from '../apps/server/src/store';
@@ -7,38 +8,66 @@ import {renk} from '../packages/game-renk/src/index';
 import type {Profile} from '../packages/shared/src';
 
 const secret = 'isolated synthetic test signing secret with adequate length';
-const invite = 'isolated synthetic beta invitation for tests';
-const anotherInvite = 'replacement synthetic beta invitation for tests';
 const guest = {method: 'POST', url: '/api/guest', payload: {adult: true}} as const;
 
-describe('staging beta security', () => {
-  it('issues a secure invitation grant and rejects it after expiry and rotation', async () => {
-    let time = 1_000_000;
-    const app = await createServer({secret, betaInvite:invite, now:() => time, secure:true, publicOrigin:'https://staging.example.test'});
-    const rotated = await createServer({secret, betaInvite:anotherInvite, now:() => time});
+describe('public guest access', () => {
+  it('opens without an invitation and restores the signed identity even with an obsolete cookie', async () => {
+    const credential = await createModeratorCredential('independent synthetic public-access moderator');
+    const app = await createServer({secret, betaFeedback:true, secure:true, publicOrigin:'https://staging.example.test',
+      moderatorAccounts:[{id:'reviewer',name:'Fixture reviewer',role:'admin',credential}]});
     try {
       expect((await app.inject('/api/ready')).json()).toEqual({ready:true});
-      expect((await app.inject(guest)).statusCode).toBe(403);
-      const accepted = await app.inject({method:'POST',url:'/api/beta/access',payload:{invite}});
-      const grant = accepted.cookies[0];
-      expect(grant).toMatchObject({name:'bimasa_beta',secure:true,httpOnly:true});
-      const headers = {cookie:grant.name + '=' + grant.value};
-      expect((await app.inject({...guest,headers})).statusCode).toBe(200);
-      expect((await rotated.inject({...guest,headers})).statusCode).toBe(403);
-      time += 7 * 86_400_000;
-      expect((await app.inject({...guest,headers})).statusCode).toBe(403);
+      expect((await app.inject('/api/config')).json().beta).toEqual({feedback:true});
+      expect((await app.inject('/api/session')).json().profile).toBeNull();
+      expect((await app.inject({...guest,payload:{adult:false}})).json().error).toBe('adult_required');
+      expect((await app.inject({...guest,url:'/api/beta/access'})).statusCode).toBe(404);
+
+      const created = await app.inject(guest);
+      expect(created.statusCode).toBe(200);
+      expect(created.cookies).toHaveLength(1);
+      const session = created.cookies[0]!;
+      expect(session).toMatchObject({name:'bimasa_session',secure:true,httpOnly:true,sameSite:'Lax'});
+      const cookie = `bimasa_session=${session.value}`;
+      const expired = encodeURIComponent(app.signCookie('obsolete-invite.1'));
+      for (const headers of [{cookie}, {cookie:`${cookie}; bimasa_beta=${expired}`}]) {
+        expect((await app.inject({url:'/api/session',headers})).json().profile.id).toBe(created.json().profile.id);
+        expect((await app.inject({url:'/api/mod/reports',headers})).statusCode).toBe(401);
+      }
+      expect((await app.inject({url:'/api/session',headers:{cookie:`bimasa_beta=${expired}`}})).json().profile).toBeNull();
     } finally {
       await app.close();
-      await rotated.close();
     }
   });
 
-  it('limits repeated invalid invite attempts independently of guest identity', async () => {
-    const app = await createServer({secret,betaInvite:invite});
+  it('throttles guest creation without interrupting returning sessions', async () => {
+    let time = 1_000_000;
+    const app = await createServer({secret,now:() => time});
     try {
-      const request = {method:'POST',url:'/api/beta/access',payload:{invite:'wrong fixture'}} as const;
-      for (let attempt = 0; attempt < 8; attempt++) expect((await app.inject(request)).statusCode).toBe(403);
-      expect((await app.inject(request)).statusCode).toBe(429);
+      const first = await app.inject(guest);
+      expect(first.statusCode).toBe(200);
+      for (let attempt = 1; attempt < 15; attempt++) expect((await app.inject(guest)).statusCode).toBe(200);
+      const limited = await app.inject(guest);
+      expect(limited.statusCode).toBe(429);
+      expect(limited.json().error).toBe('rate_limit');
+      const spoofed = await app.inject({...guest,headers:{'cf-connecting-ip':'198.51.100.1','x-forwarded-for':'198.51.100.2'}});
+      expect(spoofed.statusCode).toBe(429);
+      const resumed = await app.inject({...guest,headers:{cookie:`bimasa_session=${first.cookies[0]!.value}`}});
+      expect(resumed.json().profile.id).toBe(first.json().profile.id);
+      time += 60_000;
+      expect((await app.inject(guest)).statusCode).toBe(200);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('keeps visitor buckets distinct behind the Render public edge', async () => {
+    const app = await createServer({secret,renderEdge:true});
+    const visitor = (ip: string, claimedIp = '198.51.100.1') =>
+      app.inject({...guest,headers:{'cf-connecting-ip':ip,'x-forwarded-for':claimedIp}});
+    try {
+      for (let attempt = 0; attempt < 15; attempt++) expect((await visitor('203.0.113.1')).statusCode).toBe(200);
+      expect((await visitor('203.0.113.1','198.51.100.2')).statusCode).toBe(429);
+      expect((await visitor('203.0.113.2')).statusCode).toBe(200);
     } finally {
       await app.close();
     }
@@ -94,6 +123,7 @@ describe('aftergame beta survey', () => {
       const cookie = (id: string) => 'bimasa_session=' + encodeURIComponent(app.signCookie(id + '.' + (now+10000)));
       const submit = (id: string, resultVersion: number) => app.inject({method:'POST',url:'/api/beta/feedback',
         headers:{cookie:cookie(id)},payload:{kind:'survey',roomId:room.id,resultVersion,answers:{controls:false}}});
+      expect((await app.inject({method:'POST',url:'/api/beta/feedback',payload:{kind:'feedback',text:'Fixture feedback'}})).statusCode).toBe(401);
       expect((await submit(outsider.id,11)).statusCode).toBe(403);
       expect((await submit(a.id,10)).statusCode).toBe(409);
       expect((await submit(a.id,11)).statusCode).toBe(200);

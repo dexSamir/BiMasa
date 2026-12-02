@@ -10,6 +10,7 @@ export type Report = {
   id: string;
   reporter: string;
   player: string;
+  contentId?: string;
   reason: string;
   created: number;
   evidence: Pick<Message, 'id' | 'text' | 'time'> | null;
@@ -23,6 +24,8 @@ export type Suspension = { until: number | null; reason: string; created: number
 export type AnalyticsEvent = { name: string; time: number; match?: string };
 export type PlayerSession = {player:string; created:number; expires:number; providerSession?:string};
 export type ModeratorSession = {id:string; operator:string; fingerprint:string; created:number; expires:number};
+type Follow = {active: boolean; lastNotified: number};
+type StoredFollowNotification = {id: string; follower: string; time: number; read: boolean};
 export type SocialData = {
   profiles: Record<string, Profile>;
   profileDetails?: Record<string, ProfileDetails>;
@@ -36,11 +39,14 @@ export type SocialData = {
   rooms: Room[];
   blocks: Record<string, string[]>;
   friends: Record<string, string[]>;
+  follows?: Record<string, Record<string, Follow>>;
+  followNotifications?: Record<string, StoredFollowNotification[]>;
   requests: Record<string, string[]>;
   recent: Record<string, string[]>;
   dm: Record<string, Message[]>;
   dmRead: Record<string, number>;
   dmMuted?: Record<string, true>;
+  friendActivity?: Record<string, true>;
   dmHidden: Record<string, number>;
   reports: Report[];
   suspensions: Record<string, Suspension>;
@@ -65,12 +71,54 @@ function empty(): SocialData {
 export class Store {
   readonly data: SocialData;
   private readonly incomingRequests = new Map<string, Set<string>>();
+  private readonly followers = new Map<string, Set<string>>();
 
   constructor(private readonly path?: string, initial?: Partial<SocialData>) {
     const previous: Partial<SocialData> = initial ?? (path && existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {});
     this.data = { ...empty(), ...previous };
     for (const [sender, recipients] of Object.entries(this.data.requests)) {
       for (const recipient of recipients) this.indexRequest(sender, recipient);
+    }
+    for (const [actor, follows] of Object.entries(this.data.follows ?? {})) {
+      for (const [target, follow] of Object.entries(follows)) {
+        if (follow.active) this.indexFollow(actor, target, true);
+      }
+    }
+  }
+
+  followerCount(player: string) {
+    return this.followers.get(player)?.size ?? 0;
+  }
+
+  setFollow(actor: string, target: string, follow?: Follow) {
+    const all = this.data.follows ??= {};
+    const follows = all[actor] ??= {};
+    if (follow) follows[target] = follow;
+    else delete follows[target];
+    if (!Object.keys(follows).length) delete all[actor];
+    this.indexFollow(actor, target, follow?.active ?? false);
+  }
+
+  private indexFollow(actor: string, target: string, active: boolean) {
+    const followers = this.followers.get(target) ?? new Set<string>();
+    if (active) followers.add(actor);
+    else followers.delete(actor);
+    if (followers.size) this.followers.set(target, followers);
+    else this.followers.delete(target);
+  }
+
+  clearFollows(player: string) {
+    for (const target of Object.keys(this.data.follows?.[player] ?? {})) this.setFollow(player, target);
+    for (const [actor, follows] of Object.entries(this.data.follows ?? {})) {
+      if (follows[player]) this.setFollow(actor, player);
+    }
+    const notifications = this.data.followNotifications;
+    if (!notifications) return;
+    delete notifications[player];
+    for (const [recipient, notices] of Object.entries(notifications)) {
+      const remaining = notices.filter(notice => notice.follower !== player);
+      if (remaining.length) notifications[recipient] = remaining;
+      else delete notifications[recipient];
     }
   }
 

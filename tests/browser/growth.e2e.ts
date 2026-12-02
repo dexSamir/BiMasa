@@ -1,23 +1,31 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { expect, test } from '@playwright/test';
 import { addRenkPlayer, confirmAge, planMove, renkBoard, room, type Player } from './helpers';
 
-test('a copied invitation retains the room through guest onboarding and refresh', async ({ browser, baseURL }) => {
+test('an existing join link retains the room through guest onboarding and refresh', async ({ browser, baseURL }) => {
   const host = await addRenkPlayer(browser, baseURL!, 'Invite Host');
   const guest = await browser.newContext();
   try {
     await host.page.getByRole('dialog', { name:'Take a seat' }).getByRole('button', { name:'Close' }).click();
     expect(await host.wire.command({ type:'room.create', game:'renk', mode:'duel', chat:true, language:'en' })).toEqual({ok:true});
     const table = room(host.wire.view);
-    await host.context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    await host.page.getByRole('button', { name:'Copy invite link' }).click();
-    const link = new URL(await host.page.evaluate(() => navigator.clipboard.readText()));
-    expect(link.searchParams.get('join')).toBe(table.code);
-    expect(link.searchParams.get('room')).toBe(table.id);
+    await expect(host.page.locator('.room-code')).toBeHidden();
+    await host.page.getByText('Room code', {exact:true}).click();
+    await expect(host.page.locator('.room-code')).toHaveText(table.code!);
+    await expect(host.page.getByRole('link', { name:'Invite on WhatsApp' })).toHaveCount(0);
+    const link = new URL('/', baseURL!);
+    link.search = new URLSearchParams({join:table.code!, room:table.id}).toString();
 
     await guest.addInitScript(() => localStorage.setItem('bimasa.language', 'en'));
     const recipient = await guest.newPage();
+    await recipient.goto(baseURL!);
+    await expect(recipient.getByRole('button', {name:'Play now',exact:true})).toBeVisible();
+    await expect(recipient.getByRole('button', {name:'Challenge a friend'})).toHaveCount(0);
+    await expect(recipient.getByRole('button', {name:'Join with a code'})).toBeHidden();
+    await recipient.getByText('Private table options', {exact:true}).click();
+    await expect(recipient.getByRole('button', {name:'Join with a code'})).toBeVisible();
     await recipient.goto(baseURL! + '?join=invalid');
     await expect(recipient.getByText('This invitation link is invalid.')).toBeVisible();
     await recipient.goto(link.href);
@@ -61,10 +69,15 @@ test('table reactions and the shareable result use real multiplayer data', async
     await expect(b.page.locator('.moment-reaction-bubble')).toHaveText('👏');
     await a.page.getByRole('button', { name:'Send 👏 reaction' }).press('Escape');
     await expect(react).toBeFocused();
+    const nextMoveAt = new Map<Player, number>();
     for (let step = 0; step < 500 && !renkBoard(a.wire.view).result; step++) {
       const frame = renkBoard(a.wire.view);
       const actor = peers.find(peer => peer.wire.view.profile.id === frame.turn)!;
       const board = renkBoard(await actor.wire.wait(view => view.room?.board?.version === frame.version));
+      const wait = (nextMoveAt.get(actor) ?? 0) - performance.now();
+      if (wait > 0) await delay(wait);
+      // Respect the same per-player socket command budget as a real visitor.
+      nextMoveAt.set(actor, performance.now() + 125);
       expect(await actor.wire.command({
         type:'game.action', roomId:table.id, version:board.version, actionId:randomUUID(), action:planMove(board),
       })).toEqual({ok:true});

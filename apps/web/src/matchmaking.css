@@ -61,3 +61,29 @@
   .lobby-occupied .avatar { animation: lobby-seat-in 175ms ease-out; }
   @keyframes lobby-seat-in { from { transform: translateY(4px) scale(.93); opacity: .5; } }
 }
+
+.practice-offer,
+.practice-search {
+  border: 1px solid var(--border);
+  border-radius: .85rem;
+  padding: .8rem;
+}
+.practice-offer {
+  margin-block: .8rem;
+}
+.practice-offer p,
+.practice-search p {
+  margin: .35rem 0;
+}
+.practice-offer .checkbox-row {
+  justify-content: center;
+  margin-block: .5rem;
+}
+.practice-search {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .45rem;
+  margin-bottom: .65rem;
+}
