@@ -40,6 +40,7 @@ export type ServerOptions = {
   now?: () => number;
   turnMs?: number;
   goygoyTiming?: GoygoyTiming;
+  goygoyGame?: typeof goygoy;
   betaFeedback?: boolean;
   riskVerification?: boolean;
   observe?: PerformanceObserver;
@@ -72,7 +73,7 @@ export async function createServer(options: ServerOptions) {
   const authMode = authentication ? 'supabase' : 'local';
   const now = options.now ?? Date.now;
   const rooms: SocialRooms = new SocialRooms(store, now, options.grace,
-    {renk: measuredGame(renk), okey: measuredGame(okey), goygoy: measuredGame(goygoy)}, options.turnMs, options.goygoyTiming);
+    {renk: measuredGame(renk), okey: measuredGame(okey), goygoy: measuredGame(options.goygoyGame ?? goygoy)}, options.turnMs, options.goygoyTiming);
   rooms.riskVerification = options.riskVerification === true;
   const requests = new Map<string, {count: number; expiry: number}>();
 
@@ -118,7 +119,7 @@ export async function createServer(options: ServerOptions) {
       recordPerformance(observe, {kind, ms: performance.now() - started, depth: queueDepth, rooms: rooms.rooms.size});
     }
   }
-  function measuredGame<State>(plugin: GamePlugin<State, GameView>) {
+  function measuredGame<State>(plugin: GamePlugin<State, GameView> & {deckSize?: number}) {
     const driver = gameDriver(plugin);
     if (!options.observe) return driver;
     return {...driver, apply(...args: Parameters<typeof driver.apply>) {
@@ -478,7 +479,7 @@ export async function createServer(options: ServerOptions) {
       return {ok:true};
     });
   });
-  app.get('/api/presence', async () => ({online: rooms.connected.size, tables: lobby}));
+  app.get('/api/presence', async () => ({online: rooms.connected.size, tables: lobby, goygoyDeckSize:rooms.goygoyDeckSize}));
   app.post('/api/visit', async (request, reply) => {
     const parsed = visitSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({error: 'invalid_payload'});
@@ -759,7 +760,7 @@ export async function createServer(options: ServerOptions) {
       },
     });
     app.setNotFoundHandler((request, reply) => {
-      if (request.method === 'GET' && request.headers.accept?.includes('text/html') && !request.url.startsWith('/api/') && !request.url.startsWith('/assets/')) {
+      if (request.method === 'GET' && request.headers.accept?.includes('text/html') && !request.url.startsWith('/api/') && !request.url.startsWith('/assets/') && !request.url.startsWith('/goygoy/')) {
         return reply.header('Cache-Control', 'no-cache').sendFile('index.html', {cacheControl: false});
       }
       return reply.code(404).send({error: 'not_found'});

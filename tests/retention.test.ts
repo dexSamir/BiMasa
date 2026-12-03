@@ -3,7 +3,7 @@ import {describe, expect, it} from 'vitest';
 import {Store} from '../apps/server/src/store';
 import {SocialRooms} from '../apps/server/src/social';
 import {gameDriver} from '../apps/server/src/game-room';
-import {activityCalendar, activityView} from '../apps/server/src/retention';
+import {activityCalendar, activityView, recordMatchProgress} from '../apps/server/src/retention';
 import {renk, type RenkState} from '../packages/game-renk/src';
 import {okey, type OkeyState} from '../packages/game-okey/src';
 import type {GameId, ProfileDetails} from '../packages/shared/src';
@@ -91,6 +91,20 @@ describe('Daily Table and weekly results', () => {
     expect(activityView(f.store.data, f.time, host).weekly.rows.map(({player}) => player.id)).toEqual([host]);
     f.setNow(monday + 7 * 86_400_000);
     expect(activityView(f.store.data, f.time, host)).toMatchObject({daily:{completed:false}, weekly:{rows:[]}});
+  });
+
+  it('keeps older outcomes unknown and records draws, losses and the current streak', () => {
+    const f = fixture(monday);
+    const [host, guest] = f.ids;
+    f.store.data.statistics = {[host]:{renk:{played:6,wins:2}}};
+    f.finish();
+    expect(f.rooms.profileView(host, host).recentStats?.winningStreak).toEqual({count:1,exact:false});
+    recordMatchProgress(f.store.data, f.room, {winners:[], scores:{}, reason:'draw'}, monday + 1);
+    expect(f.rooms.profileView(host, host).recentStats?.winningStreak).toEqual({count:0,exact:true});
+    recordMatchProgress(f.store.data, f.room, {winners:[host], scores:{}, reason:'finish'}, monday + 2);
+    expect(f.store.data.statistics[host]?.renk).toEqual({played:9,wins:4,draws:1});
+    expect(f.store.data.statistics[guest]?.renk).toEqual({played:3,wins:0,draws:1,losses:2});
+    expect(f.rooms.profileView(host, host).recentStats?.winningStreak).toEqual({count:1,exact:true});
   });
 
   it('excludes mixed tables and gives abandoned games no progress', () => {

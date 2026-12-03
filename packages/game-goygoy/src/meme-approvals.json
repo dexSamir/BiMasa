@@ -1,0 +1,30 @@
+[
+  {
+    "id": "joseph-ducreux-mocker",
+    "sha256": "f661836d129694b6d221c80bd1db4ec430e0a4a2e251001a53d410ac17dc65de",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:Joseph_Ducreux_-_Self-portrait_of_the_artist_as_a_mocker.jpg",
+    "license": "Public Domain Mark 1.0",
+    "credit": "Joseph Ducreux · Musée du Louvre"
+  },
+  {
+    "id": "mona-lisa",
+    "sha256": "7dcb0909905780d763032373c1e5922d5d100fa0cc8316df9ef044e96f572485",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:Leonardo_da_Vinci_-_Mona_Lisa_%28Louvre%2C_Paris%29.jpg",
+    "license": "Public Domain Mark 1.0",
+    "credit": "Leonardo da Vinci · Musée du Louvre"
+  },
+  {
+    "id": "the-scream",
+    "sha256": "cc74fe95e2fa675f474fc9014440321ba71d8c2021072bb543b05be17eeb5b5f",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:The_Scream_by_Edvard_Munch%2C_1893_-_Nasjonalgalleriet.png",
+    "license": "Public Domain Mark 1.0",
+    "credit": "Edvard Munch · Nasjonalmuseet"
+  },
+  {
+    "id": "kaplumbaga-terbiyecisi",
+    "sha256": "d62aeb155fc30443b5956e366531b00afb77e5bcbbaab2275e0b7c3753caac58",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:Osman_Hamdi_Bey_-_The_Tortoise_Trainer.jpg",
+    "license": "Public Domain Mark 1.0",
+    "credit": "Osman Hamdi Bey · Pera Müzesi · Wikimedia Commons/Ophelia2"
+  }
+]

@@ -28,6 +28,7 @@ const gameAction = z.union([
   z.object({type: z.enum(['draw', 'pass', 'declare', 'catch', 'accept', 'challenge', 'take', 'indicator'])}),
   z.object({type: z.enum(['discard', 'finish']), id: z.string().min(1).max(64)}),
   z.object({type: z.literal('goygoy.submit'), card: z.string().min(1).max(64)}),
+  z.object({type: z.literal('goygoy.favorite'), entry: z.string().regex(/^r[1-7]-[1-8]$/).nullable()}),
   z.object({type: z.literal('goygoy.vote'), ratings: z.array(z.object({
     entry: z.string().regex(/^r[1-7]-[1-8]$/),
     rating: z.number().int().min(1).max(5).nullable(),

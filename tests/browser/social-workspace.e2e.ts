@@ -205,11 +205,15 @@ test('profile preview randomizes only chosen fields and saves private preference
     for (const { page } of [owner, peer]) await page.getByRole('dialog').getByRole('button', {name:'Close',exact:true}).click();
     const { page } = owner;
     await page.setViewportSize({ width: 390, height: 844 });
-    const open = () => page.getByRole('button', { name: /· Profile$/ }).click();
+    const overview = page.getByRole('dialog', {name:'Profile', exact:true});
+    const open = async () => {
+      await page.getByRole('button', {name:/· Profile$/}).click();
+      await overview.getByRole('button', {name:'Edit avatar'}).click();
+    };
     const current = () => page.request.get('/api/profile/me').then(response => response.json());
     const before = await current();
     await open();
-    const profile = page.getByRole('dialog', { name:'Profile', exact:true });
+    const profile = page.getByRole('dialog', {name:'Edit avatar', exact:true});
     await profile.getByText('Randomize settings', { exact:true }).click();
     await profile.getByRole('group', {name:'Lock fields to keep them'}).getByRole('checkbox', {name:'Display name', exact:true}).check();
     await profile.getByText('About you', { exact:true }).click();
@@ -221,7 +225,9 @@ test('profile preview randomizes only chosen fields and saves private preference
     await expect(profile.getByLabel('Short bio')).toHaveValue('I enjoy a calm table.');
     expect(await checked.evaluate(node => node.parentElement!.textContent)).not.toBe(starting);
     await profile.getByRole('button', { name:'Close', exact:true }).click();
+    await expect(profile).toBeHidden();
     expect(await current()).toEqual(before);
+    await overview.getByRole('button', {name:'Close'}).click();
 
     await open();
     await profile.getByText('About you', { exact:true }).click();
@@ -235,6 +241,7 @@ test('profile preview randomizes only chosen fields and saves private preference
     expect((await current()).details).toMatchObject({
       bio:'I enjoy a calm table.', interests:['Music','Tea'], favorites:['okey'], preferredLanguages:['en'], playStyle:'casual', share:false,
     });
+    await overview.getByRole('button', {name:'Close'}).click();
     const ownerId = owner.wire.view.profile.id;
     expect((await peer.page.request.get(`/api/profile/${ownerId}`)).status()).toBe(404);
     expect(await owner.wire.command({type:'room.create',game:'renk',mode:'duel',chat:true,language:'en'})).toEqual({ok:true});

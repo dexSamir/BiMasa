@@ -1,3 +1,6 @@
+import {createGoygoy} from '../packages/game-goygoy/src';
+import {approvedMemes} from '../packages/game-goygoy/src/content';
+import {goygoyFixture} from './goygoy-fixture';
 import {createModeratorCredential} from '../apps/server/src/moderation';
 import { afterEach, describe, expect, it } from 'vitest';
 import { io } from 'socket.io-client';
@@ -10,7 +13,7 @@ afterEach(async () => {
 });
 
 async function fixture(options: Partial<ServerOptions> = {}) {
-  const app = await createServer({ secret: 'test-only-secret-with-at-least-32-characters', ...options });
+  const app = await createServer({ secret: 'test-only-secret-with-at-least-32-characters', goygoyGame:goygoyFixture, ...options });
   cleanup.push(() => app.close());
   const url = await app.listen({ port: 0, host: '127.0.0.1' });
   async function guest(cookie?: string) {
@@ -679,7 +682,7 @@ it('keeps an opted-in practice search separate and only joins a real available t
   expect(practice.practice).toBe(true);
   expect(practice.players.filter(player => player.bot)).toHaveLength(1);
   expect(a.view().practiceSearch).toEqual({available:false});
-  expect((await app.inject('/api/presence')).json()).toEqual({online:3, tables:[]});
+  expect((await app.inject('/api/presence')).json()).toEqual({online:3, tables:[], goygoyDeckSize:goygoyFixture.deckSize});
   expect(await a.send({type:'queue.resume'})).toEqual({ok:false,error:'match_unavailable'});
   expect(await b.send({type:'queue.join', ...options})).toEqual({ok:true});
   await expect.poll(() => a.view().practiceSearch?.available).toBe(true);
@@ -855,6 +858,20 @@ it('keeps beginner timing table-wide and requires explicit consent before switch
 });
 
 describe('public Goygoy rooms', () => {
+  it('rejects matchmaking, private rooms and practice when the approved deck is too small', async () => {
+    const game = createGoygoy(() => approvedMemes().slice(0, 4));
+    const {app, guest, connect} = await fixture({goygoyGame:game});
+    const identity = await guest();
+    const client = await connect(identity.cookie);
+    expect((await app.inject('/api/presence')).json().goygoyDeckSize).toBe(game.deckSize);
+    for (const type of ['room.create', 'queue.join', 'room.practice'] as const) {
+      expect(await client.send({type, game:'goygoy', mode:'trio', chat:true, language:'en', length:'quick'}))
+        .toEqual({ok:false,error:'goygoy_deck'});
+      expect(client.view().room).toBeFalsy();
+      expect(client.view().queue).toBeFalsy();
+    }
+  });
+
   it('completes a three-guest match with simultaneous commands and restores the published result', async () => {
     let now = Date.now();
     let snapshot: import('../apps/server/src/store').SocialData | undefined;
@@ -909,12 +926,15 @@ describe('public Goygoy rooms', () => {
       expect(view.entries.every(entry => !('owner' in entry))).toBe(true);
       expect(view.entries).toHaveLength(3);
       const own = view.entries.find(entry => !view.eligible.includes(entry.id))!;
-      expect(await send(clients[0]!,votingVersion,{type:'goygoy.vote',ratings:[{entry:own.id,rating:5}]}))
+      expect(await send(clients[0]!,votingVersion,{type:'goygoy.favorite',entry:own.id}))
         .toEqual({ok:false,error:'invalid_vote'});
-      expect(await send(clients[0]!,selectionVersion,{type:'goygoy.vote',ratings:[]}))
+      expect(await send(clients[0]!,selectionVersion,{type:'goygoy.favorite',entry:null}))
         .toEqual({ok:false,error:'stale_state'});
-      const voted = await Promise.all(clients.map(client =>
-        send(client,votingVersion,{type:'goygoy.vote',ratings:read(client).eligible.map(entry => ({entry,rating:4}))})));
+      const voted = await Promise.all(clients.map((client,index) => {
+        const target = read(clients[(index + 1) % clients.length]!);
+        const entry = target.entries.find(({id}) => !target.eligible.includes(id))!;
+        return send(client,votingVersion,{type:'goygoy.favorite',entry:entry.id});
+      }));
       expect(voted).toEqual([{ok:true},{ok:true},{ok:true}]);
       for (const client of clients) await expect.poll(() => read(client).phase).toBe('results');
       if (round < 3) {
@@ -926,7 +946,7 @@ describe('public Goygoy rooms', () => {
 
     const result = read(clients[0]!).result!;
     expect(result.winners).toEqual(identities.map(({profile}) => profile.id));
-    expect(Object.values(result.scores)).toEqual([12,12,12]);
+    expect(Object.values(result.scores)).toEqual([3,3,3]);
     expect(snapshot?.statistics?.[identities[0]!.profile.id]?.goygoy).toEqual({played:1,wins:1});
     clients.forEach(client => client.client.disconnect());
     await first.app.close();

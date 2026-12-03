@@ -113,7 +113,7 @@ export class Rooms {
       seat.connected = true;
       delete room.disconnected[id];
       if (room.status === 'waiting' && !this.members(room, room.host)?.connected) room.host = id;
-      if (room.status === 'ready' && this.compatible(room) && room.players.every(player => player.ready && player.connected)) this.begin(room);
+      if (room.status === 'ready' && !this.startUnavailable(room) && this.compatible(room) && room.players.every(player => player.ready && player.connected)) this.begin(room);
     }
   }
 
@@ -215,7 +215,7 @@ export class Rooms {
     }
   }
 
-  private checkOptions(options: QueueOptions) {
+  protected checkOptions(options: QueueOptions) {
     const capacity = seatsFor(options);
     if (!Number.isInteger(capacity) || capacity < 2 || capacity > 10 ||
         (options.game !== 'goygoy' && options.length === 'extended') ||
@@ -517,6 +517,8 @@ export class Rooms {
     const room = this.roomFor(id);
     if (!room || room.host !== id) throw new RuleError('host_only');
     if (room.status !== 'waiting' || !lobbyCanStart(room) || !this.compatible(room)) throw new RuleError('need_players');
+    const unavailable = this.startUnavailable(room);
+    if (unavailable) throw new RuleError(unavailable);
     if (room.code) this.readyLobby(room);
     else {
       for (const seat of room.players) seat.ready = true;
@@ -529,9 +531,13 @@ export class Rooms {
     const room = this.roomFor(id);
     if (!room || room.status !== 'ready') throw new RuleError('no_ready_check');
     if (!this.compatible(room)) throw new RuleError('need_players');
+    const unavailable = this.startUnavailable(room);
+    if (unavailable) throw new RuleError(unavailable);
     this.members(room, id)!.ready = true;
     if (room.players.every(player => player.ready && player.connected)) this.begin(room);
   }
+
+  protected startUnavailable(_room: Room): string | undefined { return undefined; }
 
   protected begin(room: Room) {
     room.status = 'playing';

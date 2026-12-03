@@ -11,8 +11,12 @@ test('follows, profile editing, and private themes work across devices', async (
     }
     const [host, guest] = peers as [Player, Player];
     const profileTrigger = host.page.getByRole('button', {name:'Theme Host · Profile'});
-    const profileEditor = host.page.getByRole('dialog', {name:'Profile'});
+    const overview = host.page.getByRole('dialog', {name:'Profile'});
+    const profileEditor = host.page.getByRole('dialog', {name:'Edit avatar'});
     await profileTrigger.click();
+    await expect(overview.getByRole('heading', {name:'Game statistics'})).toBeVisible();
+    await expect(overview.getByRole('textbox', {name:'Nickname'})).toHaveCount(0);
+    await overview.getByRole('button', {name:'Edit avatar'}).click();
     await expect(profileEditor.getByRole('textbox', {name:'Nickname'})).toBeVisible();
     for (const [width, height] of [[320,568], [390,844], [430,932], [844,390], [1280,900]] as const) {
       await host.page.setViewportSize({width, height});
@@ -25,7 +29,7 @@ test('follows, profile editing, and private themes work across devices', async (
     expect(await host.page.request.get('/api/session').then(response => response.json())).toMatchObject({
       profile:{avatar:host.wire.view.profile.avatar},
     });
-    await profileTrigger.click();
+    await overview.getByRole('button', {name:'Edit avatar'}).click();
     await profileEditor.getByRole('combobox', {name:'Character group'}).selectOption('space');
     await profileEditor.getByRole('radio', {name:'Star', exact:true}).check({force:true});
     await profileEditor.getByText('Avatar appearance', {exact:true}).click();
@@ -33,6 +37,8 @@ test('follows, profile editing, and private themes work across devices', async (
     await profileEditor.getByRole('button', {name:'Save', exact:true}).click();
     await expect(profileEditor).toBeHidden();
     await host.wire.wait(view => view.profile.avatar === 'star' && view.profile.avatarStyle?.expression === 'wink');
+    await expect(overview).toBeVisible();
+    await overview.getByRole('button', {name:'Close'}).click();
 
     expect(await host.wire.command({type:'room.create', game:'renk', mode:'duel', chat:true, language:'en'})).toEqual({ok:true});
     const current = room(host.wire.view);
@@ -40,6 +46,7 @@ test('follows, profile editing, and private themes work across devices', async (
     await host.page.getByRole('button', {name:/Player options · Theme Guest|Open Theme Guest’s profile/}).click();
     const peerProfile = host.page.getByRole('dialog', {name:/Theme Guest/});
     await expect(peerProfile).toHaveAttribute('data-anchored', 'true');
+    await expect(peerProfile.getByRole('button', {name:'Edit avatar'})).toHaveCount(0);
     await peerProfile.getByRole('button', {name:'Follow', exact:true}).click();
     await expect(peerProfile.getByRole('button', {name:'Unfollow', exact:true})).toBeVisible();
     await peerProfile.getByRole('button', {name:'Close', exact:true}).click();
@@ -52,6 +59,11 @@ test('follows, profile editing, and private themes work across devices', async (
     await expect(guest.page.getByRole('region', {name:'Follow notifications'})).toBeVisible();
     await guest.page.getByRole('button', {name:'Follow back', exact:true}).click();
     await guest.wire.wait(view => view.followNotifications?.[0]?.read === true && view.followNotifications[0].following);
+    await guest.page.getByRole('button', {name:'Theme Host started following you.'}).click();
+    const followerProfile = guest.page.getByRole('dialog', {name:'Profile', exact:true});
+    await expect(followerProfile.getByText('Theme Host', {exact:true})).toBeVisible();
+    await followerProfile.getByRole('button', {name:'Close'}).click();
+    await guest.page.getByRole('button', {name:'Friends', exact:true}).first().click();
     await guest.page.getByText('Following', {exact:true}).click();
     await expect(guest.page.getByRole('button', {name:'Theme Host', exact:true})).toBeVisible();
     await guest.page.getByRole('dialog', {name:'Friends'}).getByRole('button', {name:'Close', exact:true}).click();

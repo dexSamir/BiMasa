@@ -108,3 +108,9 @@
 @media (prefers-reduced-motion: no-preference) {
   .chat-message:not([data-swiping]) .message-content { transition: translate 140ms ease-out; }
 }
+
+.chat-log .chat-message { line-height: 1.42; }
+.chat-message .message-content { min-width: 0; overflow-wrap: anywhere; }
+.chat-state .chat-log { scrollbar-gutter: stable; }
+.chat-state .composer input { min-width: 0; }
+.emoji-picker { padding: 4px; border: 1px solid var(--border); }

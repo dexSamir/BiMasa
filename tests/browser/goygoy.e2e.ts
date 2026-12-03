@@ -28,6 +28,12 @@ test('three new guests play Goygoy through selection, voting and the same social
     }))
 
     const mobile = pages[1]!
+    const mobileMain = mobile.locator('main')
+    await mobileMain.getByRole('link',{name:'BiMasa · Home'}).click()
+    const leave = mobile.getByRole('dialog',{name:'Leave this table?'})
+    await expect(leave).toBeVisible()
+    await leave.getByRole('button',{name:'Return to the game'}).click()
+    await expect(mobile.getByRole('heading',{name:'Pick your meme'})).toBeVisible()
     const firstImage = mobile.getByRole('list', {name:'Your meme hand'}).locator('img').first()
     await firstImage.scrollIntoViewIfNeeded()
     await expect(firstImage).toHaveAttribute('src', /^\/goygoy\/memes\//)
@@ -39,22 +45,24 @@ test('three new guests play Goygoy through selection, voting and the same social
     await fallbackPage.reload()
     const failedCard = fallbackPage.getByRole('list', {name:'Your meme hand'}).getByRole('button').first()
     await failedCard.click()
+    await fallbackPage.getByRole('button',{name:/^Enlarge/}).click()
     await expect(fallbackPage.getByRole('dialog').getByText('Meme image unavailable.')).toBeVisible()
     await fallbackPage.keyboard.press('Escape')
     await fallbackPage.unroute('**/goygoy/memes/**')
 
     for (let round = 1; round <= 3; round++) {
       await Promise.all(pages.map(async page => {
-        await expect(page.getByRole('list',{name:'Your meme hand'}).getByRole('button')).toHaveCount(7)
-        await page.getByRole('list',{name:'Your meme hand'}).getByRole('button').first().click()
-        await page.getByRole('dialog').getByRole('button',{name:'Submit meme'}).click()
+        await expect(page.getByRole('list',{name:'Your meme hand'}).locator('button[aria-pressed]')).toHaveCount(7)
+        await page.getByRole('list',{name:'Your meme hand'}).locator('button[aria-pressed=false]').first().click()
+        await page.getByRole('button',{name:'Submit meme'}).click()
       }))
       await Promise.all(pages.map(async page => {
-        await expect(page.getByRole('heading',{name:'Rate the memes'})).toBeVisible()
-        const ratings = page.getByRole('combobox',{name:/^Rate ·/})
-        await expect(ratings).toHaveCount(2)
-        await ratings.nth(0).selectOption('4')
-        await ratings.nth(1).selectOption('4')
+        await expect(page.getByRole('heading',{name:'Pick your favorite'})).toBeVisible()
+        const favorites = page.getByRole('list',{name:'Pick your favorite'}).locator('button[aria-pressed=false]')
+        await expect(favorites).toHaveCount(2)
+        await expect(page.getByRole('button',{name:'Lock vote'})).toBeDisabled()
+        await favorites.first().click()
+        await expect(page.getByRole('list',{name:'Pick your favorite'}).getByRole('button',{pressed:true})).toHaveCount(1)
         await fitsViewport(page)
       }))
       if (round === 1) {
@@ -62,10 +70,20 @@ test('three new guests play Goygoy through selection, voting and the same social
         await pages[2]!.setViewportSize({width:1280,height:800})
         await fitsViewport(pages[1]!)
         await fitsViewport(pages[2]!)
+        await pages[2]!.screenshot({path:info.outputPath('goygoy-vote.png')})
         expect(await pages[2]!.locator('.goygoy-meme img').first().evaluate((element: HTMLImageElement) =>
           element.complete && element.naturalWidth > 0)).toBe(true)
       }
-      await Promise.all(pages.map(page => page.getByRole('button',{name:'Submit votes'}).click()))
+      await Promise.all(pages.map(page => page.getByRole('button',{name:'Lock vote'}).click()))
+      if (round === 1) {
+        await expect(pages[0]!.getByRole('heading',{name:'Round results'})).toBeVisible()
+        await expect(pages[2]!.getByRole('heading',{name:'Round results'})).toBeVisible()
+        const roundComposer = pages[2]!.getByRole('textbox',{name:'Write a message'})
+        if (!await roundComposer.isVisible()) await pages[2]!.getByRole('button',{name:'Open chat',exact:true}).first().click()
+        await roundComposer.fill('That meme got me.')
+        await roundComposer.press('Enter')
+        await expect(pages[0]!.locator('[data-speech-author]').getByText('That meme got me.')).toBeVisible()
+      }
       if (round < 3) {
         await Promise.all(pages.map(async page => {
           await expect(page.getByRole('heading',{name:'Round results'})).toBeVisible()
@@ -76,7 +94,7 @@ test('three new guests play Goygoy through selection, voting and the same social
     await Promise.all(pages.map(async page => {
       await expect(page.getByText('Game over, chat goes on!',{exact:true})).toBeVisible()
       await page.getByRole('button',{name:'Match memes'}).click()
-      await expect(page.getByRole('heading',{name:'Highest-rated meme'})).toBeVisible()
+      await expect(page.getByRole('heading',{name:/^Match favorite/})).toBeVisible()
       await page.getByRole('dialog',{name:'Results'}).getByRole('button',{name:'Close'}).click()
       await fitsViewport(page)
     }))
@@ -85,6 +103,13 @@ test('three new guests play Goygoy through selection, voting and the same social
     await composer.press('Enter')
     await expect(pages[2]!.getByRole('log',{name:'Chat'}).getByText('One more round after tea?')).toBeVisible()
     await expect(pages[2]!.locator('[data-speech-author]').getByText('One more round after tea?')).toBeVisible()
+    await Promise.all(pages.map(page => page.getByRole('button',{name:'Play again',exact:true}).click()))
+    for (const page of pages) await expect(page.getByRole('heading',{name:'Pick your meme'})).toBeVisible()
+    await expect(pages[2]!.locator('[data-speech-author]').getByText('One more round after tea?')).toBeHidden()
+    const secondComposer = pages[2]!.getByRole('textbox',{name:'Write a message'})
+    await secondComposer.fill('New round, same table!')
+    await secondComposer.press('Enter')
+    await expect(pages[0]!.locator('[data-speech-author]').getByText('New round, same table!')).toBeVisible()
   } finally {
     await Promise.all(contexts.map(context => context.close()))
   }
@@ -121,5 +146,29 @@ test('a shared Goygoy challenge onboards new guests and waits for three seats', 
   } finally {
     host.wire.close()
     await Promise.all([host.context,...contexts].map(context => context.close()))
+  }
+})
+
+
+test('Goygoy seats stay aligned with a human and bots at every supported capacity', async ({browser,baseURL}) => {
+  const host = await addRenkPlayer(browser, baseURL!, 'Seat check')
+  try {
+    await host.page.keyboard.press('Escape')
+    for (let capacity = 3; capacity <= 8; capacity++) {
+      expect(await host.wire.command({type:'room.practice', game:'goygoy', mode:'classic', capacity, chat:false, language:'en'})).toEqual({ok:true})
+      const seats = host.page.locator('.goygoy-board .table-seats > li')
+      await expect(seats).toHaveCount(capacity)
+      for (const viewport of [{width:320,height:568}, {width:844,height:390}, {width:1280,height:900}]) {
+        await host.page.setViewportSize(viewport)
+        await fitsViewport(host.page)
+        const dimensions = await seats.evaluateAll(items => items.map(item => item.getBoundingClientRect().height))
+        expect(new Set(dimensions).size).toBe(1)
+      }
+      expect(await host.wire.command({type:'room.leave'})).toEqual({ok:true})
+      await expect(seats).toHaveCount(0)
+    }
+  } finally {
+    host.wire.close()
+    await host.context.close()
   }
 })

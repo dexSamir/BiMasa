@@ -127,7 +127,7 @@ button:active:not(:disabled) { scale: .98; }
 .alternative > svg { flex-shrink: 0; color: var(--muted); }
 
 .site-footer { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 2px 12px; margin-top: 32px; border-top: 1px solid var(--border); padding-block: 10px max(10px, env(safe-area-inset-bottom)); color: var(--muted); font-size: 13px; }
-.site-footer > span { font-weight: 850; color: var(--text); letter-spacing: -.05em; }
+.site-footer > a { font-weight: 850; color: var(--text); letter-spacing: -.05em; }
 .site-footer .quiet-button { text-align: left; }
 
 .dialog { width: min(100% - 2 * var(--gutter), 510px); max-height: min(92dvh, calc(100dvh - max(32px, env(safe-area-inset-top) + env(safe-area-inset-bottom)))); margin: auto; padding: 0; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
@@ -315,3 +315,26 @@ button:active:not(:disabled) { scale: .98; }
   .site-header { padding-block-start: env(safe-area-inset-top); }
   .site-footer { padding-block-end: max(16px, env(safe-area-inset-bottom)); }
 }
+
+/* Shared surfaces and controls */
+.game-info { padding: 12px 13px; }
+.games-section { padding-top: clamp(16px, 3vw, 28px); }
+.game-grid { align-items: stretch; }
+.game-card { display: grid; grid-template-rows: auto 1fr; }
+.game-info { display: flex; flex-direction: column; }
+.game-info p { margin-block: 4px 9px; }
+.game-info .game-open { margin-top: auto; }
+.game-open:disabled { cursor: not-allowed; opacity: .65; }
+.game-open:disabled:hover { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.dialog :is(input, select, textarea):focus-visible,
+.profile-details summary:focus-visible, .lobby-preferences summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dialog-header { padding-block-end: 7px; border-block-end: 1px solid var(--border); }
+.playing-table .table-home { background: var(--panel); }
+@media (prefers-reduced-motion: no-preference) {
+  :is(.button, .game-open, .quiet-button, .icon-button) { transition: background-color .14s ease, border-color .14s ease; }
+}
+
+.rules-copy section { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 9px; align-items: start; padding-block: 7px; }
+.rules-copy section + section { border-block-start: 1px solid var(--border); }
+.rules-copy img { border-radius: 7px; object-fit: cover; margin-top: 2px; }
+.rules-copy h3 { margin-bottom: 3px; }

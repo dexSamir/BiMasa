@@ -5,6 +5,7 @@ import type { ChatTheme, Message, RoomView } from '@bimasa/shared'
 import { chatThemeStyle } from './chat-theme'
 
 type Preview = { message: Message; expires: number; duration: number }
+const visibilityMs = 6_000
 
 const obstacles = [
   '.table-header', '.gameplay-status-strip', '.spatial-seats > li', '.table-center', '.table-direction',
@@ -43,8 +44,9 @@ export function TableSpeechBubbles({ room, enabled, clockOffset, theme }: {
     for (const message of messages) {
       if (message.time < previous.time || previous.ids.has(message.id) || !message.text.trim() ||
           !speakers.has(message.author.id) || previous.hidden?.includes(message.author.id) ||
-          message.time + 8_000 < now + clockOffset) continue
-      const duration = Math.min(8_000, 5_000 + message.text.length * 26)
+          hiddenMessageAuthors?.includes(message.author.id)) continue
+      const duration = Math.min(visibilityMs, visibilityMs + message.time - (now + clockOffset))
+      if (duration <= 0) continue
       fresh.set(message.author.id, { message, duration, expires: now + duration })
     }
     if (fresh.size) setPreviews(current => [
@@ -110,7 +112,8 @@ export function TableSpeechBubbles({ room, enabled, clockOffset, theme }: {
   })
 
   if (!enabled || !previews.length) return null
-  const visible = new Set(room.messages.map(message => message.id))
+  const hidden = new Set(room.hiddenMessageAuthors)
+  const visible = new Set(room.messages.filter(message => !hidden.has(message.author.id)).map(message => message.id))
   return <div className="table-speech-layer chat-theme" ref={layer} aria-hidden="true" data-crowded={room.players.length > 4 || undefined}
     data-chat-bubble={theme.bubble} style={chatThemeStyle(theme)}>
     {previews.filter(({ message }) => visible.has(message.id) && room.players.some(seat => seat.id === message.author.id && seat.connected && !seat.bot)).map(({ message, duration }) => {

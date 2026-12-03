@@ -203,7 +203,9 @@ test('four independent guests complete UNO, keep chatting, and rematch', async (
 
     for (const { page, wire } of players) {
       const stats = await page.request.get('/api/profile/me').then(response => response.json());
-      expect(stats.statistics.renk).toEqual({ played: 1, wins: Number(result?.winners.includes(wire.view.profile.id)) });
+      const won = result?.winners.includes(wire.view.profile.id);
+      expect(stats.statistics.renk).toEqual({played:1, wins:Number(won),
+        ...(!won && (result?.winners.length ? {losses:1} : {draws:1}))});
       expect(stats.statistics.okey).toBeUndefined();
     }
 
@@ -213,6 +215,16 @@ test('four independent guests complete UNO, keep chatting, and rematch', async (
     await expect(two.page.locator('.aftergame-chat').getByRole('textbox', {name:'Write a message'})).toBeVisible();
     await sendMessage(two.page, 'That was a close hand.');
     await expect(one.page.getByRole('log', { name:'Chat' }).getByText('That was a close hand.', { exact: true })).toBeVisible();
+    const speech = one.page.locator(`[data-speech-author="${two.wire.view.profile.id}"]`);
+    await expect(speech).toHaveText('That was a close hand.');
+    await expect(speech).toBeVisible();
+    await winner.page.getByRole('button', {name:/· Profile$/}).click();
+    const verifiedProfile = winner.page.getByRole('dialog', {name:'Profile',exact:true});
+    await expect(verifiedProfile.getByText('Verified matches',{exact:true})).toBeVisible();
+    await expect(verifiedProfile.getByText('100%',{exact:true})).toBeVisible();
+    await screenshot(winner.page, info, 'profile-verified');
+    await verifiedProfile.getByRole('button', {name:'Close',exact:true}).click();
+    await expect(verifiedProfile).toBeHidden();
     const [first, second, spectator] = players.filter(candidate => candidate !== winner);
     await spectator.page.locator('.challenge-card').getByRole('button', {name:'Skip for now'}).click();
     for (const peer of [winner, first, second]) await peer.page.getByRole('button', {name:'Join challenge', exact:true}).click();

@@ -26,6 +26,11 @@ export const gameIds = ['renk', 'okey', 'goygoy'] as const;
 export type GameId = typeof gameIds[number];
 export const goygoyMinPlayers = 3;
 export const goygoyMaxPlayers = 8;
+export const goygoyHandSize = 7;
+export const goygoyRounds = {quick:3, standard:5, extended:7} as const;
+export function goygoyCardsNeeded(players: number, length: MatchLength) {
+  return players * (goygoyHandSize + goygoyRounds[length] - 1);
+}
 export type ModeId = 'duel' | 'trio' | 'classic' | 'teams';
 export type MatchLength = 'quick' | 'standard' | 'extended';
 export type QueueOptions = {
@@ -65,7 +70,7 @@ export type ProfileDetails = {
   badge?: typeof profileBadges[number];
   weeklyRanking?: boolean;
 };
-export type MatchStatistics = {played: number; wins: number};
+export type MatchStatistics = {played: number; wins: number; draws?: number; losses?: number};
 export type PlayerStatistics = Partial<Record<GameId, MatchStatistics>>;
 export function earnedProfileBadges(stats?: PlayerStatistics): typeof profileBadges[number][] {
   const rows = Object.values(stats ?? {});
@@ -78,6 +83,7 @@ export type RecentMatchStats = {
   since: number;
   friendMatches: number;
   rematches: number;
+  winningStreak?: {count: number; exact: boolean};
   lastMatch: {game: GameId; result: 'win' | 'loss' | 'draw'; time: number};
 };
 export type DailyTask = GameId | 'friend' | 'human';
@@ -174,6 +180,7 @@ export type TileAction = {type:'draw'|'take'} | {type:'discard'|'finish'; id:str
 export type GoygoyRating = {entry: string; rating: number | null};
 export type GoygoyAction =
   | {type: 'goygoy.submit'; card: string}
+  | {type: 'goygoy.favorite'; entry: string | null}
   | {type: 'goygoy.vote'; ratings: GoygoyRating[]}
   | {type: 'goygoy.ready'};
 export type GameAction = CardAction | TileAction | GoygoyAction;
@@ -246,8 +253,8 @@ export type OkeyView = GameBase & {
   winningHand?: OkeyWinningHand;
   drawCause?: 'empty_stock' | 'no_stock_progress';
 };
-export type GoygoyText = {tr: string; en: string};
-export type GoygoyMeme = {id: string; asset: string; caption: GoygoyText};
+export type GoygoyText = {tr: string; en: string; az?: string};
+export type GoygoyMeme = {id: string; asset: string; caption: GoygoyText; credit?: {text: string; url: string}};
 export type GoygoyEntry = {id: string; meme: GoygoyMeme};
 export type GoygoyScoredEntry = GoygoyEntry & {owner: string; score: number; votes: number; qualified: boolean};
 export type GoygoyView = GameBase & {
@@ -288,6 +295,7 @@ export type RoomView = QueueOptions & {
   switchVotes?: Record<string, GameId>;
   switchPollUntil?: number;
   switchPollGame?: GameId;
+  goygoyUnavailable?: boolean;
   switchGames?: GameId[];
   idleMinutes?: number;
   completedResult?: CompletedTableResult;

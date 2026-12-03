@@ -307,7 +307,7 @@ function Aftergame({ room, player, command, findNew, busy, goHome, evaluateTable
           {practiceResult && ` · ${t('practice')}`}</p><h1>{title}</h1></div>
       </div>
       <div className="aftergame-actions">
-        {(room.canContinue || lobbyCanStart(room)) && <button type="button" className="button secondary" disabled={requested || busy}
+        {(room.canContinue || lobbyCanStart(room)) && <button type="button" className="button secondary" disabled={requested || busy || room.goygoyUnavailable}
           onClick={() => void command({ type:room.canContinue ? 'room.continue' : 'room.rematch' })}>
           <RotateCw size={17} aria-hidden="true"/>{t(requested ? 'rematchRequested' : room.canContinue ? 'casualContinue' : 'rematch')}
         </button>}
@@ -391,6 +391,15 @@ export default function Table({ room, player, friends, requests, language, comma
   const [closedWin, setClosedWin] = useState<number | null>(null)
   const board = room.board
   const turnConnected = gameplayState !== 'reconnecting'
+  const goygoyPhase = board?.kind === 'goygoy' ? board.phase : undefined
+  const goygoyScored = board?.kind === 'goygoy' && Boolean(board.roundResult?.winners.length)
+  const previousGoygoyPhase = useRef<typeof goygoyPhase>(undefined)
+  useEffect(() => {
+    const previous = previousGoygoyPhase.current
+    previousGoygoyPhase.current = turnConnected ? goygoyPhase : undefined
+    if (turnConnected && previous === 'voting' && goygoyPhase === 'results' && goygoyScored) moveSound('finish')
+  }, [goygoyPhase, goygoyScored, turnConnected])
+
   const myTurn = room.status === 'playing' && Boolean(board && !board.roundResult && board.turn === player.id && room.deadline !== null)
   const lastTurn = useRef<number | undefined>(undefined)
   const hasSnapshot = useRef(false)
@@ -686,7 +695,7 @@ export default function Table({ room, player, friends, requests, language, comma
             <span className="seat-effect" aria-label={t('motionDeclared')} title={t('motionDeclared')}><Flag size={14}/></span>}
           {specialCues.some(cue => cue.effect === 'skip' && cue.target === seat.id) && <span className="seat-effect" aria-label={t('motionSkipped')} title={t('motionSkipped')}><Ban size={14}/></span>}
           {partner && <small className="seat-partner">{t('partnerSeat')}</small>}
-          {!seat.connected && <small><Timer deadline={seat.reconnectUntil ?? null} clockOffset={clockOffset}/></small>}
+          {!seat.connected && board?.kind !== 'goygoy' && <small><Timer deadline={seat.reconnectUntil ?? null} clockOffset={clockOffset}/></small>}
         </div>
         {uno && opponent && (liveBoard || presentingResult) && <OpponentHand count={count}/>}
         {opponent && !seat.bot && room.status !== 'playing' && <button className="icon-button seat-menu" aria-label={t('playerActions', { name: seat.nickname })} title={t('playerActions', { name: seat.nickname })} onClick={event => openPlayer(seat, event.currentTarget)}><Ellipsis size={17}/></button>}
@@ -707,7 +716,7 @@ export default function Table({ room, player, friends, requests, language, comma
           {room.game === 'goygoy' && <img className="goygoy-label-icon" src="/art/goygoy-icon.svg" width="18" height="18" alt=""/>}
           {t(room.game)} · {(uno || room.game === 'goygoy') && room.mode !== 'teams' ? t('lobbyCapacity', { count: room.players.length }) : t(room.mode)}
           {room.practice || room.casualRestart || room.game === 'goygoy' && room.players.some(seat => seat.bot) ? ' · ' + t('practice') : room.beginner ? ' · ' + t('beginnerTable') : ''}</span>
-          <h1 aria-live="polite" aria-atomic="true">{board?.kind === 'goygoy' ? t(`goygoyPhase_${board.phase}`) : presentingResult ? roomTitle(board?.result ?? board?.roundResult, room, t) : board
+          <h1 aria-live="polite" aria-atomic="true">{board?.kind === 'goygoy' ? t(board.rule === 'goygoy-2' && board.phase === 'voting' ? 'goygoyFavoritePhase' : `goygoyPhase_${board.phase}`) : presentingResult ? roomTitle(board?.result ?? board?.roundResult, room, t) : board
             ? t(board.roundResult ? 'gameOver' : board.turn === player.id ? 'yourTurn' : 'otherTurn', { name: currentTurn?.nickname ?? '' })
             : t('gameStarting')}</h1>
         </div>

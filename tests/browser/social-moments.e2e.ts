@@ -160,7 +160,10 @@ test('two players share a lobby moment and carry a challenge into aftergame chat
     await loser.page.getByRole('button', {name:`View ${winnerName}'s profile`}).click();
     const playerPreview = loser.page.getByRole('dialog', {name:`${winnerName}'s profile`});
     await expect(playerPreview.getByRole('heading', {name:'Game statistics'})).toBeVisible();
-    await expect(playerPreview.getByText('1 played · 1 won · 100%', {exact:true})).toHaveCount(2);
+    await expect(playerPreview.getByText('1 played · 1 won · 100%', {exact:true})).toBeVisible();
+    await expect(playerPreview.locator('.profile-metrics').getByText('100%', {exact:true})).toBeVisible();
+    const verifiedMatches = playerPreview.locator('.profile-metrics div').filter({hasText:'Verified matches'});
+    await expect(verifiedMatches.locator('dd')).toHaveText('1');
     await screenshot(loser.page, info, 'rematch-player-profile-recorded-stats');
   } finally {
     for (const peer of peers) { peer.wire.close(); await peer.context.close(); }

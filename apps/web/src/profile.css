@@ -52,3 +52,45 @@
 .profile-appearance-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
 .profile-avatar-grid { margin-block-start: 8px; max-height: min(275px, 46dvh); overflow-y: auto; padding: 3px; }
 .profile-avatar-grid label { overflow-wrap: anywhere; text-align: center; }
+
+.profile-overview { gap: 12px; }
+.profile-identity > span { position: relative; width: 58px; height: 58px; background: transparent; }
+.profile-identity > span:has(.profile-avatar-edit) { margin-inline-end: 8px; }
+.profile-avatar-edit.icon-button {
+  position: absolute; right: -7px; bottom: -5px; z-index: 1; display: grid; place-items: center;
+  width: 28px; min-width: 28px; height: 28px; min-height: 28px; padding: 0;
+  border: 1px solid var(--field-border); border-radius: 50%; background: var(--surface); color: var(--accent);
+}
+.profile-avatar-edit::after { position: absolute; inset: -8px; border-radius: 50%; content: ''; }
+.profile-statistics { gap: 9px; }
+.profile-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin: 0; }
+.profile-metrics > div { display: grid; grid-template-rows: auto 1fr; gap: 3px; background: var(--bg); padding: 8px 7px; border-radius: 8px; }
+.profile-metrics dt { grid-row: 2; display: flex; gap: 4px; align-items: center; font-size: .68rem; line-height: 1.2; color: var(--muted); }
+.profile-metrics dt svg { flex: none; color: var(--accent); }
+.profile-metrics dd { grid-row: 1; margin: 0; color: var(--text); font-size: 1.3rem; line-height: 1; font-weight: 850; font-variant-numeric: tabular-nums; }
+.profile-outcome-bar { height: 7px; display: flex; gap: 2px; border-radius: 8px; overflow: hidden; background: var(--bg); }
+.profile-outcomes ul { display: flex; flex-wrap: wrap; gap: 4px 9px; margin-block: 5px 0; }
+.profile-outcomes li { display: flex; gap: 3px; align-items: center; }
+.profile-outcomes li::before { content: ''; width: 6px; height: 6px; border-radius: 50%; }
+.profile-outcomes :is(.profile-outcome-bar span, li::before) { background: var(--outcome-color, var(--muted)); }
+.profile-outcomes [data-outcome=win] { --outcome-color: var(--accent); }
+.profile-outcomes [data-outcome=draw] { --outcome-color: #bd8d44; }
+.profile-outcomes [data-outcome=loss] { --outcome-color: #bb6869; }
+.profile-outcomes [data-outcome=unknown] { --outcome-color: #87938e; }
+.profile-game-stats li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 6px; padding-block: 5px; border-block-start: 1px solid var(--border); }
+.profile-game-stats li div, .profile-best { display: flex; gap: 5px; align-items: center; }
+.profile-game-stats li > span { text-align: end; }
+.profile-game-stats progress {
+  grid-column: 1 / -1; width: 100%; height: 3px; appearance: none;
+  border: 0; border-radius: 3px; overflow: hidden; background: var(--bg);
+}
+.profile-game-stats progress::-webkit-progress-bar { background: var(--bg); }
+.profile-game-stats progress::-webkit-progress-value { background: var(--accent); }
+.profile-game-stats progress::-moz-progress-bar { background: var(--accent); }
+.profile-stats-empty { display: grid; justify-items: center; gap: 7px; text-align: center; color: var(--accent); padding-block: 13px; }
+.avatar-edit-dialog { width: min(100% - 2 * var(--gutter), 470px); }
+.avatar-edit-dialog .profile-avatar-grid label { min-width: 0; }
+@media (max-width: 600px) {
+  .avatar-edit-dialog { width: 100%; margin: auto 0 0; border-radius: 20px 20px 0 0; }
+}
+@media (max-width: 365px) { .profile-metrics dt svg { display: none; } }

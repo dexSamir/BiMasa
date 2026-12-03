@@ -1314,5 +1314,56 @@
       "reaction"
     ],
     "attribution": "Template listed by Imgflip. Original rights remain with their respective holders."
+  },
+  {
+    "id": "joseph-ducreux-mocker",
+    "title": "Joseph Ducreux (Archaic Rap)",
+    "sourceType": "Wikimedia Commons",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Joseph_Ducreux_-_Self-portrait_of_the_artist_as_a_mocker.jpg",
+    "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cf/Joseph_Ducreux_-_Self-portrait_of_the_artist_as_a_mocker.jpg/500px-Joseph_Ducreux_-_Self-portrait_of_the_artist_as_a_mocker.jpg",
+    "localFilename": "joseph-ducreux-mocker.webp",
+    "localeTags": [
+      "global"
+    ],
+    "categoryTags": [
+      "reaction",
+      "Alay"
+    ],
+    "attribution": "Joseph Ducreux · Musée du Louvre",
+    "templateUrl": "https://capypix.com/meme-generator/credits/"
+  },
+  {
+    "id": "mona-lisa",
+    "title": "Mona Lisa",
+    "sourceType": "Wikimedia Commons",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Leonardo_da_Vinci_-_Mona_Lisa_%28Louvre%2C_Paris%29.jpg",
+    "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/73/Leonardo_da_Vinci_-_Mona_Lisa_%28Louvre%2C_Paris%29.jpg/500px-Leonardo_da_Vinci_-_Mona_Lisa_%28Louvre%2C_Paris%29.jpg",
+    "localFilename": "mona-lisa.webp",
+    "localeTags": [
+      "global"
+    ],
+    "categoryTags": [
+      "reaction",
+      "Soğukkanlılık"
+    ],
+    "attribution": "Leonardo da Vinci · Musée du Louvre",
+    "templateUrl": "https://imgflip.com/memegenerator/209085399/mona-lisa"
+  },
+  {
+    "id": "the-scream",
+    "title": "The Scream (Çığlık)",
+    "sourceType": "Wikimedia Commons",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:The_Scream_by_Edvard_Munch%2C_1893_-_Nasjonalgalleriet.png",
+    "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9d/The_Scream_by_Edvard_Munch%2C_1893_-_Nasjonalgalleriet.png/500px-The_Scream_by_Edvard_Munch%2C_1893_-_Nasjonalgalleriet.png",
+    "localFilename": "the-scream.webp",
+    "localeTags": [
+      "global"
+    ],
+    "categoryTags": [
+      "reaction",
+      "Panik"
+    ],
+    "attribution": "Edvard Munch · Nasjonalmuseet",
+    "templateUrl": "https://www.meme-arsenal.com/en/create/template/11392388"
   }
 ]

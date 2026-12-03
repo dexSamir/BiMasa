@@ -4,11 +4,12 @@ import {avatarIllustrations} from '../apps/web/src/avatar-illustrations';
 import {randomizeAvatar} from '../apps/web/src/avatar-editor';
 
 describe('avatar customization', () => {
-  it('keeps the six existing illustrations and provides distinct new silhouettes', () => {
+  it('preserves every avatar identifier with a distinct silhouette', () => {
     expect(avatars).toHaveLength(64);
     expect(new Set(avatars).size).toBe(64);
     expect(avatarCategories.starters).toEqual(['fox', 'panda', 'owl', 'cat', 'bear', 'rabbit']);
-    expect(new Set(Object.values(avatarIllustrations).map(avatar => avatar.shape)).size).toBe(58);
+    expect(Object.keys(avatarIllustrations).sort()).toEqual([...avatars].sort());
+    expect(new Set(Object.values(avatarIllustrations).map(avatar => avatar.shape)).size).toBe(64);
   });
 
   it('randomizes only selected unlocked fields and preserves the input', () => {

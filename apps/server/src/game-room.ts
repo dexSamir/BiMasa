@@ -6,13 +6,14 @@ import {
 } from "../../../packages/game-core/src/index";
 import { prompts } from "../../../packages/i18n/src/prompts";
 import { advanceGoygoy, goygoyBot, goygoyPhaseDuration, type GoygoyState, type GoygoyTiming } from "../../../packages/game-goygoy/src/index";
-import { gameIds, goygoyMaxPlayers, goygoyMinPlayers, lobbyCanStart } from "../../../packages/shared/src/index";
+import { gameIds, goygoyCardsNeeded, goygoyMaxPlayers, goygoyMinPlayers, lobbyCanStart, seatCount } from "../../../packages/shared/src/index";
 import type {
   Command,
   GameAction,
   GameId,
   GameResult,
   GameView,
+  QueueOptions,
   RoomView,
   TableMove,
 } from "../../../packages/shared/src/index";
@@ -32,9 +33,10 @@ export type ActiveGame = {
   rematch?: boolean;
 };
 
-export function gameDriver<State>(plugin: GamePlugin<State, GameView>) {
+export function gameDriver<State>(plugin: GamePlugin<State, GameView> & {deckSize?: number}) {
   const expireDeclaration = plugin.expireDeclaration;
   return {
+    deckSize: plugin.deckSize,
     start: (options: GameConfig) => plugin.start(options, randomInt),
     project: (state: unknown, player: string, version: number) =>
       plugin.project(state as State, player, version),
@@ -66,6 +68,25 @@ export class GameRooms extends Rooms {
     super(store, now, grace);
   }
 
+  get goygoyDeckSize() {
+    return this.games.goygoy?.deckSize ?? 0;
+  }
+
+  private goygoyAvailable(players: number, length: QueueOptions['length'] = "standard") {
+    return this.goygoyDeckSize >= goygoyCardsNeeded(players, length);
+  }
+
+  protected override checkOptions(options: QueueOptions) {
+    super.checkOptions(options);
+    if (options.game === "goygoy" && !this.goygoyAvailable(options.capacity ?? seatCount[options.mode], options.length)) {
+      throw new RuleError("goygoy_deck");
+    }
+  }
+
+  protected override startUnavailable(room: Room) {
+    return room.game === "goygoy" && !this.goygoyAvailable(room.capacity, room.length) ? "goygoy_deck" : undefined;
+  }
+
   private turnDuration(room: Room) {
     return this.turnMs + (room.beginner ? 30_000 : 0);
   }
@@ -84,6 +105,7 @@ export class GameRooms extends Rooms {
     const paused = room.status === "playing" && !board?.roundResult && board?.turn && !this.members(room, board.turn)?.connected;
     const turnDurationMs = board?.kind === "goygoy" ? this.goygoyTiming[board.phase] : this.turnDuration(room);
     return { ...super.view(room, id), deadline: paused ? null : room.deadline, turnDurationMs, turnVersion: room.match?.turnVersion ?? (board ? 0 : undefined),
+      ...(this.startUnavailable(room) && {goygoyUnavailable:true}),
       ...(room.status === "aftergame" && {switchGames: this.switchOptions(room)}),
       ...(board?.kind === "okey" && {rackKey: `${room.matchId}:${board.round}`}), board };
   }
@@ -416,7 +438,7 @@ export class GameRooms extends Rooms {
     if (room.status !== "aftergame" || room.practice || !humans.length ||
         humans.some(player => !player.connected) || !this.compatible(room)) return [];
     return gameIds.filter(game => game !== room.game && this.games[game] &&
-      (game !== "okey" || humans.length <= 4) && (game !== "goygoy" || humans.length <= goygoyMaxPlayers));
+      (game !== "okey" || humans.length <= 4) && (game !== "goygoy" || humans.length <= goygoyMaxPlayers && this.goygoyAvailable(Math.max(humans.length, goygoyMinPlayers))));
   }
 
   private switchGame(id: string, {game, stay, poll}: Extract<Command, {type: "room.switch"}>) {
@@ -493,6 +515,8 @@ export class GameRooms extends Rooms {
       !this.compatible(room)
     )
       throw new RuleError("rematch_unavailable");
+    const unavailable = this.startUnavailable(room);
+    if (unavailable) throw new RuleError(unavailable);
     if (room.rematch.includes(id)) return;
     room.rematch.push(id);
     if (!room.practice) this.store.track('rematch_requested', this.now(), room.matchId);

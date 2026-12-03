@@ -1,19 +1,23 @@
 import {createHash} from 'node:crypto'
-import {readFileSync, readdirSync} from 'node:fs'
+import {mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import {describe, expect, it} from 'vitest'
-import {approvedMemes, approvedSituations, meme, memeCatalog, situationCatalog} from './content'
+import {goygoy} from './index'
+import {approvedAssets, approvedMemes, approvedSituations, meme, memeCatalog, situationCatalog} from './content'
+import {validatePublicGoygoyAssets} from './validate-public-assets'
 import {memeScenes} from './meme-scenes'
 
 describe('Goygoy playable content', () => {
-  it('validates both image manifests and keeps a full mixed deck', () => {
+  it('validates both existing image manifests and detects byte duplicates', () => {
+    const approvals = new Set(approvedAssets.map(card => card.id))
     const ids = new Set<string>()
     const hashes = new Set<string>()
     for (const pack of ['global', 'turkey'] as const) {
-      const directory = `apps/web/public/goygoy/memes/${pack}`
+      const directory = `packages/game-goygoy/review/memes/${pack}`
       const cards = memeCatalog.filter(card => card.pack === pack)
       expect(cards.length).toBeGreaterThanOrEqual(27)
-      expect(readdirSync(directory).sort()).toEqual(cards.map(card => card.localFilename).sort())
-      expect(approvedMemes(pack)).toEqual(cards.map(card => card.id))
+      expect(readdirSync(directory).sort()).toEqual(cards.filter(card => !approvals.has(card.id)).map(card => card.localFilename).sort())
       for (const card of cards) {
         expect(card.id).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
         expect(ids.has(card.id)).toBe(false)
@@ -26,7 +30,8 @@ describe('Goygoy playable content', () => {
         expect(card.categoryTags).toContain('reaction')
         expect(card.version).toBe(2)
         expect(meme(card.id).caption.tr).toBe(card.title)
-        const path = `${directory}/${card.localFilename}`
+        const path = approvals.has(card.id) ? `apps/web/public/goygoy/memes/${pack}/${card.localFilename}`
+          : `${directory}/${card.localFilename}`
         const bytes = readFileSync(path)
         const imageHeaders = {
           jpg: bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])),
@@ -41,8 +46,29 @@ describe('Goygoy playable content', () => {
         hashes.add(hash)
       }
     }
-    expect(approvedMemes('mixed')).toEqual([...ids])
     expect(ids.size).toBeGreaterThanOrEqual(8 * (7 + 7 - 1))
+  })
+
+  it('deals only documented approvals and rejects configurations below capacity', () => {
+    expect(new Set(approvedMemes())).toEqual(new Set(approvedAssets.map(card => card.id)))
+    const required = 3 * (7 + 3 - 1)
+    if (approvedAssets.length < required) {
+      expect(() => goygoy.start({players:['a','b','c'], length:'quick', teams:false}, max => max - 1))
+        .toThrow('goygoy_deck')
+    }
+    expect(() => validatePublicGoygoyAssets('apps/web/public')).not.toThrow()
+  })
+
+  it('rejects files that are accidentally copied into the public deck', () => {
+    const root = mkdtempSync(join(tmpdir(),'bimasa-deck-'))
+    try {
+      const directory = join(root,'goygoy/memes/global')
+      mkdirSync(directory,{recursive:true})
+      writeFileSync(join(directory,'unapproved.webp'),'unapproved')
+      expect(() => validatePublicGoygoyAssets(root)).toThrow('lacks a matching approval')
+    } finally {
+      rmSync(root,{recursive:true,force:true})
+    }
   })
 
   it('resolves legacy saved cards without dealing them to new matches', () => {
@@ -56,6 +82,14 @@ describe('Goygoy playable content', () => {
   it('retains the bilingual situation catalog', () => {
     expect(approvedSituations.length).toBeGreaterThanOrEqual(500)
     expect(new Set(approvedSituations).size).toBe(approvedSituations.length)
+    const revised = situationCatalog.filter(card => card.version === 2)
+    expect(revised.length).toBeGreaterThan(0)
+    for (const card of revised) {
+      const original = card.id.replace(/-v2$/, '')
+      expect(approvedSituations).not.toContain(original)
+      expect(situationCatalog.find(item => item.id === original)?.status).toBe('disabled')
+      expect(card.text.az).toBeTruthy()
+    }
     for (const card of situationCatalog) {
       expect(card.text.tr).toBeTruthy()
       expect(card.text.en).toBeTruthy()

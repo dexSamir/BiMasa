@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Check, Dice5, Mail, Medal, UserPlus } from 'lucide-react'
+import { ChartNoAxesColumnIncreasing, Check, Dice5, Flame, Layers2, Mail, Medal, Pencil, Trophy, UserPlus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import {
   avatarCategories, avatarStyleOptions, earnedProfileBadges, gameIds, languages, playStyles, profileBanners, profileTones,
-  type Avatar as AvatarId, type AvatarStyle, type Friend, type PlayerIdentity, type Profile, type ProfileDetails, type SessionView, type SocialProfile,
+  type Avatar as AvatarId, type GameId, type AvatarStyle, type Friend, type PlayerIdentity, type Profile, type ProfileDetails, type SessionView, type SocialProfile,
 } from '@bimasa/shared'
+import { Dialog } from './Dialog'
 import { Avatar } from './Avatar'
 import { chooseDifferent, randomizeAvatar, type AvatarField } from './avatar-editor'
 import { BlockButton, ReportDialog, type RunCommand } from './Conversation'
@@ -55,12 +56,15 @@ function useProfile(id: string | null, viewer: string) {
   return result?.key === key ? result.value : null
 }
 
-function ProfileIdentity({ profile, tone, banner, badge, status }: {
-  profile: Pick<Profile, 'avatar' | 'avatarStyle' | 'nickname'>; tone?: ProfileDetails['tone']; banner?: ProfileDetails['banner']; badge?: ProfileDetails['badge']; status?: string
+function ProfileIdentity({ profile, tone, banner, badge, status, edit }: {
+  profile: Pick<Profile, 'avatar' | 'avatarStyle' | 'nickname'>; tone?: ProfileDetails['tone']; banner?: ProfileDetails['banner']; badge?: ProfileDetails['badge']; status?: string; edit?: () => void
 }) {
   const { t } = useTranslation()
   return <div className="profile-identity" data-tone={tone ?? 'forest'} data-banner={banner}>
-    <span><Avatar animal={profile.avatar} appearance={profile.avatarStyle} size={60} square/></span>
+    <span><Avatar animal={profile.avatar} appearance={profile.avatarStyle} size={52} square/>
+      {edit && <button type="button" className="icon-button profile-avatar-edit" onClick={edit}
+        aria-label={t('profileEditAvatar')} aria-haspopup="dialog"><Pencil size={14} aria-hidden="true"/></button>}
+    </span>
     <div className="profile-identity-label">
       <strong>{profile.nickname}</strong>
       {status && <small className="profile-presence">{status}</small>}
@@ -72,26 +76,51 @@ function ProfileIdentity({ profile, tone, banner, badge, status }: {
 function Statistics({ statistics, recent }: {
   statistics: SocialProfile['statistics']; recent?: SocialProfile['recentStats']
 }) {
-  const { t, i18n } = useTranslation()
-  const percentage = new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 0 })
-  const rows = gameIds.map(game => statistics?.[game])
-  const played = rows.reduce((total, stats) => total + (stats?.played ?? 0), 0)
-  const wins = rows.reduce((total, stats) => total + (stats?.wins ?? 0), 0)
-  const [first, second] = [...gameIds].sort((a, b) => (statistics?.[b]?.played ?? 0) - (statistics?.[a]?.played ?? 0))
-  const mostPlayed = first && second && (statistics?.[first]?.played ?? 0) > (statistics?.[second]?.played ?? 0) ? first : undefined
-  const date = new Intl.DateTimeFormat(i18n.language, { dateStyle:'medium', timeZone:'Europe/Istanbul' })
-  const line = (matches: number, wins: number) => t('profileStatsLine', { matches, wins, rate:percentage.format(wins / matches) })
+  const {t, i18n} = useTranslation()
+  const percentage = new Intl.NumberFormat(i18n.language, {style:'percent', maximumFractionDigits:0})
+  const integer = new Intl.NumberFormat(i18n.language)
+  const date = new Intl.DateTimeFormat(i18n.language, {dateStyle:'medium', timeZone:'Europe/Istanbul'})
+  const rows = gameIds.map(game => ({game, played:0, wins:0, ...statistics?.[game]}))
+  const totals = rows.reduce((all, row) => ({
+    played:all.played + row.played, wins:all.wins + row.wins,
+    draws:all.draws + (row.draws ?? 0), losses:all.losses + (row.losses ?? 0),
+  }), {played:0, wins:0, draws:0, losses:0})
+  const unknown = Math.max(0, totals.played - totals.wins - totals.draws - totals.losses)
+  const outcomes = [
+    {kind:'win', key:'profileWins', count:totals.wins},
+    {kind:'draw', key:'profileDraws', count:totals.draws},
+    {kind:'loss', key:'profileLosses', count:totals.losses},
+    {kind:'unknown', key:'profileUnknownOutcomes', count:unknown},
+  ]
+  const rate = (row: {played:number; wins:number}) => row.played ? row.wins / row.played : 0
+  const best = rows.filter(row => row.wins > 0).sort((a,b) => rate(b) - rate(a) || b.wins - a.wins)[0]
+  const streak = recent?.winningStreak
+  const streakCount = streak ? `${streak.exact ? '' : '≥'}${integer.format(streak.count)}`
+    : recent?.lastMatch.result === 'win' ? '≥1' : recent ? '0' : '—'
+  const line = (game: GameId, played: number, wins: number) => played
+    ? t('profileStatsLine', {matches:played, wins, rate:percentage.format(wins / played)})
+    : t('profileStatsNone', {game:t(game)})
   return <section className="profile-statistics">
     <h3>{t('profileStats')}</h3>
-    {played > 0 ? <>
-      <ul><li><strong>{t('profileStatsTotal')}</strong><span>{line(played, wins)}</span></li>
-        {gameIds.map((game, index) => {
-          const stats = rows[index]
-          return <li key={game}><strong>{t(game)}</strong><span>{stats && stats.played > 0
-            ? line(stats.played, stats.wins) : t('profileStatsNone')}</span></li>
-        })}
-        {mostPlayed && <li><strong>{t('profileMostPlayed')}</strong><span>{t(mostPlayed)}</span></li>}
-      </ul>
+    {totals.played > 0 ? <>
+      <dl className="profile-metrics">
+        <div><dt><ChartNoAxesColumnIncreasing size={14} aria-hidden="true"/>{t('profileVerifiedMatches')}</dt><dd>{integer.format(totals.played)}</dd></div>
+        <div><dt><Trophy size={14} aria-hidden="true"/>{t('profileWinRate')}</dt><dd>{percentage.format(rate(totals))}</dd></div>
+        <div><dt><Flame size={14} aria-hidden="true"/>{t('profileStreak')}</dt><dd>{streakCount}</dd></div>
+      </dl>
+      <div className="profile-outcomes">
+        <div className="profile-outcome-bar" aria-hidden="true">{outcomes.filter(outcome => outcome.count > 0).map(outcome =>
+          <span key={outcome.kind} data-outcome={outcome.kind} style={{flexGrow:outcome.count}}/>)}</div>
+        <ul aria-label={t('profileOutcomes')}>{outcomes.filter(outcome => outcome.kind !== 'unknown' || unknown > 0).map(outcome =>
+          <li key={outcome.kind} data-outcome={outcome.kind}><span>{t(outcome.key)}</span><strong>{integer.format(outcome.count)}</strong></li>)}</ul>
+      </div>
+      {best && <p className="profile-best"><Medal size={14} aria-hidden="true"/>{t('profileBestGame', {game:t(best.game)})}</p>}
+      <ul className="profile-game-stats">{rows.map(row => <li key={row.game}>
+        <div>{row.game === 'goygoy' ? <img src="/art/goygoy-icon.svg" width="18" height="18" alt=""/>
+          : row.game === 'renk' ? <Layers2 size={17} aria-hidden="true"/> : <Dice5 size={17} aria-hidden="true"/>}<strong>{t(row.game)}</strong></div>
+        <span>{line(row.game,row.played,row.wins)}</span>
+        {row.played > 0 && <progress value={row.wins} max={row.played} aria-label={`${t(row.game)} · ${t('profileWinRate')}`}/>}
+      </li>)}</ul>
       {recent && <details className="profile-details">
         <summary>{t('profileRecentActivity')}</summary>
         <ul>
@@ -103,8 +132,7 @@ function Statistics({ statistics, recent }: {
         </ul>
         <p>{t('profileActivitySince', {date:date.format(recent.since)})}</p>
       </details>}
-      <p>{t('profileStatsCoverage')}</p>
-    </> : <p className="muted">{t('profileStatsUnavailable')}</p>}
+    </> : <div className="profile-stats-empty"><Trophy size={23} aria-hidden="true"/><p>{t('profileStatsUnavailable')}</p></div>}
   </section>
 }
 
@@ -158,16 +186,37 @@ function FollowProfile({ player, command }: { player: SocialProfile; command?: R
   </div>
 }
 
-export function ProfilePreferences({ profile, busy, onSave, onCancel, children }: {
+export function ProfilePreferences({ profile, busy, onSave, children }: {
   profile: Profile; busy: boolean
-  onSave: (fields: ProfileSave) => void; onCancel: () => void
+  onSave: (fields: ProfileSave) => Promise<boolean>
   children: ReactNode
 }) {
-  const { t } = useTranslation()
+  const {t} = useTranslation()
   const result = useProfile('me', profile.id)
-  if (result === null) return <p role="status">{t('loading')}</p>
-  if (!result) return <p role="alert">{t('error')}</p>
-  return <ProfileEditor profile={profile} current={result} busy={busy} onSave={onSave} onCancel={onCancel}>{children}</ProfileEditor>
+  const [editing, setEditing] = useState(false)
+  const [savedDetails, setSavedDetails] = useState<ProfileDetails>()
+  const details = savedDetails ?? (result ? result.details : undefined)
+  return <section className="profile-overview">
+    <ProfileIdentity profile={profile} tone={details?.tone} banner={details?.banner} badge={details?.badge}
+      edit={result ? () => setEditing(true) : undefined}/>
+    {result === null && <p role="status">{t('loading')}</p>}
+    {result === false && <p role="alert">{t('error')}</p>}
+    {result && <>
+      {details?.bio && <p className="profile-bio">{details.bio}</p>}
+      {result.followCounts && <FollowProfile player={result}/>}
+      <Statistics statistics={result.statistics} recent={result.recentStats}/>
+      {editing && <Dialog title={t('profileEditAvatar')} className="avatar-edit-dialog" animated onClose={() => { if (!busy) setEditing(false) }}>
+        <ProfileEditor profile={profile} current={{...result, details}} busy={busy} onCancel={() => setEditing(false)}
+          onSave={fields => {
+            void onSave(fields).then(ok => {
+              if (!ok) return
+              setSavedDetails(fields.details)
+              setEditing(false)
+            })
+          }}>{children}</ProfileEditor>
+      </Dialog>}
+    </>}
+  </section>
 }
 
 function ProfileEditor({ profile, current, onSave, onCancel, busy, children }: {
@@ -299,7 +348,6 @@ function ProfileEditor({ profile, current, onSave, onCancel, busy, children }: {
     {current.followCounts && <p className="muted profile-follow">
       {t('profileFollowers', {count:current.followCounts.followers})} · {t('profileFollowing', {count:current.followCounts.following})}
     </p>}
-    <Statistics statistics={current.statistics} recent={current.recentStats}/>
     <div className="actions">
       <button type="button" className="quiet-button" disabled={busy} onClick={onCancel}>{t('cancel')}</button>
       <button type="submit" className="button primary" disabled={busy || nickname.trim().length < 2 || invalidInterests}><Check size={17}/>{t('save')}</button>

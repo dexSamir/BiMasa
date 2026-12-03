@@ -1,10 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { createServer } from '../../apps/server/src/server';
+import { goygoyFixture } from '../goygoy-fixture';
 import type { RenkState } from '../../packages/game-renk/src';
 
 function prepareUnoBotFinish(state: RenkState, host: string) {
@@ -32,9 +33,11 @@ try {
     build: { outDir: webRoot, emptyOutDir: true },
     logLevel: 'warn',
   });
+  // Quarantined images are served exclusively by this local test fixture.
+  await cp(fileURLToPath(new URL('../../packages/game-goygoy/review/memes', import.meta.url)), join(webRoot, 'goygoy/memes'), {recursive:true});
   const fixturePlayers = new Set<string>();
   const preparedRounds = new Map<string, number>();
-  const app = await createServer({ secret: randomBytes(48).toString('hex'), webRoot, trustProxy:'127.0.0.1', database:{
+  const app = await createServer({ secret: randomBytes(48).toString('hex'), webRoot, goygoyGame:goygoyFixture, trustProxy:'127.0.0.1', database:{
     load:async () => undefined,
     save:async ({rooms}) => {
       if (!fixturePlayers.size) return;

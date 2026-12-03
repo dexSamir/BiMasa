@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vitest'
-import {goygoy, advanceGoygoy} from './index'
+import {advanceGoygoy} from './index'
+import {goygoyFixture as goygoy} from '../../../tests/goygoy-fixture'
 
 const players = ['one', 'two', 'three']
 const random = (max: number) => max - 1
@@ -7,7 +8,13 @@ const start = () => goygoy.start({players, length:'quick', teams:false}, random)
 const project = (state: ReturnType<typeof start>, player: string) => goygoy.project(state, player, 1)
 const submit = (state: ReturnType<typeof start>, player: string) =>
   goygoy.apply(state, player, {type:'goygoy.submit', card:project(state, player).hand[0]!.id}, random)
-const chooseAll = () => players.reduce(submit, start())
+function legacy(state: ReturnType<typeof start>) {
+  const snapshot = JSON.parse(JSON.stringify(state)) as typeof state
+  delete snapshot.rule
+  delete snapshot.favorites
+  return snapshot
+}
+const chooseAll = () => players.reduce(submit, legacy(start()))
 const vote = (state: ReturnType<typeof start>, player: string, rating: number | null) =>
   goygoy.apply(state, player, {type:'goygoy.vote', ratings:project(state, player).eligible.map(entry => ({entry, rating}))}, random)
 
@@ -57,7 +64,7 @@ describe('Goygoy', () => {
   })
 
   it('advances on timeouts without auto-submitting, protects against abstention and deduplicates draws', () => {
-    const state = submit(submit(start(), 'one'), 'two')
+    const state = submit(submit(legacy(start()), 'one'), 'two')
     const voting = advanceGoygoy(JSON.parse(JSON.stringify(state)), random)
     expect(project(voting,'one').entries).toHaveLength(2)
     const voted = vote(vote(voting, 'two', 5), 'three', 5)
@@ -86,11 +93,48 @@ describe('Goygoy', () => {
       situations.add(project(state, group[0]!).situation.id)
       expect(group.every(player => project(state,player).hand.length === 7)).toBe(true)
       state = group.reduce(submit, state)
-      state = group.reduce((current, player) => vote(current,player,5), state)
+      const entries = state.entries
+      state = group.reduce((current, player, index) => goygoy.apply(current, player, {
+        type:'goygoy.favorite', entry:entries.find(entry => entry.owner === group[(index + 1) % group.length])!.id,
+      }, random), state)
       if (round < 7) state = goygoy.next(state)
     }
     expect(situations.size).toBe(7)
     expect(project(state,group[0]!).result?.winners).toEqual(group)
     expect(project(state,group[0]!).history).toHaveLength(7)
+  })
+})
+
+describe('favorite ballots', () => {
+  const favorite = (state: ReturnType<typeof start>, player: string, entry: string | null) =>
+    goygoy.apply(state, player, {type:'goygoy.favorite', entry}, random)
+
+  it('locks one anonymous favorite, rejects self-votes, and counts only real votes after reveal', () => {
+    const state = players.reduce(submit, start())
+    const view = project(state, 'one')
+    expect(view.rule).toBe('goygoy-2')
+    const own = view.entries.find(entry => !view.eligible.includes(entry.id))!
+    expect(() => favorite(state, 'one', own.id)).toThrow('invalid_vote')
+    expect(() => favorite(state, 'one', 'r0-1')).toThrow('invalid_vote')
+    const voted = favorite(state, 'one', view.eligible[0]!)
+    expect(() => favorite(voted, 'one', null)).toThrow('already_voted')
+    expect(project(voted, 'two').scores).toEqual({one:0,two:0,three:0})
+    const resumed = JSON.parse(JSON.stringify(voted)) as typeof voted
+    const scored = advanceGoygoy(favorite(resumed, 'two', null), random)
+    expect(project(scored, 'three').roundResult).toEqual({
+      winners:['two'], scores:{one:0,two:1,three:0}, reason:'finish',
+    })
+  })
+
+  it('scores a zero-vote round without a winner and shares ties', () => {
+    const state = players.reduce(submit, start())
+    const empty = players.reduce((current, player) => favorite(current, player, null), state)
+    expect(project(empty, 'one').roundResult?.winners).toEqual([])
+    const tied = players.reduce((current, player, index) => {
+      const nextPlayer = players[(index + 1) % players.length]
+      const entry = state.entries.find(item => item.owner === nextPlayer)!
+      return favorite(current, player, entry.id)
+    }, state)
+    expect(project(tied, 'one').roundResult?.winners).toEqual(players)
   })
 })

@@ -1,7 +1,9 @@
 import type {GoygoyMeme, GoygoyText} from '../../shared/src/index'
 import globalManifest from './global-meme-manifest.json'
 import turkeyManifest from './turkey-meme-manifest.json'
+import memeApprovals from './meme-approvals.json'
 import {memeScenes} from './meme-scenes'
+import {situationRevisions} from './situation-revisions'
 import {situationPacks} from './situations'
 
 type ContentStatus = 'approved' | 'disabled'
@@ -19,20 +21,23 @@ function packCards(pack: keyof typeof manifests) {
 const globalCards = packCards('global')
 const turkeyCards = packCards('turkey')
 export const memeCatalog = [...globalCards, ...turkeyCards]
-const deckIds = {
-  global: globalCards.map(card => card.id),
-  turkey: turkeyCards.map(card => card.id),
-  mixed: memeCatalog.map(card => card.id),
-}
+type MemeApproval = {id: string; sha256: string; rightsUrl: string; license: string; credit: string}
+export const approvedAssets: readonly MemeApproval[] = memeApprovals
+const approvalsById = new Map(approvedAssets.map(approval => [approval.id, approval]))
 export function approvedMemes(deck: GoygoyDeck = 'mixed'): readonly string[] {
-  return deckIds[deck]
+  return memeCatalog.filter(card => approvalsById.has(card.id) && (deck === 'mixed' || card.pack === deck))
+    .map(card => card.id)
 }
 
 export const situationCatalog: readonly Situation[] = Object.entries(situationPacks).flatMap(([pack, rows]) =>
-  rows.map(row => {
+  rows.flatMap(row => {
     const [id, tr, en] = row.split('|')
     if (!id || !tr || !en) throw new Error(`Invalid Goygoy situation in ${pack}: ${row}`)
-    return {id, pack, text:{tr,en}, version:1, status:'approved', locales}
+    const revision = situationRevisions[id]
+    const original: Situation = {id, pack, text:{tr,en}, version:1, status:revision ? 'disabled' : 'approved', locales}
+    if (!revision) return [original]
+    return [original, {id:`${id}-v2`, pack, text:{tr:revision[0], en:revision[1], az:revision[2]},
+      version:2, status:'approved', locales:['tr','en','az']}]
   }))
 
 export const approvedSituations = situationCatalog.filter(item => item.status === 'approved').map(item => item.id)
@@ -41,7 +46,10 @@ const memesById = new Map<string, GoygoyMeme>()
 for (const [id,,,,tr,en] of Object.values(memeScenes).flat()) {
   memesById.set(id, {id, asset:`/goygoy/v1/${id}.svg`, caption:{tr,en}})
 }
-for (const {id, asset, caption} of memeCatalog) memesById.set(id, {id, asset, caption})
+for (const {id, asset, caption} of memeCatalog) {
+  const approval = approvalsById.get(id)
+  memesById.set(id, {id, asset, caption, ...(approval && {credit:{text:`${approval.credit} · ${approval.license}`, url:approval.rightsUrl}})})
+}
 const situationsById = new Map(situationCatalog.map(({id, text}) => [id, {id, text}]))
 export function meme(id: string) {
   const item = memesById.get(id)

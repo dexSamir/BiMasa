@@ -21,6 +21,7 @@ export type PlayMethod = "quick" | "private" | "practice";
 
 export function Landing({
   play,
+  goygoyAvailable,
   instant,
   instantPending,
   tables,
@@ -32,6 +33,7 @@ export function Landing({
   count,
   profile,
 }: {
+  goygoyAvailable?: boolean;
   play: (game: GameId) => void;
   instant: (game?: GameId) => void;
   instantPending: boolean;
@@ -73,27 +75,6 @@ export function Landing({
           {t("presence", { count })}
         </span>
       )}
-      <section className="live-lobby" aria-labelledby="live-lobby-heading">
-        <h2 id="live-lobby-heading">{t("liveLobby")}</h2>
-        {!tables ? <p className="muted">{t("liveLobbyUnavailable")}</p> : tables.length ? <ul className="live-tables">
-          {tables.map(table => <li key={table.id}>
-            <div><strong>{t(table.game)}</strong><small>{t(`publicTable_${table.status}`)}{table.beginner && ` · ${t("beginnerTable")}`}</small></div>
-            <div className="live-table-counts"><span>{t("publicHumans", { count: table.humans })}</span>
-              <span>{t("publicOpenSeats", { count: table.openSeats })}</span></div>
-            {table.status === "waiting" && table.openSeats > 0 && <button className="button secondary" disabled={instantPending} onClick={() => joinPublic(table.id)}>{t("joinPublicTable")}</button>}
-            {table.status === "playing" && watchPlayers?.[table.id] && <Suspense fallback={null}>
-              <SpectatorPreview player={watchPlayers[table.id]}/>
-            </Suspense>}
-          </li>)}
-        </ul> : <div className="live-lobby-empty">
-          <strong>{t("liveLobbyEmpty")}</strong>
-          <div className="actions">
-            <button className="quiet-button" disabled={instantPending} onClick={() => instant()}>{t("quick")}</button>
-            <button className="quiet-button" onClick={() => choose("practice")}>{t("tryBots")}</button>
-          </div>
-        </div>}
-      </section>
-      <DailyTable key={profile?.id ?? 'guest'} profile={profile} play={play} playAny={() => instant()} playWithFriends={() => choose('private')}/>
       <section
         className="games-section"
         id="oyunlar"
@@ -116,7 +97,6 @@ export function Landing({
             <article className={`game-card ${game}`} key={game}>
               <div className="game-media">
                 <img src={`/art/${game}.svg`} alt="" width="500" height="225" />
-                <span className="game-category">{t(`${game}Cat`)}</span>
               </div>
               <div className="game-info">
                 <div className="game-summary">
@@ -126,9 +106,10 @@ export function Landing({
                     {t(`${game}Players`)}
                   </span>
                 </div>
-                <p>{t(`${game}Desc`)}</p>
+                <p>{t(game === "goygoy" && goygoyAvailable === false ? "goygoy_deck" : `${game}Desc`)}</p>
                 <button
                   className="game-open"
+                  disabled={game === "goygoy" && goygoyAvailable === false}
                   onClick={() => play(game)}
                   aria-label={`${t(game)} · ${t("goTable")}`}
                 >
@@ -163,6 +144,27 @@ export function Landing({
           </div>
         </details>
       </section>
+      <section className="live-lobby" aria-labelledby="live-lobby-heading">
+        <h2 id="live-lobby-heading">{t("liveLobby")}</h2>
+        {!tables ? <p className="muted">{t("liveLobbyUnavailable")}</p> : tables.length ? <ul className="live-tables">
+          {tables.map(table => <li key={table.id}>
+            <div><strong>{t(table.game)}</strong><small>{t(`publicTable_${table.status}`)}{table.beginner && ` · ${t("beginnerTable")}`}</small></div>
+            <div className="live-table-counts"><span>{t("publicHumans", { count: table.humans })}</span>
+              <span>{t("publicOpenSeats", { count: table.openSeats })}</span></div>
+            {table.status === "waiting" && table.openSeats > 0 && <button className="button secondary" disabled={instantPending} onClick={() => joinPublic(table.id)}>{t("joinPublicTable")}</button>}
+            {table.status === "playing" && watchPlayers?.[table.id] && <Suspense fallback={null}>
+              <SpectatorPreview player={watchPlayers[table.id]}/>
+            </Suspense>}
+          </li>)}
+        </ul> : <div className="live-lobby-empty">
+          <strong>{t("liveLobbyEmpty")}</strong>
+          <div className="actions">
+            <button className="quiet-button" disabled={instantPending} onClick={() => instant()}>{t("quick")}</button>
+            <button className="quiet-button" onClick={() => choose("practice")}>{t("tryBots")}</button>
+          </div>
+        </div>}
+      </section>
+      <DailyTable key={profile?.id ?? 'guest'} profile={profile} play={play} playAny={() => instant()} playWithFriends={() => choose('private')}/>
     </main>
   );
 }

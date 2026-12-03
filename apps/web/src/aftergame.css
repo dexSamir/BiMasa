@@ -124,3 +124,11 @@ button.aftergame-participant:hover { background: var(--panel); }
 }
 .rematch-readiness li[data-ready] { color: var(--text); }
 .rematch-readiness p { margin: .2rem 0 0; }
+
+.aftergame-layout .aftergame-top {
+  padding: 9px 11px;
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.aftergame-layout .aftergame-chat .aftergame-participants { padding-block-start: 26px; }

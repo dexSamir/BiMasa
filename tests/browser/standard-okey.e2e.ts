@@ -56,6 +56,14 @@ test('four isolated guests finish a standard Okey match and can switch games tog
     const observer = players[0].wire;
     const firstPage = players[0].page;
     await expect(firstPage.locator('.okey-table')).toBeVisible();
+    const speaker = players[1];
+    const preview = firstPage.locator(`[data-speech-author="${speaker.wire.view.profile.id}"]`);
+    const sendPreview = async (text: string) => {
+      expect(await speaker.wire.command({type:'chat.send',text})).toEqual({ok:true});
+      await expect(preview).toHaveText(text);
+      await expect(preview).toBeVisible();
+    };
+    await sendPreview('Tea first, tiles second.');
     const audit = await new AxeBuilder({page:firstPage}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
     expect(audit.violations.map(({id,nodes}) => ({id,targets:nodes.map(({target}) => target)}))).toEqual([]);
     await screenshot(firstPage, info, 'okey-standard-table-desktop-dark');
@@ -122,6 +130,7 @@ test('four isolated guests finish a standard Okey match and can switch games tog
     const details = firstPage.getByRole('dialog', {name:'Results'});
     await expect(details.locator('.winning-piece')).toHaveCount(14);
     await details.getByRole('button', {name:'Close', exact:true}).click();
+    await sendPreview('Well played at this table.');
     await screenshot(firstPage, info, 'okey-standard-aftergame-desktop-dark');
     await results.getByRole('button', {name:'More table actions'}).click();
     await firstPage.getByRole('dialog', {name:'More table actions'}).getByRole('button', {name:'Suggest switching to UNO'}).click();
@@ -138,6 +147,12 @@ test('four isolated guests finish a standard Okey match and can switch games tog
     expect(switched.room?.id).toBe(roomId);
     expect(switched.room?.players).toHaveLength(4);
     expect(switched.room?.messages.some(message=>message.text==='A good game to everyone.')).toBe(true);
+    await expect(firstPage.getByRole('heading', {name:'Waiting for players'})).toBeVisible();
+    await delay(900);
+    await sendPreview('Keeping the same seats for UNO.');
+    const home = firstPage.getByRole('link', {name:'BiMasa · Home'});
+    await home.click();
+    await expect(firstPage.getByRole('heading', {name:'Pick a table'})).toBeVisible();
   } finally {
     for (const player of players) {
       player.wire.close();

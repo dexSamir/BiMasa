@@ -28,6 +28,9 @@
 .table-speech[data-side=right]::after { left: -3px; }
 .table-speech-layer[data-crowded] .table-speech { max-width: clamp(76px, 21vw, 124px); font-size: .75rem; }
 .table-speech-layer[data-crowded] .table-speech span { -webkit-line-clamp: 1; }
+.room-layout:has(.embedded-waiting) .table-speech { max-width: min(45vw, 176px); padding: 4px 8px; }
+.room-layout:has(.embedded-waiting) .table-speech span { -webkit-line-clamp: 1; }
+
 @media (orientation: landscape) and (max-height: 520px) {
   .table-speech { max-width: 106px; padding: 4px 7px; font-size: .72rem; }
   .table-speech span { -webkit-line-clamp: 1; }

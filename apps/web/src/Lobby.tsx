@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   Check,
@@ -22,7 +22,7 @@ import {
 import { useTranslation } from "react-i18next";
 import {
   languages,
-  goygoyMaxPlayers,
+  goygoyCardsNeeded, goygoyMaxPlayers,
   goygoyMinPlayers,
   lobbyCanStart,
   seatCount,
@@ -78,6 +78,7 @@ export function GameSetup({
   method,
   language,
   defaults,
+  goygoyDeckSize,
   onStart,
   busy,
 }: {
@@ -85,6 +86,7 @@ export function GameSetup({
   method: PlayMethod;
   language: Language;
   defaults?: QueueOptions;
+  goygoyDeckSize?: number | null;
   busy: boolean;
   onStart: (options: QueueOptions) => void;
 }) {
@@ -100,12 +102,16 @@ export function GameSetup({
   const [length, setLength] = useState<NonNullable<QueueOptions["length"]>>(defaults?.length ?? (goygoy ? "standard" : "quick"));
   const lengths = goygoy ? ["quick", "standard", "extended"] as const : ["quick", "standard"] as const;
 
+  const fits = (seats: number, rounds: typeof length) => !goygoy || goygoyDeckSize == null || goygoyDeckSize >= goygoyCardsNeeded(seats, rounds);
+  const unavailable = !fits(capacity, length);
+
   return (
     <form
       className="form-stack matchmaking-form"
       aria-busy={busy}
       onSubmit={(event) => {
         event.preventDefault();
+        if (busy || unavailable) return;
         onStart({ game, mode, chat, language: chatLanguage, length, beginner:!goygoy && beginner,
           ...((goygoy || game === "renk" && mode !== "teams") && { capacity }) });
       }}
@@ -130,20 +136,27 @@ export function GameSetup({
             </label>
           ))}
         </div>}
-        {(goygoy || game === "renk" && mode !== "teams") && <label className="matchmaking-language capacity-option">
+        {goygoy && <div className="segmented seat-options" aria-label={t("maxSeats")}>
+          {Array.from({length:goygoyMaxPlayers - goygoyMinPlayers + 1}, (_, index) => {
+            const count = index + goygoyMinPlayers;
+            return <label key={count}><input type="radio" name="goygoy-seats" value={count} checked={capacity === count}
+              disabled={!fits(count, 'quick')} onChange={() => {
+                setCapacity(count);
+                if (!fits(count, length)) setLength('quick');
+              }}/><span>{count}</span></label>;
+          })}
+        </div>}
+        {game === "renk" && mode !== "teams" && <label className="matchmaking-language capacity-option">
           <UsersRound size={17} aria-hidden="true"/>
           <span>{t("maxSeats")}</span>
           <select value={capacity} onChange={event => {
             const count = Number(event.currentTarget.value);
             setCapacity(count);
-            if (!goygoy) setMode(count === 2 ? "duel" : count === 3 ? "trio" : "classic");
-          }}>{Array.from({ length: goygoy ? goygoyMaxPlayers - goygoyMinPlayers + 1 : 9 }, (_, index) => {
-            const count = index + (goygoy ? goygoyMinPlayers : 2);
-            return <option key={count} value={count}>{count}</option>;
-          })}</select>
+            setMode(count === 2 ? "duel" : count === 3 ? "trio" : "classic");
+          }}>{Array.from({length:9}, (_, index) => <option key={index + 2} value={index + 2}>{index + 2}</option>)}</select>
           <ChevronDown size={15} aria-hidden="true"/>
         </label>}
-      </fieldset>
+        </fieldset>
       <fieldset>
         <legend>{t("length")}</legend>
         <div className="segmented">
@@ -153,6 +166,7 @@ export function GameSetup({
                 type="radio"
                 name="length"
                 value={option}
+                disabled={!fits(capacity, option)}
                 checked={length === option}
                 onChange={() => setLength(option)}
               />
@@ -218,7 +232,8 @@ export function GameSetup({
           )}
         </>
       )}
-      <button className="button primary full-width matchmaking-submit" disabled={busy}>
+      {unavailable && <p className="muted" role="status">{t("goygoy_deck")}</p>}
+      <button className="button primary full-width matchmaking-submit" disabled={busy || unavailable}>
         {busy ? (
           <LoaderCircle size={18} className="spinner" />
         ) : (
@@ -382,24 +397,23 @@ export function WaitingRoom({
   const isHost = room.host === profile.id;
   const waiting = room.status === "waiting";
   const seats = Array.from({ length: room.capacity }, (_, index) => room.players[index]);
-  const split = Math.ceil(room.capacity / 2);
   const host = room.players.find(player => player.id === room.host);
-  function seatRow(from: number, to: number) {
-    return <ul className="lobby-seats" style={{ "--seat-columns": to - from } as CSSProperties}>
-      {seats.slice(from, to).map((seat, index) => seat
+  function lobbySeats() {
+    return <ul className="lobby-seats">
+      {seats.map((seat, index) => seat
         ? <li className="lobby-seat lobby-occupied" key={seat.id} data-lobby-seat={seat.id}>
           <span data-speech-seat={seat.id}><Avatar animal={seat.avatar} appearance={seat.avatarStyle} size={44} square/></span>
           <ReactionBubble room={room} target={seat.id} clockOffset={clockOffset}/>
           {openPlayer && seat.id !== profile.id && <button type="button" className="lobby-player-action" aria-haspopup="dialog"
             aria-label={t("playerActions", { name: seat.nickname })} onClick={event => openPlayer(seat, event.currentTarget)}/>}
           <strong title={seat.nickname}>{seat.nickname}</strong>
-          <small>{t(seat.bot ? "bot" : !seat.connected ? "notOnline" : seat.id === room.host ? "lobbyHost" : seat.ready ? "playerReady" : "online")}</small>
+          <small data-ready={seat.ready || undefined} data-host={seat.id === room.host || undefined}>{t(seat.bot ? "bot" : !seat.connected ? "notOnline" : seat.id === room.host ? "lobbyHost" : seat.ready ? "playerReady" : "online")}</small>
           {waiting && isHost && seat.bot && <button type="button" className="icon-button lobby-remove" title={t("removeLobbyBot", { name: seat.nickname })}
             aria-label={t("removeLobbyBot", { name: seat.nickname })} disabled={busy} onClick={() => command({ type: "room.bot.remove", bot: seat.id })}><X size={15}/></button>}
         </li>
-        : <li className="lobby-seat lobby-empty" key={`open-${from + index}`}>
+        : <li className="lobby-seat lobby-empty" key={`open-${index}`}>
           <span className="seat-placeholder"><UserRound size={21} aria-hidden="true"/></span>
-          <small>{t("openSeat")}</small>
+          <strong>{t("openSeat")}</strong><small aria-hidden="true">&nbsp;</small>
         </li>)}
     </ul>;
   }
@@ -414,9 +428,8 @@ export function WaitingRoom({
         <h1>{t(room.status === "ready" ? "readyCheck" : "waitingTitle")}</h1>
         <p>{t(room.status === "ready" ? "waitingOthers" : room.directChallenge ? "challengeWaiting" : room.code ? "privateWaiting" : "waitingQueue")}</p>
         <div className="lobby-table">
-          {seatRow(0, split)}
           <p className="lobby-occupancy" role="status"><UsersRound size={19} aria-hidden="true"/>{t("lobbyOccupancy", { occupied: room.players.filter(seat => seat.connected).length, capacity: room.capacity })}</p>
-          {seatRow(split, room.capacity)}
+          {lobbySeats()}
         </div>
         {room.code && !room.directChallenge && waiting && missing > 0 && <details className="lobby-preferences">
           <summary>{t("code")}</summary>
@@ -424,14 +437,16 @@ export function WaitingRoom({
         </details>}
         {room.chat && !room.practice && (isHost || room.challenges) && <label className="moment-challenge-setting">
           <input type="checkbox" checked={Boolean(room.challenges)} disabled={busy || !isHost}
-            onChange={event => command({ type:"room.challenges", enabled:event.target.checked })}/>{t("challengeSetting")}
+            onChange={event => command({ type:"room.challenges", enabled:event.target.checked })}/>
+          <span className="lobby-switch" aria-hidden="true"/><span>{t("challengeSetting")}</span>
         </label>}
         {waiting && !isHost && host && <p className="muted">{t("lobbyController", { name: host.nickname })}</p>}
+        {room.goygoyUnavailable && <p className="muted" role="status">{t("goygoy_deck")}</p>}
         <div className="actions centered">
           {room.status === "ready" && !mySeat?.ready && (
             <button
               className="button primary"
-              disabled={busy}
+              disabled={busy || room.goygoyUnavailable}
               onClick={() => command({ type: "room.ready" })}
             >
               <Check size={18} />
@@ -439,7 +454,7 @@ export function WaitingRoom({
             </button>
           )}
           {waiting && isHost && <>
-            <button className="button primary" disabled={busy || !lobbyCanStart(room)} onClick={() => command({ type: "room.start" })}>
+            <button className="button primary" disabled={busy || room.goygoyUnavailable || !lobbyCanStart(room)} onClick={() => command({ type: "room.start" })}>
               <Play size={17}/>{t("start")}
             </button>
             {!!missing && <>

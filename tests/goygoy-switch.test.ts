@@ -3,7 +3,7 @@ import {describe, expect, it} from 'vitest';
 import {gameDriver} from '../apps/server/src/game-room';
 import {SocialRooms} from '../apps/server/src/social';
 import {Store} from '../apps/server/src/store';
-import {goygoy} from '../packages/game-goygoy/src';
+import {goygoyFixture as goygoy} from './goygoy-fixture';
 import {createOkeyTiles, okey, type OkeyState} from '../packages/game-okey/src';
 import {renk, type RenkState} from '../packages/game-renk/src';
 

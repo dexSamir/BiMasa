@@ -34,24 +34,33 @@ export function recordMatchProgress(data: SocialData, room: Room, result: GameRe
     const outcome = result.winners.length === 0 ? 'draw' : won ? 'win' : 'loss';
     const hasFriend = room.players.some(other => other.id !== id && mutualFriend(data, id, other.id));
     const lifetime = statistics[id] ??= {};
-    addResult(lifetime, room.game, won);
+    const previousMatches = totals(lifetime).played;
+    addResult(lifetime, room.game, outcome);
+    const previousSummary = progress[id]?.summary;
     const player = progress[id] ??= {
       currentWeek:{start:week, games:{}},
       summary:{since:time, friendMatches:0, rematches:0, lastMatch:{game:room.game, result:outcome, time}},
     };
     if (player.currentWeek.start !== week) player.currentWeek = {start:week, games:{}};
-    addResult(player.currentWeek.games, room.game, won);
+    addResult(player.currentWeek.games, room.game, outcome);
     if (hasFriend) player.summary.friendMatches++;
     if (room.match?.rematch) player.summary.rematches++;
+    const streak = previousSummary?.winningStreak;
+    player.summary.winningStreak = outcome !== 'win' ? {count:0, exact:true}
+      : streak ? {count:streak.count + 1, exact:streak.exact}
+        : previousSummary?.lastMatch.result === 'win' ? {count:2, exact:false}
+          : {count:1, exact:previousMatches === 0 || previousSummary !== undefined};
     player.summary.lastMatch = {game:room.game, result:outcome, time};
     if (task === room.game || task === 'human' || task === 'friend' && hasFriend) player.completedDay = day;
   }
 }
 
-function addResult(games: PlayerStatistics, game: Room['game'], won: boolean) {
+function addResult(games: PlayerStatistics, game: Room['game'], outcome: RecentMatchStats['lastMatch']['result']) {
   const total = games[game] ??= {played:0,wins:0};
   total.played++;
-  if (won) total.wins++;
+  if (outcome === 'win') total.wins++;
+  else if (outcome === 'draw') total.draws = (total.draws ?? 0) + 1;
+  else total.losses = (total.losses ?? 0) + 1;
 }
 
 export function mutualFriend(data: SocialData, first: string, second: string) {

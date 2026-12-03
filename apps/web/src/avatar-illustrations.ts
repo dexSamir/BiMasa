@@ -1,6 +1,5 @@
 import type { Avatar } from '@bimasa/shared'
 
-type Legacy = 'fox' | 'panda' | 'owl' | 'cat' | 'bear' | 'rabbit'
 type Illustration = {
   colors: readonly [background: string, body: string, detail: string]
   shape: string
@@ -23,7 +22,13 @@ const plum = ['#624b62', '#ad8eb7', '#e5bed4'] as const
 const red = ['#694448', '#e89388', '#f4ba9b'] as const
 const ink = ['#52646b', '#667a81', '#f2e7cf'] as const
 
-export const avatarIllustrations: Record<Exclude<Avatar, Legacy>, Illustration> = {
+export const avatarIllustrations: Record<Avatar, Illustration> = {
+  fox: draw(['#553c3e','#df865b','#f8ddbb'], 'M8 11q7 0 15 8h6q8-8 15-8l-3 16q2 8-6 12l-9 6-9-6Q9 35 11 27Z', 'M12 29q8 1 14 9 6-8 14-9-1 7-8 11l-6 4-6-4q-7-4-8-11Z', [26,29,14]),
+  panda: draw(['#325956','#e7dfcf','#566363'], 'M8 21Q2 15 8 10q7-6 13 3 5-2 10 0 6-9 13-3 6 5 0 11 4 12-6 19-12 7-24 0Q4 33 8 21Z', 'M12 25q5-8 10-2 3 7-4 9-7 1-6-7Zm28 0q-5-8-10-2-3 7 4 9 7 1 6-7Z', [26,25,16]),
+  owl: draw(['#3e4639','#bc956c','#f0dabe'], 'M8 13 18 18q8-4 16 0l10-5-2 13q1 10-5 14l-11 4-11-4q-6-4-5-14Z', 'M12 26q2-8 9-6l5 5 5-5q7-2 9 6-1 7-8 8l-6 5-6-5q-7-1-8-8Z', [26,26,15]),
+  cat: draw(['#494058','#e6af81','#fae2bc'], 'M10 25 8 10l14 7h8l14-7-2 15q5 9-2 15-11 7-27 1-8-5-3-16Z', 'M14 34q4-6 12-3 8-3 12 3-3 7-12 8-9-1-12-8Z', [26,27,15]),
+  bear: draw(['#4f4144','#be8761','#f0c49b'], 'M9 21Q4 17 6 11q5-8 14-2l3 4h6l3-4q9-6 14 2 2 6-3 10 7 16-7 22H16Q2 37 9 21Z', 'M15 34q3-8 11-8t11 8q-2 7-11 7t-11-7Z', [26,26,15]),
+  rabbit: draw(['#3d5b55','#dcd4bc','#c77d7f'], 'M12 29q-6-17 0-23 7-7 12 17h4Q33-1 40 6q6 6 0 23 7 13-6 16H18q-13-3-6-16Z', 'M14 11q2-3 6 13l-4 3q-4-13-2-16Zm24 0q-2-3-6 13l4 3q4-13 2-16Z', [26,33,14]),
   dog: draw(warm, 'M13 19 7 18Q3 25 8 36l7-4q2 12 11 12t11-12l7 4q5-11 1-18l-6 1q-12-12-26 0Z', 'M17 30q9-5 18 0v7q-9 8-18 0Z'),
   raccoon: draw(stone, 'm8 24 2-11 9 4q7-4 14 0l9-4 2 11q-2 15-18 19Q10 39 8 24Z', 'M10 25q7-8 16 1 9-9 16-1-4 12-15 7Q15 37 10 25Z'),
   koala: draw(stone, 'M14 20Q2 24 4 13q2-8 11-2l4 5q7-3 14 0l4-5q9-6 11 2 2 11-10 7 9 22-12 23Q5 42 14 20Z', 'M21 24q5-6 10 0v8q-5 5-10 0Z'),
