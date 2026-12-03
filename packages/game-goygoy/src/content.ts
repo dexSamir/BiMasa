@@ -6,6 +6,7 @@ import memeApprovals from './meme-approvals.json'
 import {memeScenes} from './meme-scenes'
 import {situationRevisions} from './situation-revisions'
 import {situationPacks} from './situations'
+import {partySituationPacks} from './party-situations'
 
 type ContentStatus = 'approved' | 'disabled'
 type Situation = {id: string; text: GoygoyText; pack: string; version: number; status: ContentStatus; locales: readonly string[]}
@@ -38,16 +39,25 @@ export function approvedMemes(deck: GoygoyDeck = 'mixed'): readonly string[] {
     .map(card => card.id)
 }
 
-export const situationCatalog: readonly Situation[] = Object.entries(situationPacks).flatMap(([pack, rows]) =>
+const legacySituations: readonly Situation[] = Object.entries(situationPacks).flatMap(([pack, rows]) =>
   rows.flatMap(row => {
     const [id, tr, en] = row.split('|')
     if (!id || !tr || !en) throw new Error(`Invalid Goygoy situation in ${pack}: ${row}`)
     const revision = situationRevisions[id]
-    const original: Situation = {id, pack, text:{tr,en}, version:1, status:revision ? 'disabled' : 'approved', locales}
+    const original: Situation = {id, pack, text:{tr,en}, version:1, status:'disabled', locales}
     if (!revision) return [original]
     return [original, {id:`${id}-v2`, pack, text:{tr:revision[0], en:revision[1], az:revision[2]},
-      version:2, status:'approved', locales:['tr','en','az']}]
+      version:2, status:'disabled', locales:['tr','en','az']}]
   }))
+
+// Retired v1/v2 wording remains resolvable for snapshots; new deals use originals below.
+export const situationCatalog: readonly Situation[] = [...legacySituations,
+  ...Object.entries(partySituationPacks).flatMap(([pack, rows]) => rows.map((row,index): Situation => {
+    const [tr,en,az] = row.split('|')
+    if (!tr || !en || !az) throw new Error(`Invalid Goygoy party situation: ${pack}/${index + 1}`)
+    return {id:`${pack}-party-${index + 1}`,pack,text:{tr,en,az},version:3,status:'approved',locales:['tr','en','az']}
+  })),
+]
 
 export const approvedSituations = situationCatalog.filter(item => item.status === 'approved').map(item => item.id)
 // Legacy IDs are still present in persisted hands and match results.
