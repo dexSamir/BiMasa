@@ -3,10 +3,12 @@ import type {GoygoyMeme, GoygoyText} from '../../shared/src/index'
 import globalManifest from './global-meme-manifest.json'
 import turkeyManifest from './turkey-meme-manifest.json'
 import memeApprovals from './meme-approvals.json'
+import replacementManifest from '../review/replacement-meme-manifest.json'
 import {memeScenes} from './meme-scenes'
 import {situationRevisions} from './situation-revisions'
 import {situationPacks} from './situations'
 import {partySituationPacks} from './party-situations'
+import {partySituationRevisions} from './party-situation-revisions'
 
 type ContentStatus = 'approved' | 'disabled'
 type Situation = {id: string; text: GoygoyText; pack: string; version: number; status: ContentStatus; locales: readonly string[]}
@@ -22,12 +24,17 @@ function packCards(pack: keyof typeof manifests) {
 }
 const globalCards = packCards('global')
 const turkeyCards = packCards('turkey')
-export const memeCatalog = [...globalCards, ...turkeyCards]
+// Keep the complete retired collection resolvable for persisted matches only.
+export const legacyMemeCatalog = [...globalCards, ...turkeyCards]
+const replacementCards = replacementManifest.map(card => ({...card,pack:card.pack as 'global'|'turkey',version:3,
+  asset:`/goygoy/memes/${card.pack}/${card.localFilename}`,caption:{tr:card.title,en:card.title}}))
+export const memeCatalog = [...legacyMemeCatalog, ...replacementCards]
 type MemeApproval = {id: string; sha256: string; rightsUrl: string; license: string; credit: string}
-export const approvedAssets: readonly MemeApproval[] = memeApprovals
-// Retain these IDs/assets for saved matches; unrelated artworks are not reaction cards.
-const archiveOnly = new Set(['mona-lisa', 'the-scream', 'kaplumbaga-terbiyecisi'])
-export const memeDeckCatalog = memeCatalog.filter(card => !archiveOnly.has(card.id))
+export const approvedAssets: readonly MemeApproval[] = [...memeApprovals,...replacementManifest.flatMap(card =>
+  card.permissionStatus==='licensed' && card.license && card.licenseUrl && card.credit
+    ? [{id:card.id,sha256:card.sha256,rightsUrl:card.sourceUrl,license:card.license,credit:card.credit}] : [])]
+// Permission records affect attribution/public file storage, never gameplay membership.
+export const memeDeckCatalog = replacementCards
 const approvalsById = new Map(approvedAssets.map(approval => [approval.id, approval]))
 // Gameplay membership is independent of the source/permission records below.
 export function playableMemes(deck: GoygoyDeck = 'mixed'): readonly string[] {
@@ -52,10 +59,13 @@ const legacySituations: readonly Situation[] = Object.entries(situationPacks).fl
 
 // Retired v1/v2 wording remains resolvable for snapshots; new deals use originals below.
 export const situationCatalog: readonly Situation[] = [...legacySituations,
-  ...Object.entries(partySituationPacks).flatMap(([pack, rows]) => rows.map((row,index): Situation => {
+  ...Object.entries(partySituationPacks).flatMap(([pack, rows]) => rows.flatMap((row,index): Situation[] => {
     const [tr,en,az] = row.split('|')
     if (!tr || !en || !az) throw new Error(`Invalid Goygoy party situation: ${pack}/${index + 1}`)
-    return {id:`${pack}-party-${index + 1}`,pack,text:{tr,en,az},version:3,status:'approved',locales:['tr','en','az']}
+    const id = `${pack}-party-${index + 1}`
+    const revision = partySituationRevisions[id]
+    const original: Situation = {id,pack,text:{tr,en,az},version:3,status:revision?'disabled':'approved',locales:['tr','en','az']}
+    return revision ? [original,{id:`${id}-v4`,pack,text:{tr:revision[0],en:revision[1],az:revision[2]},version:4,status:'approved',locales:['tr','en','az']}] : [original]
   })),
 ]
 

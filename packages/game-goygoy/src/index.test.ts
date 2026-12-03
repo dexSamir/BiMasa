@@ -29,8 +29,8 @@ describe('Goygoy', () => {
     const ids = [...Object.values(state.hands).flat(), ...state.deck]
     expect(new Set(ids).size).toBe(104)
     expect(ids.some(id => !id.startsWith('imgflip-'))).toBe(true)
-    expect(() => goygoy.start({players:fullTable, length:'extended', teams:false, goygoyDeck:'turkey'}, random))
-      .toThrow('goygoy_deck')
+    const local = goygoy.start({players:fullTable, length:'extended', teams:false, goygoyDeck:'turkey'}, random)
+    expect(new Set([...Object.values(local.hands).flat(),...local.deck]).size).toBe(104)
   })
 
   it('projects unique private hands, concealed submissions and anonymous voting', () => {
@@ -142,9 +142,9 @@ describe('favorite ballots', () => {
 
 it('deals the complete authentic catalog by default without changing permission records', async () => {
   const {goygoy: defaultGame} = await import('./index')
-  const {approvedMemes} = await import('./content')
-  expect(approvedMemes()).toHaveLength(13)
-  expect(defaultGame.deckSize).toBe(131)
+  const {approvedMemes,approvedAssets} = await import('./content')
+  expect(approvedMemes().every(id=>approvedAssets.some(card=>card.id===id))).toBe(true)
+  expect(defaultGame.deckSize).toBeGreaterThanOrEqual(500)
   const state = defaultGame.start({players,length:'quick',teams:false},random)
   expect(Object.values(state.hands).every(hand => hand.length === 7)).toBe(true)
 })

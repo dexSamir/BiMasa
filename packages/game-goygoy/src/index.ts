@@ -37,7 +37,8 @@ function start({players, length, teams, recentSituations = [], recentMemes = [],
   const rounds = goygoyRounds[length]
   if (teams || players.length < goygoyMinPlayers || players.length > goygoyMaxPlayers ||
       new Set(players).size !== players.length || !rounds) throw new RuleError('game_mode')
-  const eligible = approvedSituations.filter(id => !recentSituations.includes(id) && !recentSituations.includes(id.replace(/-v2$/, '')))
+  const recentSituationKeys = new Set(recentSituations.map(id => id.replace(/-v\d+$/, '')))
+  const eligible = approvedSituations.filter(id => !recentSituationKeys.has(id.replace(/-v\d+$/, '')))
   const situations = shuffled(eligible.length >= rounds ? eligible : approvedSituations, random).slice(0, rounds)
   const cardsNeeded = goygoyCardsNeeded(players.length, length)
   const memeIds = [...new Set(resolveDeck(goygoyDeck))]

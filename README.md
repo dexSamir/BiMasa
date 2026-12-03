@@ -38,14 +38,17 @@ New matches use the mixed deck. The server also supports selecting the global or
 Türkiye pool through the Goygoy engine's `goygoyDeck` configuration. A match needs
 `players × (7 + rounds − 1)` unique cards, so use the mixed pool for larger matches.
 
-To curate the Türkiye pool, put a JPG, PNG, or WebP in
-`apps/web/public/goygoy/memes/turkey/` and add its metadata to
-`packages/game-goygoy/src/turkey-meme-manifest.json`. Keep established IDs stable
-because saved matches refer to them. Include a source URL, attribution, and
-locale and category tags. The global deck uses the equivalent `global` files.
-Resize large imports while preserving aspect ratio and run
-`npm test -- packages/game-goygoy/src/content.test.ts` to check filenames,
-missing assets, image headers, size, duplicates, and deck capacity.
+The active collection contains 500 images (300 Türkiye / 200 global) in
+`packages/game-goygoy/review/replacement-meme-manifest.json`. Keep established
+IDs stable because saved matches refer to them. The previous manifests and
+files remain available only for saved matches. Situation cards are unchanged.
+Store WebP files under `packages/game-goygoy/review/memes/{turkey,global}/`;
+the existing authenticated image endpoint serves them to all signed-in players.
+Only assets with documented permissions use public file storage. Permission
+status does not restrict gameplay eligibility. Preserve source and copyright
+metadata; an unverified source is not a license. Run `npm run validate:goygoy`
+and the focused content tests after imports. Preview the actual collection in
+`packages/game-goygoy/review/index.html`.
 
 The source listings identify the templates and do not grant reuse rights.
 Review image rights before public distribution.

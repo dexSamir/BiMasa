@@ -5,7 +5,7 @@ import {join} from 'node:path'
 import {describe, expect, it} from 'vitest'
 import {goygoyCardsNeeded} from '../../shared/src'
 import {goygoy} from './index'
-import {approvedAssets, approvedMemes, approvedSituations, meme, memeCatalog, situationCatalog} from './content'
+import {approvedAssets, approvedMemes, approvedSituations, meme, memeCatalog, memeDeckCatalog, legacyMemeCatalog, playableMemes, situationCatalog} from './content'
 import {validatePublicGoygoyAssets} from './validate-public-assets'
 import {memeScenes} from './meme-scenes'
 
@@ -29,7 +29,7 @@ describe('Goygoy playable content', () => {
         expect(card.attribution).toBeTruthy()
         expect(card.localeTags).toContain(pack === 'turkey' ? 'tr' : 'global')
         expect(card.categoryTags).toContain('reaction')
-        expect(card.version).toBe(2)
+        expect([2,3]).toContain(card.version)
         expect(meme(card.id).caption.tr).toBe(card.title)
         const path = approvals.has(card.id) ? `apps/web/public/goygoy/memes/${pack}/${card.localFilename}`
           : `${directory}/${card.localFilename}`
@@ -56,7 +56,9 @@ describe('Goygoy playable content', () => {
     const required = goygoyCardsNeeded(3, 'quick')
     const state = goygoy.start({players:['a','b','c'],length:'quick',teams:false},max => max - 1)
     expect([...state.deck,...Object.values(state.hands).flat()]).toHaveLength(required)
-    expect(goygoy.deckSize).toBe(131)
+    expect(goygoy.deckSize).toBeGreaterThanOrEqual(500)
+    expect(memeDeckCatalog.filter(card=>card.pack==='turkey')).toHaveLength(300)
+    expect(memeDeckCatalog.filter(card=>card.pack==='global')).toHaveLength(200)
     expect(() => validatePublicGoygoyAssets('apps/web/public')).not.toThrow()
   })
 
@@ -73,7 +75,11 @@ describe('Goygoy playable content', () => {
   })
 
   it('resolves legacy saved cards without dealing them to new matches', () => {
-    const active = new Set(approvedMemes('mixed'))
+    const active = new Set(playableMemes('mixed'))
+    for(const card of legacyMemeCatalog) {
+      expect(active.has(card.id)).toBe(false)
+      expect(meme(card.id).asset).toBe(card.asset)
+    }
     for (const [id,,,,tr,en] of Object.values(memeScenes).flat()) {
       expect(active.has(id)).toBe(false)
       expect(meme(id)).toEqual({id, asset:`/goygoy/v1/${id}.svg`, caption:{tr,en}})

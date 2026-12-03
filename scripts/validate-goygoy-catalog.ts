@@ -7,6 +7,7 @@ import {validatePublicGoygoyAssets} from '../packages/game-goygoy/src/validate-p
 
 validatePublicGoygoyAssets('apps/web/public')
 const approved=new Set(approvedAssets.map(card=>card.id))
+const playable=new Set(playableMemes())
 const browser=await chromium.launch()
 try {
   const page=await browser.newPage()
@@ -23,12 +24,14 @@ try {
       return [...context.getImageData(0,0,9,8).data]
     },`data:image/${card.localFilename.endsWith('.webp') ? 'webp':'jpeg'};base64,${bytes.toString('base64')}`)
     const hash=imageDifferenceHash(pixels),sha=createHash('sha256').update(bytes).digest('hex')
+    if ('sha256' in card && card.sha256 !== sha) throw Error(`Image checksum mismatch: ${card.id}`)
+    if ('differenceHash' in card && card.differenceHash !== hash) throw Error(`Image fingerprint mismatch: ${card.id}`)
     for(const other of seen) {
       const distance=imageHashDistance(hash,other.hash)
       if(sha===other.sha || distance<=4) {
         nearDuplicates++
         const label=`${other.id} / ${card.id}: ${sha===other.sha ? 'identical bytes':`near-identical (${distance}/64)`}`
-        if(approved.has(card.id)&&approved.has(other.id)) throw Error(`Duplicate eligible images: ${label}`)
+        if(playable.has(card.id)||playable.has(other.id)) throw Error(`Duplicate playable images: ${label}`)
         console.warn(`Review-only duplicate candidate: ${label}`)
       }
     }
