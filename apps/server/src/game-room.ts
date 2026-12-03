@@ -171,6 +171,7 @@ export class GameRooms extends Rooms {
       teams: room.mode === "teams",
       length: room.length ?? (room.game === "goygoy" ? "standard" : "quick"),
       recentSituations: room.recentGoygoySituations,
+      recentMemes: room.recentGoygoyMemes,
     });
     super.begin(room);
     room.interrupted = false;
@@ -194,7 +195,11 @@ export class GameRooms extends Rooms {
     room.awarded = [];
     room.revengeVotes = {};
     room.revengeRepresentative = undefined;
-    if (room.game === "goygoy") this.openGoygoyPhase(room, state as GoygoyState);
+    if (room.game === "goygoy") {
+      const dealt = Object.values((state as GoygoyState).hands).flat();
+      room.recentGoygoyMemes = [...(room.recentGoygoyMemes ?? []).filter(id => !dealt.includes(id)), ...dealt].slice(-208);
+      this.openGoygoyPhase(room, state as GoygoyState);
+    }
     else room.deadline = this.now() + this.turnDuration(room);
     room.match.botAt = this.now() + (room.game === "renk" ? unoBotPaceMs : 500);
     if (!room.practice && !room.casualRestart) {
@@ -341,6 +346,8 @@ export class GameRooms extends Rooms {
   private openGoygoyPhase(room: Room, state: GoygoyState) {
     room.deadline = this.now() + this.goygoyTiming[state.phase];
     if (state.phase === "selection") {
+      const visible = Object.values(state.hands).flat();
+      room.recentGoygoyMemes = [...(room.recentGoygoyMemes ?? []).filter(id => !visible.includes(id)), ...visible].slice(-208);
       const id = state.situations[state.history.length]!;
       room.recentGoygoySituations = [...(room.recentGoygoySituations ?? []).filter(previous => previous !== id), id].slice(-48);
     }

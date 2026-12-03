@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import type { GameAction, OkeyView, RoomView, Tile } from '@bimasa/shared'
 import { Dialog } from './Dialog'
 import { arrangeRack, actualFace, initialRack, migrateRack, moveRackTile, okeyPracticeGroups, okeySeats, rackColumns, reconcileRack, type InsertionSide, type Rack } from './okey-rack'
+import {moveSound} from './table-sound'
 import './okey.css'
 
 const positions = ['south', 'west', 'north', 'east']
@@ -94,9 +95,9 @@ export function WinningRack({ board }: { board: OkeyView }) {
   </section>
 }
 
-function TileButton({ id, label, onClick, children, selected, disabled = false, piece = false, shift = 0, explain = false }: {
+function TileButton({ id, label, onClick, children, selected, disabled = false, piece = false, explain = false }: {
   id: string; label: string; onClick: (event: MouseEvent<HTMLButtonElement>) => void; children: ReactNode; selected?: boolean; disabled?: boolean; piece?: boolean
-  shift?: number; explain?: boolean
+  explain?: boolean
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id, disabled })
   return <button type="button" ref={setNodeRef}
@@ -105,7 +106,6 @@ function TileButton({ id, label, onClick, children, selected, disabled = false, 
     aria-pressed={selected} disabled={disabled && !explain} data-unavailable={disabled || undefined} aria-label={label} title={label}
     data-piece-id={piece ? id : undefined}
     data-okey-source={piece ? undefined : id}
-    style={shift ? { '--rack-shift': `${shift * 100}%` } as CSSProperties : undefined}
     className={`okey-tile ${piece ? 'rack-tile' : id === 'draw' ? 'stock-tile' : 'take-tile'} ${isDragging ? 'tile-picked-up' : ''}`}
     onClick={onClick}>{children}</button>
 }
@@ -306,6 +306,7 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
     if (next !== rack) {
       if (focus) focusMoved.current = id
       updateRack(next)
+      moveSound('tile')
     }
     setSelected(null)
   }
@@ -377,6 +378,7 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
     const slots = moveRackTile(snapshot, id, index, hit?.data?.side)
     if (slots === snapshot) return
     updateRack(slots, true, id)
+    moveSound('tile')
     setSelected(null)
   }
 
@@ -498,15 +500,14 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
           const facedown = Boolean(tile?.joker && !revealed.has(tile.id))
           const meld = tile && groups?.get(tile.id)
           const receivingFace = receiving?.tile && (!receiving.tile.joker || revealed.has(receiving.tile.id)) ? receiving.tile : null
-          const shift = tile && preview && tile.id !== drag ? preview.slots.indexOf(tile.id) - index : 0
           return <RackSlot key={index} index={index} drag={drag} empty={!tile && !receiving} selectable={Boolean(current)}
             preview={preview?.index === index} onClick={() => { if (current) move(current, index, undefined, true) }}>
             {receiving && <span className="okey-tile rack-pending" data-pending-piece={receiving.tile?.id ?? 'closed-stock'}
               role="img" aria-label={receivingFace ? describe(receivingFace, board.joker, t) : receiving.tile ? t('okeyJokerBack') : t('drawTile')}>
               {receivingFace ? <TileFace tile={receivingFace} joker={board.joker}/> : <TileBack/>}
             </span>}
-            {tile && <TileButton id={tile.id} label={`${facedown ? t('okeyJokerBack') : describe(tile, board.joker, t)}${meld ? ` · ${t('okeyMeldNumber', { number:meld })}` : ''}`} piece selected={current === tile.id}
-              disabled={Boolean(shownPending)} shift={shift} onClick={event => chooseTile(tile, index, event)}>
+            {tile && <TileButton key={tile.id} id={tile.id} label={`${facedown ? t('okeyJokerBack') : describe(tile, board.joker, t)}${meld ? ` · ${t('okeyMeldNumber', { number:meld })}` : ''}`} piece selected={current === tile.id}
+              disabled={Boolean(shownPending)} onClick={event => chooseTile(tile, index, event)}>
               <div className="rack-tile-face" data-meld={meld} data-guide-target={guideStep === "joker" && tile.joker || undefined} data-joker={tile.joker || undefined} data-facedown={facedown}>
                 {facedown ? <TileBack/> : <TileFace tile={tile} joker={board.joker}/>}
                 {meld && <span className="okey-meld-number" aria-hidden="true">{meld}</span>}

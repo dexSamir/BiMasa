@@ -114,3 +114,8 @@
 .chat-state .chat-log { scrollbar-gutter: stable; }
 .chat-state .composer input { min-width: 0; }
 .emoji-picker { padding: 4px; border: 1px solid var(--border); }
+
+.block-confirmation { max-width: 390px; }
+.block-confirmation p { margin-block: 10px 20px; line-height: 1.5; }
+.block-confirmation .actions { justify-content: flex-end; }
+.block-confirmation .button.danger { background: #a52d3d; border-color: #a52d3d; color: white; }

@@ -25,6 +25,7 @@ import './aftergame.css'
 import './mobile-gameplay.css'
 
 import type { ConnectionState } from './api'
+import {goygoySeat} from './goygoy-seats'
 import { audioEnabled, moveSound, setTableAudio, unlockTableAudio, type TableCue } from './table-sound'
 
 type MoveCue = {
@@ -173,7 +174,7 @@ function PlayerMenu({ player, viewer, close, command, inGame, aftergame, liked, 
           <summary>{t('profileMoreActions')}</summary>
           <div className="profile-safety-actions">
           <button className={inGame ? 'quiet-button' : 'button secondary'} onClick={() => { void command({ type: 'social.mute', player: player.id }).then((ok) => { if (ok) close() }) }}><VolumeX size={16}/>{t('mutePlayer')}</button>
-          <BlockButton player={player.id} command={async (value) => { const ok = await command(value); if (ok) close(); return ok }}/>
+          <BlockButton name={player.nickname} player={player.id} command={async (value) => { const ok = await command(value); if (ok) close(); return ok }}/>
           {reported ? <p role="status" className="muted">{t('reported')}</p> : <button className="quiet-button" onClick={() => setReportOpen(true)}><Flag size={16}/>{t('report')}</button>}
           </div>
         </details>
@@ -530,7 +531,7 @@ export default function Table({ room, player, friends, requests, language, comma
         (board?.kind === 'okey' && move.completed ? 'finish'
           : move.action === 'play' ? 'play'
           : move.action === 'take' || move.action === 'draw' || move.draws?.length ? board?.kind === 'renk' ? 'draw' : 'tile'
-          : move.action === 'discard' ? 'discard' : undefined)
+          : move.action === 'discard' ? board?.kind === 'okey' ? 'tile' : 'discard' : undefined)
       if (soundCue && (!move.declared || effect)) moveSound(soundCue)
     }
 
@@ -673,12 +674,12 @@ export default function Table({ room, player, friends, requests, language, comma
       const turn = Boolean(liveBoard && board?.turn === seat.id)
       const count = board?.counts[seat.id] ?? 0
       const seatLabel = [seat.bot ? t('bot') : !seat.connected ? t(seat.reconnectUntil ? 'playerReconnecting' : 'notOnline') : '',
-        board && uno ? t('unoCardCount', { count }) : '', board?.kind === 'goygoy' && board.completed.includes(seat.id) ? t('playerReady') : ''].filter(Boolean).join(' · ')
+        board && (uno || board.kind === 'goygoy') ? t('unoCardCount', { count }) : '', board?.kind === 'goygoy' && board.completed.includes(seat.id) ? t('playerReady') : ''].filter(Boolean).join(' · ')
       const opponent = seat.id !== player.id
       const affected = specialCues.findLast(cue => cue.target === seat.id)
       const partner = room.mode === 'teams' && index === 2
-      return <li className={`seat-${position} ${turn ? 'seat-turn' : ''} ${affected ? 'seat-affected' : ''}`} key={seat.id} data-seat-id={seat.id}
-        data-effect-color={affected?.color} style={manySeats ? { '--seat-x': `${x * 100}%` } as CSSProperties : undefined}>
+      return <li className={`seat-${position} ${turn ? 'seat-turn' : ''} ${affected ? 'seat-affected' : ''}`} key={seat.id} data-seat-id={seat.id} data-ready={board?.kind === 'goygoy' && board.completed.includes(seat.id) || undefined}
+        data-effect-color={affected?.color} style={board?.kind === 'goygoy' ? goygoySeat(room.players.length, index) as CSSProperties : manySeats ? { '--seat-x': `${x * 100}%` } as CSSProperties : undefined}>
         <span className="seat-avatar" data-speech-seat={seat.id}>
           {opponent && room.status === 'playing'
             ? <button type="button" className="seat-profile-trigger" aria-haspopup="dialog"
@@ -691,6 +692,7 @@ export default function Table({ room, player, friends, requests, language, comma
         <div className="seat-info">
           <strong title={seat.nickname}>{seat.nickname}</strong>
           {seatLabel && <small>{seatLabel}</small>}
+          {board?.kind === 'goygoy' && <small className="goygoy-seat-score">{t('goygoyPoints', {count:board.scores[seat.id] ?? 0})}</small>}
           {specialCues.some(cue => cue.effect === 'declare' && cue.target === seat.id) &&
             <span className="seat-effect" aria-label={t('motionDeclared')} title={t('motionDeclared')}><Flag size={14}/></span>}
           {specialCues.some(cue => cue.effect === 'skip' && cue.target === seat.id) && <span className="seat-effect" aria-label={t('motionSkipped')} title={t('motionSkipped')}><Ban size={14}/></span>}

@@ -50,13 +50,13 @@ describe('Goygoy playable content', () => {
     expect(ids.size).toBeGreaterThanOrEqual(8 * (7 + 7 - 1))
   })
 
-  it('deals only documented approvals and rejects configurations below capacity', () => {
-    expect(new Set(approvedMemes())).toEqual(new Set(approvedAssets.map(card => card.id)))
+  it('keeps permission records separate from the full gameplay catalog', () => {
+    expect(approvedMemes().every(id => approvedAssets.some(card => card.id === id))).toBe(true)
+    expect(approvedMemes()).not.toEqual(expect.arrayContaining(['mona-lisa','the-scream','kaplumbaga-terbiyecisi']))
     const required = goygoyCardsNeeded(3, 'quick')
-    if (approvedAssets.length < required) {
-      expect(() => goygoy.start({players:['a','b','c'], length:'quick', teams:false}, max => max - 1))
-        .toThrow('goygoy_deck')
-    }
+    const state = goygoy.start({players:['a','b','c'],length:'quick',teams:false},max => max - 1)
+    expect([...state.deck,...Object.values(state.hands).flat()]).toHaveLength(required)
+    expect(goygoy.deckSize).toBe(131)
     expect(() => validatePublicGoygoyAssets('apps/web/public')).not.toThrow()
   })
 

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { confirmAge, english, fitsViewport, room, setup, WireSession } from './helpers';
 
-test('Okey rack preview keeps its direction through midpoint noise and commits that preview', async ({ page }) => {
+test('Okey rack target remains stable through midpoint noise and commits without moving neighbors during drag', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await english(page);
@@ -39,7 +39,7 @@ test('Okey rack preview keeps its direction through midpoint noise and commits t
     await page.mouse.move(sourceX + 8, y);
     await page.mouse.move(x - targetBox.width / 4, y);
     await expect(target).toHaveClass(/slot-over/);
-    await expect(neighbor).toHaveCSS('--rack-shift', '100%');
+    await expect(neighbor).toHaveCSS('transform', 'none');
 
     async function frames(count: number) {
       return neighbor.evaluate(async (node, count) => {
@@ -68,17 +68,17 @@ test('Okey rack preview keeps its direction through midpoint noise and commits t
         slotMotionPx: Math.max(...noise.map(sample => sample.slotX)) - Math.min(...noise.map(sample => sample.slotX)),
         frameIntervalsMs: frameTimes }));
     }
-    expect(new Set(stationary.map(sample => sample.shift))).toEqual(new Set(['100%']));
+    expect(new Set(stationary.map(sample => sample.shift))).toEqual(new Set(['']));
     expect(Math.abs(stationary.at(-1)!.x - stationary.at(-2)!.x)).toBeLessThan(0.25);
-    expect(new Set(noise.map(sample => sample.shift))).toEqual(new Set(['100%']));
+    expect(new Set(noise.map(sample => sample.shift))).toEqual(new Set(['']));
     expect(Math.max(...noise.map(sample => sample.x)) - Math.min(...noise.map(sample => sample.x))).toBeLessThan(0.25);
 
     await page.mouse.move(x + targetBox.width / 4, y);
-    expect((await frames(2)).at(-1)?.shift).toBe('-100%');
+    expect((await frames(2)).at(-1)?.shift).toBe('');
     const seam = targetBox.x + targetBox.width;
     for (const offset of [-1, 1, -1, 1]) {
       await page.mouse.move(seam + offset, y);
-      expect((await frames(2)).at(-1)?.shift).toBe('-100%');
+      expect((await frames(2)).at(-1)?.shift).toBe('');
       await expect(target).toHaveClass(/slot-over/);
     }
     const settled = await frames(12);
@@ -87,7 +87,7 @@ test('Okey rack preview keeps its direction through midpoint noise and commits t
     await expect(target.locator('.rack-tile')).toHaveAttribute('data-piece-id', slots[18]!);
     const shifted = rack.locator('[data-slot="19"] .rack-tile');
     await expect(shifted).toHaveAttribute('data-piece-id', slots[20]!);
-    expect(Math.abs((await shifted.boundingBox())!.x - settled.at(-1)!.x)).toBeLessThan(0.25);
+    await expect.poll(async () => Math.abs((await shifted.boundingBox())!.x - (await rack.locator('[data-slot="19"]').boundingBox())!.x)).toBeLessThan(1);
 
     const crossRow = rack.locator('[data-slot="8"]');
     const upper = (await crossRow.boundingBox())!;

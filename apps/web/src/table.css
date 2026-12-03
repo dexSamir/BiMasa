@@ -199,7 +199,7 @@
 }
 
 .card-hand.fan .piece-target + .piece-target { margin-inline-start: -7px; }
-.card-hand .renk-card, .rack-tile { animation: deal-piece 180ms ease-out backwards; }
+.card-hand .renk-card { animation: deal-piece 180ms ease-out backwards; }
 .card-hand .piece-target:nth-child(3n + 2) .renk-card { animation-delay: 24ms; }
 .card-hand .piece-target:nth-child(3n + 3) .renk-card { animation-delay: 48ms; }
 @keyframes deal-piece {

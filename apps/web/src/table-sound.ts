@@ -19,6 +19,7 @@ export const audioEnabled = () => localStorage.getItem('bimasa.sound') === 'on'
 let audio: AudioContext | undefined
 let master: GainNode | undefined
 let lastCue = -Infinity
+let tileImpact: AudioBuffer | undefined
 
 export function setTableAudio(enabled: boolean) {
   if (master && audio) master.gain.setTargetAtTime(enabled ? 1 : 0, audio.currentTime, .012)
@@ -47,6 +48,32 @@ export function moveSound(cue: TableCue = 'play') {
   const start = context.currentTime
   if (cue === 'turn' && start - lastCue < .038) return
   lastCue = start
+  if (cue === 'tile') {
+    // Original local synthesis: a broadband contact transient and damped ceramic/plastic modes.
+    // Cached PCM avoids network requests and oscillator setup for each rack placement.
+    if (!tileImpact) {
+      const rate = context.sampleRate
+      tileImpact = context.createBuffer(1, Math.ceil(rate * .1), rate)
+      const samples = tileImpact.getChannelData(0)
+      let seed = 17
+      for (let index = 0; index < samples.length; index++) {
+        const time = index / rate
+        seed = (Math.imul(seed, 1664525) + 1013904223) | 0
+        const noise = seed / 2147483648
+        const attack = Math.min(1, time / .0007)
+        samples[index] = attack * (.17 * noise * Math.exp(-time * 540)
+          + .12 * Math.sin(2 * Math.PI * 1870 * time) * Math.exp(-time * 105)
+          + .07 * Math.sin(2 * Math.PI * 3210 * time) * Math.exp(-time * 160)
+          + .09 * Math.sin(2 * Math.PI * 290 * time) * Math.exp(-time * 85))
+      }
+    }
+    const source = context.createBufferSource()
+    source.buffer = tileImpact
+    source.connect(output)
+    source.start(start)
+    source.onended = () => source.disconnect()
+    return
+  }
   tones[cue].forEach(([from, to, duration], index) => {
     const beat = start + index * (cue === 'finish' ? .058 : .041)
     const oscillator = context.createOscillator()

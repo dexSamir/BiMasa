@@ -24,9 +24,17 @@ const turkeyCards = packCards('turkey')
 export const memeCatalog = [...globalCards, ...turkeyCards]
 type MemeApproval = {id: string; sha256: string; rightsUrl: string; license: string; credit: string}
 export const approvedAssets: readonly MemeApproval[] = memeApprovals
+// Retain these IDs/assets for saved matches; unrelated artworks are not reaction cards.
+const archiveOnly = new Set(['mona-lisa', 'the-scream', 'kaplumbaga-terbiyecisi'])
+export const memeDeckCatalog = memeCatalog.filter(card => !archiveOnly.has(card.id))
 const approvalsById = new Map(approvedAssets.map(approval => [approval.id, approval]))
+// Gameplay membership is independent of the source/permission records below.
+export function playableMemes(deck: GoygoyDeck = 'mixed'): readonly string[] {
+  return memeDeckCatalog.filter(card => deck === 'mixed' || card.pack === deck).map(card => card.id)
+}
+
 export function approvedMemes(deck: GoygoyDeck = 'mixed'): readonly string[] {
-  return memeCatalog.filter(card => approvalsById.has(card.id) && (deck === 'mixed' || card.pack === deck))
+  return memeDeckCatalog.filter(card => approvalsById.has(card.id) && (deck === 'mixed' || card.pack === deck))
     .map(card => card.id)
 }
 

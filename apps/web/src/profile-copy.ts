@@ -1,4 +1,7 @@
 export const profileCopy = {
+  blockConfirmTitle: ['Kullanıcıyı engelle?', 'İstifadəçini əngəllə?', 'Block this player?'],
+  blockConfirmDescription: ['{{name}} adlı kullanıcıyı engellemek istediğinden emin misin?', '{{name}} adlı istifadəçini əngəlləmək istədiyinə əminsən?', 'Are you sure you want to block {{name}}?'],
+  blockConfirmError: ['Kullanıcı engellenemedi. Yeniden dene.', 'İstifadəçi əngəllənmədi. Yenidən yoxla.', 'Couldn’t block this player. Try again.'],
   profileEditAvatar: ['Avatarı düzenle', 'Avatarı redaktə et', 'Edit avatar'],
   profileVerifiedMatches: ['Doğrulanmış maç', 'Təsdiqlənmiş matç', 'Verified matches'],
   profileWinRate: ['Kazanma oranı', 'Qələbə faizi', 'Win rate'],

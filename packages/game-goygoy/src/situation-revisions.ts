@@ -210,4 +210,45 @@ export const situationRevisions: Record<string, readonly [tr: string, en: string
     'You get up for water at midnight and suddenly everything in the house makes a sound.',
     'Gecəyarısı su içməyə qalxanda evdəki hər şey birdən səs çıxarmağa başlayır.',
   ],
+  'folded-sheet': [
+    'Gruba “Kim geliyor?” yazıp kendi mesajınla baş başa kaldığında…',
+    'You ask the group who’s coming. Your message is your only company.',
+    'Qrupa “Kim gəlir?” yazıb öz mesajınla baş-başa qalanda…',
+  ],
+  'carton-drop': [
+    'Annen tam misafirlerin yanındayken telefonu hoparlöre aldığında…',
+    'Your mum puts you on speaker. All the guests are listening.',
+    'Anan qonaqların yanında telefonu səsucaldana qoyanda…',
+  ],
+  'fitted-plug': [
+    'Garson hesabı sana uzatınca herkesin tavana bakması…',
+    'The waiter hands you the bill. Everyone suddenly admires the ceiling.',
+    'Ofisiant hesabı sənə uzadanda hamının tavana baxması…',
+  ],
+  'balcony-breeze': [
+    'İndirimden aldığın ürünün ertesi gün yarı fiyatına düşmesi…',
+    'Your bargain purchase goes half price the very next day.',
+    'Endirimlə aldığın məhsulun ertəsi gün yarı qiymətə düşməsi…',
+  ],
+  'vacuum-cord': [
+    'Mikrofonun kapalı sanıp toplantıda bütün iç sesini anlattığında…',
+    'You share your entire inner monologue in the meeting. You weren’t muted.',
+    'Mikrofonun bağlı olduğunu sanıb iclasda bütün iç səsini danışanda…',
+  ],
+  'houseplant-leaf': [
+    'Arkadaşının “Kimseye söyleme” dediği şeyi grubun zaten bilmesi…',
+    'Your friend says keep it secret. The entire group already knows.',
+    'Dostunun “Heç kimə demə” dediyi şeyi qrupun artıq bilməsi…',
+  ],
+  'towel-corner': [
+    'Kendine ödül diye söylediğin yemeğin bütçeni aşması…',
+    'The meal you ordered as a little treat costs your entire budget.',
+    'Özünə hədiyyə kimi sifariş etdiyin yeməyin büdcəni aşması…',
+  ],
+  'boardgame-lawyer': [
+    'Eski mesajları okurken yanlışlıkla kalp bıraktığında…',
+    'You’re rereading ancient messages and accidentally leave a heart.',
+    'Köhnə mesajları oxuyarkən səhvən ürək qoyanda…',
+  ],
+
 }

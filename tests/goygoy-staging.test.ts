@@ -1,74 +1,111 @@
-import {describe, expect, it} from 'vitest'
+import {expect, it} from 'vitest'
 import {createServer} from '../apps/server/src/server'
-import {createGoygoy} from '../packages/game-goygoy/src'
-import {stagingCards} from '../packages/game-goygoy/src/staging'
 
-describe('Goygoy staging availability', () => {
-  it('supports eight players for seven rounds without repeated cards', () => {
-    const game = createGoygoy(() => stagingCards.map(card => card.id))
-    const state = game.start({players:Array.from({length:8},(_,i)=>String(i)),length:'extended',teams:false}, max=>max-1)
-    expect(new Set([...state.deck,...Object.values(state.hands).flat()]).size).toBe(104)
-    expect(game.project(state,'0',1).rule).toBe('goygoy-2')
-  })
-  it('requires an authorized signed session for test images and availability', async () => {
-    const app = await createServer({secret:'staging-test-secret-at-least-32-characters',goygoyStagingTesters:['tester']})
-    try {
-      const guest = await app.inject({method:'POST',url:'/api/guest',payload:{adult:true}})
-      const cookie = 'bimasa_session=' + guest.cookies[0]!.value
-      expect((await app.inject({url:'/api/goygoy-review/cards/ahmet-cakar',headers:{cookie}})).statusCode).toBe(404)
-      expect((await app.inject('/api/goygoy-review/cards/ahmet-cakar')).statusCode).toBe(404)
-      expect((await app.inject({url:'/api/presence',headers:{cookie}})).json().goygoyDeckSize).toBeLessThan(27)
-    } finally { await app.close() }
-  })
-})
-
-it('refuses hosted review mode', async () => {
-  await expect(createServer({secret:'staging-test-secret-at-least-32-characters',secure:true,goygoyLocalReview:true})).rejects.toThrow('local development')
-})
-it('exposes the review catalog only over a signed local session', async () => {
-  const app = await createServer({secret:'staging-test-secret-at-least-32-characters',goygoyLocalReview:true})
-  try {
-    const guest = await app.inject({method:'POST',url:'/api/guest',payload:{adult:true},headers:{host:'localhost'}})
-    const cookie = 'bimasa_session=' + guest.cookies[0]!.value
-    expect((await app.inject({url:'/api/presence',headers:{host:'localhost',cookie}})).json().goygoyDeckSize).toBe(118)
-    expect((await app.inject({url:'/api/goygoy-review/cards/ahmet-cakar',headers:{host:'localhost',cookie}})).statusCode).toBe(200)
-    expect((await app.inject({url:'/api/goygoy-review/cards/ahmet-cakar',headers:{host:'localhost'}})).statusCode).toBe(404)
-    expect((await app.inject({url:'/api/presence',headers:{host:'example.com',cookie}})).statusCode).toBe(403)
-  } finally {await app.close()}
-})
-
-it('authorizes hosted testers with signed sessions and reports the real approved capacity', async () => {
+it('makes the complete default catalog available to every authenticated player', async () => {
   const {io} = await import('socket.io-client')
-  const {approvedMemes} = await import('../packages/game-goygoy/src/content')
-  const testers: string[] = []
-  const app = await createServer({secret:'staging-test-secret-at-least-32-characters',goygoyStagingTesters:testers})
-  await app.close()
-  // Create identities first so the server allowlist uses real persisted player IDs.
+  const {randomUUID} = await import('node:crypto')
+  const {resolve} = await import('node:path')
+  const {approvedAssets, approvedMemes, memeDeckCatalog} = await import('../packages/game-goygoy/src/content')
+  const {goygoyRounds} = await import('../packages/shared/src')
+  type Session = import('../packages/shared/src').SessionView
+  type Command = import('../packages/shared/src').Command
+  type Ack = import('../packages/shared/src').Ack
   let snapshot: import('../apps/server/src/store').SocialData | undefined
   const database = {load:async()=>snapshot,save:async(data:NonNullable<typeof snapshot>)=>{snapshot=structuredClone(data)},close:async()=>{}}
-  const first = await createServer({secret:'staging-test-secret-at-least-32-characters',database})
-  const guest = await first.inject({method:'POST',url:'/api/guest',payload:{adult:true}})
-  const cookie = 'bimasa_session=' + guest.cookies[0]!.value
-  const id = guest.json().profile.id
-  await first.close()
-  const hosted = await createServer({secret:'staging-test-secret-at-least-32-characters',database,goygoyStagingTesters:[id]})
-  const url = await hosted.listen({host:'127.0.0.1',port:0})
-  const socket = io(url,{transports:['websocket'],extraHeaders:{cookie}})
+  const secret = 'staging-test-secret-at-least-32-characters'
+  const first = await createServer({secret,database})
+  const identities: {id:string;cookie:string}[] = []
   try {
-    await new Promise<void>((resolve,reject)=>{socket.once('session',()=>resolve());socket.once('connect_error',reject)})
-    expect((await hosted.inject({url:'/api/presence',headers:{cookie}})).json().goygoyDeckSize).toBe(approvedMemes().length)
-    expect((await hosted.inject('/api/presence')).json().goygoyDeckSize).toBe(0)
-    const command = {type:'room.practice',game:'goygoy',mode:'trio',chat:false,language:'en',length:'quick'}
-    let session: import('../packages/shared/src').SessionView | undefined
-    socket.on('session', view => {session = view})
-    expect(await socket.timeout(3000).emitWithAck('command',command)).toEqual({ok:true})
-    await expect.poll(() => session?.room?.status).toBe('playing')
-    expect(session?.room?.board).toMatchObject({kind:'goygoy',phase:'selection',hand:expect.any(Array)})
-    const board = session?.room?.board
-    if (board?.kind === 'goygoy') {
-      expect(board.hand).toHaveLength(2)
-      expect(board.hand.every(card => approvedMemes().includes(card.id))).toBe(true)
+    for (let index = 0; index < 9; index++) {
+      const guest = await first.inject({method:'POST',url:'/api/guest',payload:{adult:true},remoteAddress:`198.18.0.${index + 1}`})
+      expect(guest.statusCode).toBe(200)
+      identities.push({id:guest.json().profile.id,cookie:'bimasa_session=' + guest.cookies[0]!.value})
     }
-    expect((await hosted.inject({url:'/api/goygoy-review/cards/ahmet-cakar',headers:{cookie}})).statusCode).toBe(404)
-  } finally {socket.disconnect();await hosted.close()}
-})
+  } finally {await first.close()}
+  const hosted = await createServer({secret,database,secure:true,webRoot:resolve('apps/web/public')})
+  const url = await hosted.listen({host:'127.0.0.1',port:0})
+  const peers = identities.map(identity => {
+    const socket = io(url,{transports:['websocket'],extraHeaders:{cookie:identity.cookie},autoConnect:false})
+    const peer = {...identity,socket,view:undefined as Session | undefined}
+    socket.on('session',(view:Session) => {peer.view = view})
+    return peer
+  })
+  const command = (peer: typeof peers[number],value:Command): Promise<Ack> => peer.socket.timeout(3000).emitWithAck('command',value)
+  const board = (peer: typeof peers[number]) => {
+    const view = peer.view?.room?.board
+    if (view?.kind !== 'goygoy') throw Error('Expected a Goygoy board')
+    return view
+  }
+  const action = (peer:typeof peers[number],value:import('../packages/shared/src').GoygoyAction) => command(peer,{
+    type:'game.action',roomId:peer.view!.room!.id,version:board(peer).version,actionId:randomUUID(),action:value,
+  })
+  try {
+    await Promise.all(peers.map(peer => new Promise<void>((resolve,reject) => {
+      peer.socket.once('session',()=>resolve());peer.socket.once('connect_error',reject);peer.socket.connect()
+    })))
+    const [host] = peers
+    const outsider = peers[8]!
+    expect((await hosted.inject({url:'/api/presence',headers:{cookie:host!.cookie}})).json().goygoyDeckSize).toBe(131)
+    for (const cookie of [undefined,host!.cookie+'tampered']) {
+      expect((await hosted.inject({url:'/api/presence',headers:cookie ? {cookie}:{}})).json().goygoyDeckSize).toBe(131)
+      expect((await hosted.inject({url:'/api/goygoy-review/cards/ahmet-cakar',headers:cookie ? {cookie}:{}})).statusCode).toBe(404)
+    }
+    const reviewed = memeDeckCatalog.filter(card => !approvedAssets.some(approval => approval.id === card.id))
+    expect(reviewed).toHaveLength(118)
+    for (const card of reviewed) {
+      const image = await hosted.inject({url:`/api/goygoy-review/cards/${card.id}`,headers:{cookie:host!.cookie}})
+      expect(image.statusCode).toBe(200)
+      expect(image.headers['cache-control']).toBe('private, no-store')
+      expect(image.headers['content-type']).toMatch(/^image\/webp/)
+      expect((await hosted.inject(`/goygoy/memes/${card.pack}/${card.localFilename}`)).statusCode).toBe(404)
+    }
+    expect((await hosted.inject({url:'/api/goygoy-review/cards/ahmet-cakar',headers:{cookie:outsider.cookie}})).statusCode).toBe(200)
+    // Every player count and match length works with ordinary signed sessions.
+    for (let capacity = 3; capacity <= 8; capacity++) for (const length of ['quick','standard','extended'] as const) {
+      expect(await command(host!,{type:'room.practice',game:'goygoy',mode:'classic',capacity,length,chat:false,language:'en'})).toEqual({ok:true})
+      expect(board(host!).hand).toHaveLength(7)
+      expect(board(host!).rounds).toBe(goygoyRounds[length])
+      expect(host!.view?.room?.players).toHaveLength(capacity)
+      expect(await command(host!,{type:'room.leave'})).toEqual({ok:true})
+    }
+    expect(await command(outsider,{type:'room.practice',game:'goygoy',mode:'classic',capacity:8,length:'extended',chat:false,language:'en'})).toEqual({ok:true})
+    expect(await command(outsider,{type:'room.leave'})).toEqual({ok:true})
+    expect(await command(host!,{type:'room.create',game:'goygoy',mode:'classic',capacity:8,length:'extended',chat:true,language:'en'})).toEqual({ok:true})
+    const room = host!.view!.room!
+    expect(await command(outsider,{type:'room.join',code:room.code!,inviteRoom:room.id})).toEqual({ok:true})
+    expect(await command(outsider,{type:'room.leave'})).toEqual({ok:true})
+    for (const peer of peers.slice(1,8)) expect(await command(peer,{type:'room.join',code:room.code!,inviteRoom:room.id})).toEqual({ok:true})
+    expect(await command(host!,{type:'room.start'})).toEqual({ok:true})
+    for (const peer of peers.slice(0,8)) expect(await command(peer,{type:'room.ready'})).toEqual({ok:true})
+    await expect.poll(()=>host!.view?.room?.board?.kind).toBe('goygoy')
+    const dealt = new Set<string>()
+    for (let round = 1; round <= 7; round++) {
+      for (const peer of peers.slice(0,8)) {
+        await expect.poll(()=>peer.view?.room?.board?.kind === 'goygoy' && board(peer).phase === 'selection' && board(peer).round === round).toBe(true)
+        const hand = board(peer).hand
+        expect(hand).toHaveLength(7)
+        for (const card of hand) {
+          dealt.add(card.id)
+          expect(memeDeckCatalog.some(item => item.id === card.id)).toBe(true)
+          if (reviewed.some(item => item.id === card.id)) {
+            expect(card.asset).toBe(`/api/goygoy-review/cards/${card.id}`)
+            expect(card.credit).toBeUndefined() // No invented license/approval.
+          }
+        }
+        expect(await action(peer,{type:'goygoy.submit',card:hand[0]!.id})).toEqual({ok:true})
+      }
+      for (const peer of peers.slice(0,8)) {
+        await expect.poll(()=>board(peer).phase).toBe('voting')
+        expect(board(peer).entries.every(entry => !('owner' in entry))).toBe(true)
+        expect(await action(peer,{type:'goygoy.favorite',entry:board(peer).eligible[0]!})).toEqual({ok:true})
+      }
+      await expect.poll(()=>board(host!).phase).toBe('results')
+      if (round < 7) for (const peer of peers.slice(0,8)) expect(await action(peer,{type:'goygoy.ready'})).toEqual({ok:true})
+    }
+    expect(dealt.size).toBe(104)
+    expect(board(host!).history).toHaveLength(7)
+    expect(board(host!).result).toBeTruthy()
+    expect(approvedMemes()).toHaveLength(13) // Permission metadata remains unchanged.
+    expect(snapshot?.statistics?.[host!.id]?.goygoy?.played).toBe(1) // Normal matches retain verified statistics.
+  } finally {for (const peer of peers) peer.socket.disconnect();await hosted.close()}
+},30_000)

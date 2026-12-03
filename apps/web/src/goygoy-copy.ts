@@ -1,4 +1,6 @@
 export const goygoyCopy = {
+  goygoyPoints_one: ['{{count}} puan', '{{count}} xal', '{{count}} point'],
+  goygoyPoints: ['{{count}} puan', '{{count}} xal', '{{count}} points'],
   goygoy: ['Goygoy', 'Goygoy', 'Goygoy'],
   goygoyCat: ['Parti oyunu', 'Parti oyunu', 'Party game'],
   goygoyDesc: ['Duruma en komik memeyi seç!', 'Vəziyyətə ən gülməli memi seç!', 'Pick the funniest meme for the situation!'],

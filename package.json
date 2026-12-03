@@ -19,7 +19,8 @@
     "lint": "eslint apps packages tests supabase scripts playwright.config.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "validate:goygoy": "tsx scripts/validate-goygoy-catalog.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.0",

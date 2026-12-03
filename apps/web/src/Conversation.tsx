@@ -427,7 +427,36 @@ export function RoomChat({ room, player, command, open, setOpen, historyRevision
   </>
 }
 
-export function BlockButton({ player, command }: { player: string; command: RunCommand }) {
+export function BlockButton({ player, name, command }: { player: string; name: string; command: RunCommand }) {
   const { t } = useTranslation()
-  return <button className="button secondary" onClick={() => { void command({ type: 'social.block', player }) }}><Ban size={15}/>{t('block')}</button>
+  const [open, setOpen] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const sending = useRef(false)
+  async function confirm() {
+    if (sending.current) return
+    sending.current = true
+    setPending(true)
+    setFailed(false)
+    try {
+      if (await command({type:'social.block', player})) setOpen(false)
+      else setFailed(true)
+    } catch { setFailed(true) }
+    finally { sending.current = false; setPending(false) }
+  }
+  return <>
+    <button type="button" className="button secondary" onClick={() => { setFailed(false); setOpen(true) }}>
+      <Ban size={15} aria-hidden="true"/>{t('block')}
+    </button>
+    {open && <Dialog title={t('blockConfirmTitle')} onClose={() => { if (!sending.current) setOpen(false) }} className="block-confirmation">
+      <p>{t('blockConfirmDescription', {name})}</p>
+      {failed && <p role="alert">{t('blockConfirmError')}</p>}
+      <div className="actions">
+        <button type="button" className="button secondary" autoFocus disabled={pending} onClick={() => setOpen(false)}>{t('cancel')}</button>
+        <button type="button" className="button danger" disabled={pending} onClick={() => void confirm()}>
+          <Ban size={15} aria-hidden="true"/>{t(pending ? 'loading' : 'block')}
+        </button>
+      </div>
+    </Dialog>}
+  </>
 }

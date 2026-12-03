@@ -106,5 +106,21 @@
     "license": "Public domain",
     "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
     "credit": "Self-portrait by the depicted Macaca nigra female.  See article. · Resized and converted to WebP; composition unchanged · https://creativecommons.org/publicdomain/mark/1.0/"
+  },
+  {
+    "id": "trump-sharpie",
+    "sha256": "1a44d4fe4bdd7564bc09c2c5f733ec9db0c967dc54e50d161ef99a4e8eb5e0ca",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:President_Trump_holding_an_altered_hurricane_forecast_map.jpg",
+    "license": "Public domain",
+    "licenseUrl": "https://www.usa.gov/government-copyright",
+    "credit": "US Government · Resized and converted to WebP; composition unchanged"
+  },
+  {
+    "id": "putin-long-table",
+    "sha256": "7e11b176b8d9ea869a807f752c1ba0412ae0259505a8c710b55cf097e770bedb",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:Vladimir_Putin_(2022-02-15).jpg",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "credit": "Presidential Executive Office of Russia · Resized and converted to WebP; composition unchanged"
   }
 ]

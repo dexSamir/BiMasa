@@ -1,3 +1,4 @@
+import {mkdir} from 'node:fs/promises'
 import {expect, test} from '@playwright/test'
 import {addRenkPlayer, confirmAge, english, fitsViewport, setup} from './helpers'
 
@@ -36,19 +37,19 @@ test('three new guests play Goygoy through selection, voting and the same social
     await expect(mobile.getByRole('heading',{name:'Pick your meme'})).toBeVisible()
     const firstImage = mobile.getByRole('list', {name:'Your meme hand'}).locator('img').first()
     await firstImage.scrollIntoViewIfNeeded()
-    await expect(firstImage).toHaveAttribute('src', /^\/goygoy\/memes\//)
+    await expect(firstImage).toHaveAttribute('src', /^\/(?:goygoy\/memes\/|api\/goygoy-review\/cards\/)/)
     await expect.poll(() => firstImage.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
     await mobile.screenshot({path:info.outputPath('goygoy-mobile.png')})
 
     const fallbackPage = pages[0]!
-    await fallbackPage.route('**/goygoy/memes/**', route => route.abort())
+    await fallbackPage.route(/\/(?:goygoy\/memes|api\/goygoy-review\/cards)\//, route => route.abort())
     await fallbackPage.reload()
     const failedCard = fallbackPage.getByRole('list', {name:'Your meme hand'}).getByRole('button').first()
     await failedCard.click()
     await fallbackPage.getByRole('button',{name:/^Enlarge/}).click()
     await expect(fallbackPage.getByRole('dialog').getByText('Meme image unavailable.')).toBeVisible()
     await fallbackPage.keyboard.press('Escape')
-    await fallbackPage.unroute('**/goygoy/memes/**')
+    await fallbackPage.unroute(/\/(?:goygoy\/memes|api\/goygoy-review\/cards)\//)
 
     for (let round = 1; round <= 3; round++) {
       await Promise.all(pages.map(async page => {
@@ -163,6 +164,22 @@ test('Goygoy seats stay aligned with a human and bots at every supported capacit
         await fitsViewport(host.page)
         const dimensions = await seats.evaluateAll(items => items.map(item => item.getBoundingClientRect().height))
         expect(new Set(dimensions).size).toBe(1)
+        if(capacity === 8) {
+          await expect(host.page.locator('.goygoy-card-back')).toHaveCount(7)
+          await expect(host.page.locator('.goygoy-table li[data-ready]')).toHaveCount(7)
+        }
+        const geometry = await host.page.locator('.goygoy-table').evaluate(table => {
+          const situation = table.querySelector('.goygoy-situation')!.getBoundingClientRect()
+          const seats = [...table.querySelectorAll('.table-seats > li')].map(seat => seat.getBoundingClientRect())
+          const intersects = (a:DOMRect,b:DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+          const backs = [...table.querySelectorAll('.goygoy-card-back')].map(card => card.getBoundingClientRect())
+          return seats.some((seat,index) => intersects(seat,situation) || seats.slice(index+1).some(other => intersects(seat,other)) || backs.some(card => intersects(seat,card)))
+        })
+        expect(geometry, `No seat collisions at ${capacity} players / ${viewport.width}px`).toBe(false)
+        if(capacity === 8 && viewport.width !== 844) {
+          await mkdir('docs/experience',{recursive:true})
+          await host.page.screenshot({path:`docs/experience/goygoy-eight-${viewport.width}.png`,fullPage:true})
+        }
       }
       expect(await host.wire.command({type:'room.leave'})).toEqual({ok:true})
       await expect(seats).toHaveCount(0)

@@ -141,6 +141,7 @@ export default function DirectConversation({
           {t("friendRemove")}
         </button>
         <BlockButton
+          name={friend.nickname}
           player={id}
           command={async (value) => {
             const ok = await command(value);

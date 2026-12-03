@@ -33,6 +33,7 @@ export type Room = Omit<RoomView, 'board' | 'liked' | 'socialMoments' | 'afterga
   match?: ActiveGame;
   matchId?: string;
   recentGoygoySituations?: string[];
+  recentGoygoyMemes?: string[];
   interrupted?: boolean;
   spectatorConsent?: string[];
   likedBy: Record<string, string[]>;

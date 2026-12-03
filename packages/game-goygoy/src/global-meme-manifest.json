@@ -1527,5 +1527,37 @@
     "categoryTags": [
       "reaction"
     ]
+  },
+  {
+    "id": "trump-sharpie",
+    "title": "Trump · Sharpie Haritası",
+    "sourceType": "Wikimedia Commons",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:President_Trump_holding_an_altered_hurricane_forecast_map.jpg",
+    "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/1/11/President_Trump_holding_an_altered_hurricane_forecast_map.jpg",
+    "localFilename": "trump-sharpie.webp",
+    "localeTags": [
+      "global"
+    ],
+    "categoryTags": [
+      "reaction",
+      "politics"
+    ],
+    "attribution": "US Government · Public domain"
+  },
+  {
+    "id": "putin-long-table",
+    "title": "Putin · Uzun Masa",
+    "sourceType": "Wikimedia Commons",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Vladimir_Putin_(2022-02-15).jpg",
+    "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/3/37/Vladimir_Putin_%282022-02-15%29.jpg",
+    "localFilename": "putin-long-table.webp",
+    "localeTags": [
+      "global"
+    ],
+    "categoryTags": [
+      "reaction",
+      "politics"
+    ],
+    "attribution": "Presidential Executive Office of Russia · CC BY 4.0"
   }
 ]

@@ -11,6 +11,7 @@ import { chooseDifferent, randomizeAvatar, type AvatarField } from './avatar-edi
 import { BlockButton, ReportDialog, type RunCommand } from './Conversation'
 import { languageNames } from './Lobby'
 import { SpectatorPreview } from './Spectator'
+import {bestVerifiedGame} from './profile-statistics'
 import './profile.css'
 
 const emptyDetails: ProfileDetails = {
@@ -93,7 +94,7 @@ function Statistics({ statistics, recent }: {
     {kind:'unknown', key:'profileUnknownOutcomes', count:unknown},
   ]
   const rate = (row: {played:number; wins:number}) => row.played ? row.wins / row.played : 0
-  const best = rows.filter(row => row.wins > 0).sort((a,b) => rate(b) - rate(a) || b.wins - a.wins)[0]
+  const best = bestVerifiedGame(rows)
   const streak = recent?.winningStreak
   const streakCount = streak ? `${streak.exact ? '' : '≥'}${integer.format(streak.count)}`
     : recent?.lastMatch.result === 'win' ? '≥1' : recent ? '0' : '—'
@@ -114,8 +115,8 @@ function Statistics({ statistics, recent }: {
         <ul aria-label={t('profileOutcomes')}>{outcomes.filter(outcome => outcome.kind !== 'unknown' || unknown > 0).map(outcome =>
           <li key={outcome.kind} data-outcome={outcome.kind}><span>{t(outcome.key)}</span><strong>{integer.format(outcome.count)}</strong></li>)}</ul>
       </div>
-      {best && <p className="profile-best"><Medal size={14} aria-hidden="true"/>{t('profileBestGame', {game:t(best.game)})}</p>}
-      <ul className="profile-game-stats">{rows.map(row => <li key={row.game}>
+      {best && <p className="profile-best"><Medal size={14} aria-hidden="true"/>{t('profileBestGame', {game:t(best)})}</p>}
+      <ul className="profile-game-stats">{rows.map(row => <li key={row.game} data-game={row.game} data-best={best === row.game || undefined}>
         <div>{row.game === 'goygoy' ? <img src="/art/goygoy-icon.svg" width="18" height="18" alt=""/>
           : row.game === 'renk' ? <Layers2 size={17} aria-hidden="true"/> : <Dice5 size={17} aria-hidden="true"/>}<strong>{t(row.game)}</strong></div>
         <span>{line(row.game,row.played,row.wins)}</span>
@@ -374,7 +375,7 @@ export function ContactProfile({ player, session, openDirect, command, close }: 
       <details className="profile-details">
         <summary>{t('profileMoreActions')}</summary>
         <div className="actions">
-          <BlockButton player={player.id} command={async value => { const ok = await command(value); if (ok) close(); return ok }}/>
+          <BlockButton name={player.nickname} player={player.id} command={async value => { const ok = await command(value); if (ok) close(); return ok }}/>
           <button type="button" className="quiet-button" onClick={() => setReport(true)}>{t('report')}</button>
         </div>
       </details>

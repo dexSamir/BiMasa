@@ -130,11 +130,15 @@ export default function GoygoyBoard({board, room, player, busy, action, command,
   }
 
   return <div className="goygoy-board" data-phase={board.phase}>
+    <div className="table-surface goygoy-table">
     {seats}
     <section className="goygoy-situation" data-speech-obstacle>
       <div><span>{t('goygoyRound', {round:board.round, total:board.rounds})}</span>{timer}</div>
+      <span className="goygoy-situation-mark" aria-hidden="true">BiMasa · GOYGOY</span>
       <h2>{board.situation.text[language] ?? board.situation.text.tr}</h2>
     </section>
+    <div className="goygoy-submissions" aria-hidden="true">{board.phase === 'selection' && board.completed.map(id => <span className="goygoy-card-back" key={id}>✦</span>)}</div>
+    </div>
     {board.phase === 'selection' && <>
       <div className="goygoy-actions" data-speech-obstacle>
         <p className="goygoy-instruction" role="status">{t(done ? 'goygoySubmitted' : 'goygoyChoose')}</p>

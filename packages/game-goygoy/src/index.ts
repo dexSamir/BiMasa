@@ -3,7 +3,7 @@ import {
   goygoyCardsNeeded, goygoyHandSizeFor, goygoyMaxPlayers, goygoyMinPlayers, goygoyRounds,
   type GameAction, type GameResult, type GoygoyAction, type GoygoyRating, type GoygoyView,
 } from '../../shared/src/index'
-import {approvedMemes, approvedSituations, meme, situation, type GoygoyDeck} from './content'
+import {playableMemes, approvedSituations, meme, situation, type GoygoyDeck} from './content'
 
 type Entry = {id: string; owner: string; card: string}
 type Scored = Entry & {units: number; votes: number; qualified: boolean}
@@ -33,7 +33,7 @@ const unitsPerPoint = 420
 export type GoygoyTiming = Readonly<Record<GoygoyView['phase'], number>>
 export const goygoyPhaseDuration: GoygoyTiming = {selection:30_000, voting:25_000, results:10_000}
 
-function start({players, length, teams, recentSituations = [], goygoyDeck}: GameConfig & {goygoyDeck?: GoygoyDeck}, random: Random, resolveDeck: typeof approvedMemes): GoygoyState {
+function start({players, length, teams, recentSituations = [], recentMemes = [], goygoyDeck}: GameConfig & {goygoyDeck?: GoygoyDeck}, random: Random, resolveDeck: typeof playableMemes): GoygoyState {
   const rounds = goygoyRounds[length]
   if (teams || players.length < goygoyMinPlayers || players.length > goygoyMaxPlayers ||
       new Set(players).size !== players.length || !rounds) throw new RuleError('game_mode')
@@ -42,7 +42,12 @@ function start({players, length, teams, recentSituations = [], goygoyDeck}: Game
   const cardsNeeded = goygoyCardsNeeded(players.length, length)
   const memeIds = [...new Set(resolveDeck(goygoyDeck))]
   if (situations.length < rounds || memeIds.length < cardsNeeded) throw new RuleError('goygoy_deck')
-  const deck = shuffled(memeIds, random).slice(0, cardsNeeded)
+  // Prefer unseen cards, then reuse the least recently seen only as capacity requires.
+  const recent = new Map(recentMemes.map((id, index) => [id, index]))
+  const fresh = shuffled(memeIds.filter(id => !recent.has(id)), random)
+  const reused = shuffled(memeIds.filter(id => recent.has(id)), random)
+    .sort((a,b) => recent.get(a)! - recent.get(b)!)
+  const deck = [...fresh, ...reused].slice(0, cardsNeeded)
   return {
     players, rounds, situations, deck, phase:'selection', rule:'goygoy-2', favorites:{},
     hands:Object.fromEntries(players.map(id => [id, deck.splice(0, goygoyHandSizeFor(length))])),
@@ -198,7 +203,7 @@ export function goygoyBot(state: GoygoyState, player: string): GoygoyAction | nu
   return state.phase === 'results' && !state.readiness.includes(player) ? {type:'goygoy.ready'} : null
 }
 
-export function createGoygoy(resolveDeck: typeof approvedMemes = approvedMemes) {
+export function createGoygoy(resolveDeck: typeof playableMemes = playableMemes) {
   return {
     ruleVersion:'goygoy-2',
     deckSize:new Set(resolveDeck()).size,
