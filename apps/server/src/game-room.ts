@@ -328,7 +328,10 @@ export class GameRooms extends Rooms {
     if (!room.practice && !room.casualRestart) {
       this.suggestPrompt(room);
       this.store.track("match_completed", now, room.matchId);
-      if (result.reason !== "abandoned" && room.players.every(seat => !seat.bot)) {
+      const stagingTest = room.game === "goygoy" && ((room.match?.state as GoygoyState).contentReview ||
+        (room.match?.state as GoygoyState).situations !== undefined &&
+        Object.values((room.match!.state as GoygoyState).hands).flat().some(card => card.startsWith('staging-test-')));
+      if (!stagingTest && result.reason !== "abandoned" && room.players.every(seat => !seat.bot)) {
         recordMatchProgress(this.store.data, room, result, now);
       }
       this.recordRecent(room);

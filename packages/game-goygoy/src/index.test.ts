@@ -35,7 +35,7 @@ describe('Goygoy', () => {
 
   it('projects unique private hands, concealed submissions and anonymous voting', () => {
     let state = start()
-    expect(new Set(players.flatMap(player => project(state, player).hand.map(card => card.id))).size).toBe(21)
+    expect(new Set(players.flatMap(player => project(state, player).hand.map(card => card.id))).size).toBe(6)
     expect(project(state, 'observer').hand).toEqual([])
     const card = project(state, 'one').hand[0]!
     expect(() => goygoy.apply(state, 'two', {type:'goygoy.submit', card:card.id}, random)).toThrow('card_not_owned')
@@ -71,7 +71,7 @@ describe('Goygoy', () => {
     const scored = advanceGoygoy(voted, random)
     expect(project(scored,'one').scores).toEqual({one:0,two:0,three:0})
     const next = goygoy.next(scored)
-    expect(project(next,'one').hand).toHaveLength(7)
+    expect(project(next,'one').hand).toHaveLength(2)
     expect(project(next,'one').hand).not.toContainEqual(project(state,'one').hand[0])
     expect(project(next,'one').situation.id).not.toBe(project(state,'one').situation.id)
   })
@@ -137,4 +137,34 @@ describe('favorite ballots', () => {
     }, state)
     expect(project(tied, 'one').roundResult?.winners).toEqual(players)
   })
+})
+
+
+it('starts and completes a three-player quick match with the approved catalog', async () => {
+  const {goygoy: approvedGame} = await import('./index')
+  const {approvedMemes} = await import('./content')
+  let state = approvedGame.start({players,length:'quick',teams:false},random)
+  expect(state.rule).toBe('goygoy-2')
+  expect(Object.values(state.hands).every(hand => hand.length === 2)).toBe(true)
+  const dealt = [...state.deck,...Object.values(state.hands).flat()]
+  expect(new Set(dealt).size).toBe(12)
+  expect(dealt.every(id => approvedMemes().includes(id))).toBe(true)
+  const used = new Set<string>()
+  for (let round = 0; round < 3; round++) {
+    for (const player of players) {
+      const card = state.hands[player]![0]!
+      expect(used.has(card)).toBe(false)
+      used.add(card)
+      state = approvedGame.apply(state,player,{type:'goygoy.submit',card},random)
+    }
+    for (const [index,player] of players.entries()) {
+      const entry = state.entries.find(item => item.owner === players[(index + 1) % players.length])!
+      state = approvedGame.apply(state,player,{type:'goygoy.favorite',entry:entry.id},random)
+    }
+    if (round < 2) state = approvedGame.next(JSON.parse(JSON.stringify(state)))
+  }
+  expect(state.result?.winners).toEqual(players)
+  expect(state.history).toHaveLength(3)
+  expect(() => approvedGame.start({players:[...players,'four'],length:'quick',teams:false},random)).toThrow('goygoy_deck')
+  expect(() => approvedGame.start({players,length:'standard',teams:false},random)).toThrow('goygoy_deck')
 })

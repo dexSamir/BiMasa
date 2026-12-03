@@ -1,6 +1,6 @@
 import {RuleError, shuffled, type GameConfig, type GamePlugin, type Random} from '../../game-core/src/index'
 import {
-  goygoyCardsNeeded, goygoyHandSize, goygoyMaxPlayers, goygoyMinPlayers, goygoyRounds,
+  goygoyCardsNeeded, goygoyHandSizeFor, goygoyMaxPlayers, goygoyMinPlayers, goygoyRounds,
   type GameAction, type GameResult, type GoygoyAction, type GoygoyRating, type GoygoyView,
 } from '../../shared/src/index'
 import {approvedMemes, approvedSituations, meme, situation, type GoygoyDeck} from './content'
@@ -9,6 +9,7 @@ type Entry = {id: string; owner: string; card: string}
 type Scored = Entry & {units: number; votes: number; qualified: boolean}
 type Round = {situation: string; entries: Scored[]}
 export type GoygoyState = {
+  contentReview?: boolean
   rule?: 'goygoy-2'
   favorites?: Record<string, string | null>
   players: string[]
@@ -44,7 +45,7 @@ function start({players, length, teams, recentSituations = [], goygoyDeck}: Game
   const deck = shuffled(memeIds, random).slice(0, cardsNeeded)
   return {
     players, rounds, situations, deck, phase:'selection', rule:'goygoy-2', favorites:{},
-    hands:Object.fromEntries(players.map(id => [id, deck.splice(0, goygoyHandSize)])),
+    hands:Object.fromEntries(players.map(id => [id, deck.splice(0, goygoyHandSizeFor(length))])),
     selections:{}, entries:[], ballots:{}, readiness:[], history:[],
     points:Object.fromEntries(players.map(id => [id, 0])), roundResult:null, result:null,
   }

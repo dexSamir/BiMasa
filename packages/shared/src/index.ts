@@ -27,9 +27,12 @@ export type GameId = typeof gameIds[number];
 export const goygoyMinPlayers = 3;
 export const goygoyMaxPlayers = 8;
 export const goygoyHandSize = 7;
+export function goygoyHandSizeFor(length: MatchLength) {
+  return length === 'quick' ? 2 : goygoyHandSize;
+}
 export const goygoyRounds = {quick:3, standard:5, extended:7} as const;
 export function goygoyCardsNeeded(players: number, length: MatchLength) {
-  return players * (goygoyHandSize + goygoyRounds[length] - 1);
+  return players * (goygoyHandSizeFor(length) + goygoyRounds[length] - 1);
 }
 export type ModeId = 'duel' | 'trio' | 'classic' | 'teams';
 export type MatchLength = 'quick' | 'standard' | 'extended';

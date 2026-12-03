@@ -1,3 +1,4 @@
+import {stagingCards} from './staging'
 import type {GoygoyMeme, GoygoyText} from '../../shared/src/index'
 import globalManifest from './global-meme-manifest.json'
 import turkeyManifest from './turkey-meme-manifest.json'
@@ -50,6 +51,7 @@ for (const {id, asset, caption} of memeCatalog) {
   const approval = approvalsById.get(id)
   memesById.set(id, {id, asset, caption, ...(approval && {credit:{text:`${approval.credit} · ${approval.license}`, url:approval.rightsUrl}})})
 }
+for (const card of stagingCards) memesById.set(card.id, card)
 const situationsById = new Map(situationCatalog.map(({id, text}) => [id, {id, text}]))
 export function meme(id: string) {
   const item = memesById.get(id)

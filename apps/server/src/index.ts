@@ -73,6 +73,10 @@ const server = await createServer({
   supabase: address && publicKey ? {url: address, key: publicKey, google: process.env.SUPABASE_GOOGLE === 'true'} : undefined,
   grace: numberSetting('RECONNECT_GRACE_MS', 60_000, 10_000, 600_000),
   turnMs: numberSetting('TURN_MS', 45_000, 5_000, 300_000),
+  goygoyLocalReview: process.env.GOYGOY_LOCAL_CONTENT_REVIEW === 'true',
+  goygoyStagingTesters: process.env.GOYGOY_STAGING_TEST_MODE === 'true'
+    ? process.env.GOYGOY_STAGING_TESTER_IDS?.split(',').map(id => id.trim()).filter(Boolean)
+    : undefined,
   goygoyTiming: {
     selection: numberSetting('GOYGOY_SELECTION_MS', 30_000, 5_000, 120_000),
     voting: numberSetting('GOYGOY_VOTING_MS', 25_000, 5_000, 120_000),
@@ -80,7 +84,7 @@ const server = await createServer({
   },
 });
 const beforeListen = performance.now();
-await server.listen({host: process.env.HOST ?? (production ? '127.0.0.1' : '0.0.0.0'), port});
+await server.listen({host: process.env.GOYGOY_LOCAL_CONTENT_REVIEW === 'true' ? '127.0.0.1' : process.env.HOST ?? (production ? '127.0.0.1' : '0.0.0.0'), port});
 const listeningMs = performance.now();
 console.info(`BiMasa listening on port ${port}`, {
   importsMs: Math.round(importsMs),

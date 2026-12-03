@@ -3,6 +3,7 @@ import {mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {describe, expect, it} from 'vitest'
+import {goygoyCardsNeeded} from '../../shared/src'
 import {goygoy} from './index'
 import {approvedAssets, approvedMemes, approvedSituations, meme, memeCatalog, situationCatalog} from './content'
 import {validatePublicGoygoyAssets} from './validate-public-assets'
@@ -51,7 +52,7 @@ describe('Goygoy playable content', () => {
 
   it('deals only documented approvals and rejects configurations below capacity', () => {
     expect(new Set(approvedMemes())).toEqual(new Set(approvedAssets.map(card => card.id)))
-    const required = 3 * (7 + 3 - 1)
+    const required = goygoyCardsNeeded(3, 'quick')
     if (approvedAssets.length < required) {
       expect(() => goygoy.start({players:['a','b','c'], length:'quick', teams:false}, max => max - 1))
         .toThrow('goygoy_deck')

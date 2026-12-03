@@ -26,5 +26,85 @@
     "rightsUrl": "https://commons.wikimedia.org/wiki/File:Osman_Hamdi_Bey_-_The_Tortoise_Trainer.jpg",
     "license": "Public Domain Mark 1.0",
     "credit": "Osman Hamdi Bey · Pera Müzesi · Wikimedia Commons/Ophelia2"
+  },
+  {
+    "id": "boji-commuter",
+    "sha256": "55e5252234c11e2e6a64ad12c35cb11ba836bfc2ae4653879fc7785f4124e32d",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:Boji_toplu_ta%C5%9F%C4%B1ma_arac%C4%B1nda,_%C4%B0stanbul.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "credit": "1702lego · Resized and converted to WebP; composition unchanged · https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  {
+    "id": "trump-fast-food",
+    "sha256": "eb60532aecd154a02921d2e2c5b3fcbf2876b04a6d87a44d3c28b1a2e0de546e",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:President_Trump_Welcomes_the_Clemson_Tigers_(46028645804).jpg",
+    "license": "Public domain",
+    "licenseUrl": "https://www.usa.gov/government-copyright",
+    "credit": "Trump White House Archived · Resized and converted to WebP; composition unchanged · https://www.usa.gov/government-copyright"
+  },
+  {
+    "id": "trump-orb",
+    "sha256": "c433f4a26994890a8b6cba4d07da0e1db444992d56b67190b0898e729ab96b10",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:Abdel_Fattah_el-Sisi,_King_Salman_of_Saudi_Arabia,_Melania_Trump,_and_Donald_Trump,_May_2017.jpg",
+    "license": "Public domain",
+    "licenseUrl": "https://www.usa.gov/government-copyright",
+    "credit": "The White House from Washington, DC · Resized and converted to WebP; composition unchanged · https://www.usa.gov/government-copyright"
+  },
+  {
+    "id": "situation-room",
+    "sha256": "d2cff66566a54e40477aa365bd027ec4f0a2ab683b6089f7f26670f094c36bed",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:Obama_and_Biden_await_updates_on_bin_Laden.jpg",
+    "license": "Public domain",
+    "licenseUrl": "https://www.usa.gov/government-copyright",
+    "credit": "Pete Souza · Resized and converted to WebP; composition unchanged · https://www.usa.gov/government-copyright"
+  },
+  {
+    "id": "honest-work",
+    "sha256": "3432d2f9f8add9e45308a1015b12ba5c525393409c54241be0599d5f6b5cc69d",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:Ohio_farmer_David_Brandt.jpg",
+    "license": "Public domain",
+    "licenseUrl": "https://www.usa.gov/government-copyright",
+    "credit": "Dianne Johnson, United States Department of Agriculture · Resized and converted to WebP; composition unchanged · https://www.usa.gov/government-copyright"
+  },
+  {
+    "id": "grumpy-cat",
+    "sha256": "37166059350b68b3f1944d6b49650c349a3e3351fa5d14417c02aaba713a98a9",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:Grumpy_Cat_by_Gage_Skidmore.jpg",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "credit": "Gage Skidmore · Resized and converted to WebP; composition unchanged · https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  {
+    "id": "not-impressed",
+    "sha256": "6972d5c20915b87aa6b61154c4e4faece5edfe774dd453196d90f4bd5c3a6a95",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:Barack_Obama_with_artistic_gymnastic_McKayla_Maroney_2.jpg",
+    "license": "Public domain",
+    "licenseUrl": "https://www.usa.gov/government-copyright",
+    "credit": "Pete Souza · Resized and converted to WebP; composition unchanged · https://www.usa.gov/government-copyright"
+  },
+  {
+    "id": "ha-ha-guy",
+    "sha256": "c13a1abc4f2524e801bb3dfcedb4990f4193b903c47ef10b203fe5cc60df5c31",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:Hahaguy_orig.jpg",
+    "license": "Public domain",
+    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "credit": "Forbes’ Insoluble Dry Plates advertisement (19th century); digitization via Wikimedia Commons/Rhobite · Resized and converted to WebP; composition unchanged · https://creativecommons.org/publicdomain/mark/1.0/"
+  },
+  {
+    "id": "obama-mic-drop",
+    "sha256": "d73c6b30e96fc4c509c39d7043d1f843d9a8595e0672831b09a066abb64b5f35",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:Barack_Obama_Mic_Drop_2016.jpg",
+    "license": "Public domain",
+    "licenseUrl": "https://www.usa.gov/government-copyright",
+    "credit": "The White House · Resized and converted to WebP; composition unchanged · https://www.usa.gov/government-copyright"
+  },
+  {
+    "id": "monkey-selfie",
+    "sha256": "4f08c0bf8f090e93b68fbf7179ef7ffc3babc6b0af0d5bb2d6246a9e99188c05",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:Macaca_nigra_self-portrait_large.jpg",
+    "license": "Public domain",
+    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "credit": "Self-portrait by the depicted Macaca nigra female.  See article. · Resized and converted to WebP; composition unchanged · https://creativecommons.org/publicdomain/mark/1.0/"
   }
 ]

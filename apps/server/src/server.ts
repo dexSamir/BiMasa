@@ -18,7 +18,9 @@ import {cleanMessage, SocialRooms} from './social';
 import type {Room} from './rooms';
 import {renk} from '../../../packages/game-renk/src/index';
 import {okey} from '../../../packages/game-okey/src/index';
-import {goygoy, type GoygoyTiming} from '../../../packages/game-goygoy/src/index';
+import {readFile} from 'node:fs/promises';
+import {memeCatalog, approvedMemes} from '../../../packages/game-goygoy/src/content';
+import {createGoygoy, goygoy, type GoygoyTiming} from '../../../packages/game-goygoy/src/index';
 import {Store, type SocialData} from './store';
 import {playerSessions, providerMarker, registerAccounts, sessionCookie} from './accounts';
 import {registerModeration, type ModeratorAccount} from './moderation';
@@ -41,6 +43,8 @@ export type ServerOptions = {
   turnMs?: number;
   goygoyTiming?: GoygoyTiming;
   goygoyGame?: typeof goygoy;
+  goygoyStagingTesters?: readonly string[];
+  goygoyLocalReview?: boolean;
   betaFeedback?: boolean;
   riskVerification?: boolean;
   observe?: PerformanceObserver;
@@ -72,8 +76,25 @@ export async function createServer(options: ServerOptions) {
   });
   const authMode = authentication ? 'supabase' : 'local';
   const now = options.now ?? Date.now;
+  const testers = new Set(options.goygoyStagingTesters ?? []);
+  const staging = testers.size > 0;
+  const localReview = options.goygoyLocalReview === true;
+  if (localReview && (options.secure || process.env.NODE_ENV === 'production' || process.env.RENDER === 'true')) {
+    throw new Error('Goygoy content review is restricted to local development.');
+  }
+  const reviewCards = memeCatalog.filter(card => !approvedMemes().includes(card.id));
+  const reviewById = new Map(reviewCards.map(card => [card.id, card]));
+  if (localReview) app.addHook('onRequest', async (request, reply) => {
+    const address = request.raw.socket.remoteAddress;
+    const host = request.headers.host?.split(':')[0];
+    if (!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(address ?? '') ||
+        !['localhost','127.0.0.1','['].includes(host ?? '') ||
+        request.headers['x-forwarded-for'] || request.headers['forwarded']) {
+      return reply.code(403).send({error:'unavailable'});
+    }
+  });
   const rooms: SocialRooms = new SocialRooms(store, now, options.grace,
-    {renk: measuredGame(renk), okey: measuredGame(okey), goygoy: measuredGame(options.goygoyGame ?? goygoy)}, options.turnMs, options.goygoyTiming);
+    {renk: measuredGame(renk), okey: measuredGame(okey), goygoy: measuredGame(localReview ? createGoygoy(() => reviewCards.map(card => card.id)) : options.goygoyGame ?? goygoy)}, options.turnMs, options.goygoyTiming);
   rooms.riskVerification = options.riskVerification === true;
   const requests = new Map<string, {count: number; expiry: number}>();
 
@@ -121,6 +142,24 @@ export async function createServer(options: ServerOptions) {
   }
   function measuredGame<State>(plugin: GamePlugin<State, GameView> & {deckSize?: number}) {
     const driver = gameDriver(plugin);
+    if (localReview || staging) {
+      const start = driver.start;
+      driver.start = options => {
+        const state = start(options);
+        if (plugin.ruleVersion.startsWith('goygoy') && state && typeof state === 'object') Object.assign(state, {contentReview:true});
+        return state;
+      };
+    }
+    const project = driver.project;
+    if (localReview) driver.project = (...args) => {
+      const view = project(...args);
+      if (view.kind !== 'goygoy') return view;
+      const card = (item: typeof view.hand[number]) => reviewById.has(item.id)
+        ? {...item,asset:`/api/goygoy-review/cards/${item.id}`} : item;
+      return {...view, hand:view.hand.map(card),
+        entries:view.entries.map(entry => ({...entry,meme:card(entry.meme)})),
+        history:view.history.map(round => ({...round,entries:round.entries.map(entry => ({...entry,meme:card(entry.meme)}))}))};
+    };
     if (!options.observe) return driver;
     return {...driver, apply(...args: Parameters<typeof driver.apply>) {
       const started = performance.now();
@@ -343,6 +382,17 @@ export async function createServer(options: ServerOptions) {
           if (!socket.connected || !sessions.active(socket.data.profileId,socket.data.sessionId,socket.data.expires) || !clients.get(id)?.has(socket.id)) throw new RuleError('offline');
         }
         const command = parsed.data;
+        if (staging && command.type === 'room.switch' && command.game === 'goygoy' &&
+            rooms.roomFor(id)?.players.some(player => !player.bot && !testers.has(player.id))) {
+          throw new RuleError('unavailable');
+        }
+        if (staging && !testers.has(id)) {
+          const target = command.type === 'room.join'
+            ? [...rooms.rooms.values()].find(room => room.code === command.code)
+            : command.type === 'room.public.join' ? rooms.rooms.get(command.roomId) : undefined;
+          if (('game' in command && command.game === 'goygoy') || target?.game === 'goygoy' ||
+              (rooms.roomFor(id)?.game === 'goygoy' && command.type !== 'room.leave')) throw new RuleError('unavailable');
+        }
         if (command.type === 'game.action') {
           return ack(await queueGame(audience => {
             requireConnection();
@@ -479,7 +529,17 @@ export async function createServer(options: ServerOptions) {
       return {ok:true};
     });
   });
-  app.get('/api/presence', async () => ({online: rooms.connected.size, tables: lobby, goygoyDeckSize:rooms.goygoyDeckSize}));
+  app.get('/api/goygoy-review/cards/:id', async (request, reply) => {
+    if (!localReview || !profileFor(request.cookies[sessionCookie])) return reply.code(404).send({error:'not_found'});
+    const card = reviewById.get((request.params as {id:string}).id);
+    if (!card) return reply.code(404).send({error:'not_found'});
+    const bytes = await readFile(resolve('packages/game-goygoy/review/memes',card.pack,card.localFilename));
+    return reply.header('Cache-Control','private, no-store').type('image/webp').send(bytes);
+  });
+  app.get('/api/presence', async request => ({
+    online: rooms.connected.size, tables:lobby,
+    goygoyDeckSize:staging && !testers.has(profileFor(request.cookies[sessionCookie])?.id ?? '') ? 0 : rooms.goygoyDeckSize,
+  }));
   app.post('/api/visit', async (request, reply) => {
     const parsed = visitSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({error: 'invalid_payload'});
