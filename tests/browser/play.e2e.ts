@@ -323,6 +323,7 @@ test('mobile Okey practice keeps rack edits local and commits a legal discard', 
       getComputedStyle(node).color === getComputedStyle(node.querySelector('.tile-dot')!).backgroundColor)).toBe(true);
     await fitsViewport(page);
     await screenshot(page, info, 'okey-rack-mobile-dark');
+    if (await page.getByRole('button', { name:'Table controls' }).isVisible()) await page.getByRole('button', { name:'Table controls' }).click();
     await page.getByRole('button', { name: 'Switch to light theme' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await screenshot(page, info, 'okey-rack-mobile-light');
@@ -364,7 +365,10 @@ test('mobile Okey practice keeps rack edits local and commits a legal discard', 
       await expect(rack.locator('.slot-valid').first()).toBeVisible();
       if (targetSlot !== null) {
         await expect(rack.locator(`[data-slot="${targetSlot}"].slot-over`)).toBeVisible();
-        await expect(rack.locator(`[data-slot="${targetSlot}"] .rack-tile`)).toHaveCSS('--rack-shift', '-100%');
+        // Hover marks the destination without shifting neighboring tiles (the jitter fix).
+        await expect(rack.locator(`[data-slot="${targetSlot}"] .rack-tile`)).toHaveCSS('transform', 'none');
+        const stable = (await rack.locator(`[data-slot="${targetSlot}"]`).boundingBox())!;
+        expect(Math.abs(stable.x - target!.x) + Math.abs(stable.y - target!.y)).toBeLessThan(1);
       }
       await page.mouse.up();
       await expect(rack.locator('.slot-valid')).toHaveCount(0);
@@ -417,10 +421,16 @@ test('mobile Okey practice keeps rack edits local and commits a legal discard', 
       await page.setViewportSize({ width, height });
       await fitsViewport(page);
       await expect(page.locator('.okey-discard')).toHaveCount(4);
+      await rack.evaluate(element => { element.scrollLeft = 0 });
       const shelf = (await rack.boundingBox())!;
       const slotsOnShelf = (await rows.first().boundingBox())!;
-      expect(slotsOnShelf.x - shelf.x).toBeLessThanOrEqual(4);
-      expect(Math.abs((shelf.x + shelf.width) - (slotsOnShelf.x + slotsOnShelf.width))).toBeLessThanOrEqual(4);
+      expect(slotsOnShelf.x - shelf.x).toBeGreaterThanOrEqual(0);
+      expect(slotsOnShelf.x - shelf.x).toBeLessThanOrEqual(8);
+      await rack.evaluate(element => { element.scrollLeft = element.scrollWidth });
+      const finalSlot = (await rows.first().locator('.rack-slot').last().boundingBox())!;
+      expect(finalSlot.x + finalSlot.width).toBeLessThanOrEqual(shelf.x + shelf.width + 1);
+      expect(finalSlot.x).toBeGreaterThanOrEqual(shelf.x);
+      await rack.evaluate(element => { element.scrollLeft = 0 });
       expect(await page.locator('.okey-discard .okey-piece-target').evaluateAll(elements => elements.every(element => {
         const outer = element.getBoundingClientRect();
         const tile = element.firstElementChild!;

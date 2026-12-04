@@ -1,8 +1,6 @@
 import type { CSSProperties } from 'react'
 import { Ban, Repeat2 } from 'lucide-react'
-import type { Card, Color } from '@bimasa/shared'
-
-export const unoColorMarks: Record<Color, string> = { red: '◆', yellow: '■', green: '●', blue: '▲' }
+import type { Card } from '@bimasa/shared'
 
 function CardMark({ card }: { card: Card }) {
   switch (card.kind) {
@@ -17,7 +15,7 @@ function CardMark({ card }: { card: Card }) {
 
 export function UnoFace({ card }: { card: Card }) {
   const corner = card.kind === 'number' ? card.number : card.kind === 'draw2' ? '+2' : card.kind === 'wild4' ? '+4' : undefined
-  return <span className="uno-face" aria-hidden="true" data-suit={card.color ? unoColorMarks[card.color] : undefined}>
+  return <span className="uno-face" aria-hidden="true">
     <span className="card-corner" data-mark={corner}>{corner === undefined && <CardMark card={card}/>}</span>
     <span className="card-center"><CardMark card={card}/></span>
     <span className="card-corner card-corner-end" data-mark={corner}>{corner === undefined && <CardMark card={card}/>}</span>

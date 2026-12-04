@@ -1,9 +1,9 @@
 /* BiMasa's card stock and table. These colors stay legible against both app themes. */
-.card-red, .color-red { --fill: #bd403c; --edge: #ff987e; --ink: #fff9ec; }
-.card-yellow, .color-yellow { --fill: #f2bf57; --edge: #ffe098; --ink: #392413; }
-.card-green, .color-green { --fill: #256943; --edge: #8ed5a6; --ink: #f4ffeb; }
-.card-blue, .color-blue { --fill: #2c5595; --edge: #a9c8ff; --ink: #f7fbff; }
-.card-wild { --fill: #443b56; --edge: #d4bae9; --ink: #fff6df; }
+.card-red, .color-red { --fill: #c93237; --edge: #ff987e; --ink: #fff9ec; }
+.card-yellow, .color-yellow { --fill: #f8c638; --edge: #ffe098; --ink: #392413; }
+.card-green, .color-green { --fill: #168449; --edge: #8ed5a6; --ink: #f4ffeb; }
+.card-blue, .color-blue { --fill: #2466d0; --edge: #a9c8ff; --ink: #f7fbff; }
+.card-wild { --fill: #39334f; --edge: #d4bae9; --ink: #fff6df; }
 
 .renk-card, .stock-card {
   --card-width: clamp(52px, 8vw, 78px);
@@ -28,18 +28,11 @@
 .uno-face::before {
   content: '';
   position: absolute;
-  inset: 23% 17%;
-  transform: rotate(18deg);
+  inset: 15% 14%;
+  transform: rotate(24deg);
   border: 1px solid color-mix(in srgb, var(--ink) 28%, transparent);
   background: color-mix(in srgb, var(--ink) 9%, transparent);
-  border-radius: 24% 24% 24% 24% / 18%;
-}
-.uno-face[data-suit]::after {
-  content: attr(data-suit);
-  position: absolute;
-  inset: 5px 6px auto auto;
-  font-size: 8px;
-  line-height: 1;
+  border-radius: 50%;
 }
 .uno-face .card-center { font: 850 clamp(26px, 4.5vw, 40px)/1 "Manrope Variable", Manrope, system-ui, sans-serif; letter-spacing: -.09em; }
 .uno-face .card-center > svg { width: .86em; height: .86em; display: block; }
@@ -84,7 +77,7 @@
   gap: 7px;
   border: 1px solid #668478;
   border-radius: clamp(24px, 6vw, 52px);
-  background: radial-gradient(ellipse at 50% 42%, #376451, #244c40 62%, #193b33);
+  background: radial-gradient(ellipse at 50% 42%, #337e5d, #246747 62%, #19513c);
   box-shadow: 0 3px 0 #132e28, 0 12px 25px #0f231b29;
   color: var(--felt-text);
 }
@@ -183,7 +176,7 @@
 .uno-game .card-hand.fan .piece-target + .piece-target { margin-inline-start: -5px; }
 .uno-game .card-hand .renk-card { animation: none; }
 .uno-game .card-hand .renk-card.playable { translate: 0 -5px; outline: 2px solid #bdeb91; outline-offset: 1px; box-shadow: 0 5px 9px #091b126b; }
-.uno-game:has(.seat-south.seat-turn) .card-hand .renk-card:not(.playable) { filter: saturate(.74); }
+
 .uno-game .card-hand .renk-card[aria-pressed=true] { translate: 0 -6px; outline: 2px solid var(--focus); outline-offset: 2px; }
 .uno-game .card-hand .piece-target:focus-within, .uno-game .card-hand .piece-target:has([aria-pressed=true]) { z-index: 3; }
 .uno-game .card-hand .renk-card:active { scale: .97; }
@@ -265,3 +258,10 @@
 @media (prefers-reduced-motion: no-preference) {
   .table-surface .spatial-seats li { transition: border-color 140ms ease, box-shadow 140ms ease; }
 }
+
+/* Physical game pieces retain their artwork during browser auto-dark and opponent turns. */
+.renk-card, .stock-card, .uno-back, .color-option { color-scheme: only light; }
+.renk-card:disabled, .color-option:disabled { opacity: 1; }
+.uno-color-dialog { width: min(360px, calc(100% - 24px)); }
+.uno-color-dialog .color-option { min-height: 56px; border-radius: 12px; font-size: 15px; font-weight: 800; }
+.uno-color-dialog .dialog-header h2 { font-size: 22px; }

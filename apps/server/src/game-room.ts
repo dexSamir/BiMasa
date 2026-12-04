@@ -50,6 +50,7 @@ export function gameDriver<State>(plugin: GamePlugin<State, GameView> & {deckSiz
 }
 
 const unoBotPaceMs = 180;
+const okeyResultDurationMs = 60_000;
 const declarationLeadMs = 2_400;
 const declarationWindowMs = 3_000;
 
@@ -189,6 +190,7 @@ export class GameRooms extends Rooms {
     room.switchVotes = {};
     delete room.switchPollUntil;
     delete room.switchPollGame;
+    delete room.promptResponses;
     room.prompt = null;
     room.promptKind = null;
     room.awards = {};
@@ -298,11 +300,17 @@ export class GameRooms extends Rooms {
     }
     room.updated = this.now();
     if (after.result) {
-      return this.finish(room, after.result, now);
+      this.finish(room, after.result, now);
+      if (after.kind === "okey") {
+        // Record the authoritative result now; retain its board for inspection before the lounge.
+        room.status = "playing";
+        room.deadline = now + okeyResultDurationMs;
+      }
+      return;
     }
     if (after.roundResult) {
       this.suggestPrompt(room);
-      room.deadline = this.now() + 12_000;
+      room.deadline = this.now() + (after.kind === "okey" ? okeyResultDurationMs : 12_000);
     } else if (
       after.turn !== before.turn ||
       action.type === "play" ||
@@ -415,6 +423,7 @@ export class GameRooms extends Rooms {
     if (!options.length) return;
     const prompt = options[randomInt(options.length)]!;
     room.usedPrompts.push(prompt);
+    delete room.promptResponses;
     room.prompt = prompt;
     room.promptKind = "icebreaker";
   }
@@ -432,6 +441,13 @@ export class GameRooms extends Rooms {
       !this.board(room, room.host)?.roundResult
     )
       throw new RuleError("round_in_progress");
+    if (room.game === "okey" && this.board(room, room.host)?.result) {
+      // Completion was recorded at the winning move. Do not award statistics twice.
+      room.status = "aftergame";
+      room.deadline = null;
+      room.updated = this.now();
+      return;
+    }
     match.state = this.games[room.game]!.next(match.state);
     match.version++;
     match.turnVersion = match.version;
@@ -439,6 +455,7 @@ export class GameRooms extends Rooms {
     if (room.game === "renk") match.moves = [...(match.moves ?? []).slice(-7), match.move];
     match.botAt = this.now() + (room.game === "renk" ? unoBotPaceMs : 500);
     room.deadline = this.now() + this.turnDuration(room);
+    delete room.promptResponses;
     room.prompt = null;
     room.promptKind = null;
   }
@@ -552,6 +569,11 @@ export class GameRooms extends Rooms {
   }
 
   protected override abandon(room: Room) {
+    if (room.game === "okey" && room.match && this.board(room, room.host)?.result) {
+      // A departure during the reveal cannot turn a completed match into an abandonment.
+      super.abandon(room);
+      return;
+    }
     room.interrupted = true;
     if (room.match) room.match.version++;
     super.abandon(room);

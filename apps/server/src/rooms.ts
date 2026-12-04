@@ -39,6 +39,7 @@ export type Room = Omit<RoomView, 'board' | 'liked' | 'socialMoments' | 'afterga
   likedBy: Record<string, string[]>;
   mutedBy: Record<string, string[]>;
   usedPrompts: number[];
+  promptResponses?: Record<string, {prompt: number; state: 'completed' | 'dismissed'}>;
   challengeMatch?: ChallengeMatch;
   challengeHistory?: string[];
   recentChallengeResponders?: string[];
@@ -307,10 +308,9 @@ export class Rooms {
           room.status === 'aftergame' || room.players.some(seat => seat.bot)) continue;
       const humans = room.players.filter(seat => seat.connected).length;
       if (!humans || (room.status === 'waiting' && humans !== room.players.length)) continue;
-      tables.push({id: room.id, game: room.game, beginner: room.beginner, humans, openSeats: room.capacity - room.players.length, status: room.status});
-      if (tables.length === 12) break;
+      tables.push({id: room.id, game: room.game, capacity:room.capacity, hostName:room.players.find(seat => seat.id === room.host)?.nickname, beginner: room.beginner, humans, openSeats: room.capacity - room.players.length, status: room.status});
     }
-    return tables;
+    return tables.sort((a,b) => Number(b.status === 'waiting' && b.openSeats > 0) - Number(a.status === 'waiting' && a.openSeats > 0)).slice(0,12);
   }
 
   private joinPublic(id: string, roomId: string) {

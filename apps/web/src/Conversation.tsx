@@ -389,9 +389,10 @@ export function RoomChat({ room, player, command, open, setOpen, historyRevision
     })
   }
   return <>
-    {compactToggleHost && !open && createPortal(<button ref={compactToggle} type="button" className="icon-button compact-chat-toggle"
-      aria-expanded={false} aria-controls={panelId} aria-label={t('openChat')} title={t('openChat')}
+    {compactToggleHost && createPortal(<button ref={compactToggle} type="button" className="icon-button compact-chat-toggle"
+      aria-expanded={open} aria-controls={panelId} aria-label={open ? `${t('chat')} · ${t('closeChat')}` : t('openChat')} title={t(open ? 'closeChat' : 'openChat')}
       onClick={() => {
+        if (open) { closeChat(); return }
         setOpen(true)
         requestAnimationFrame(() => {
           toggle.current?.focus({ preventScroll: true })

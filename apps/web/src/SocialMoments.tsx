@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Check, Dice5, Flame, GitFork, Heart, Laugh, MessageCircle, MessagesSquare, Send, Smile, Sparkles, Target, Undo2, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { challengeById, challengeCategories } from '@bimasa/i18n/challenges'
@@ -138,6 +138,18 @@ export function AftergameChallenge({ room, player, language, command, showAnswer
   const [dismissedMatch, setDismissedMatch] = useState<string>()
   const [categoryMenu, setCategoryMenu] = useState<string>()
   const view = room.aftergameChallenge
+  const [completion, setCompletion] = useState<string>()
+  const previousStage = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    const key = view?.challengeId
+    if (view?.stage === 'shared' && view.submitted && [`${key}:active:false`, `${key}:active:true`, `${key}:shared:false`].includes(previousStage.current ?? '')) {
+      setCompletion(key)
+      const timer = setTimeout(() => setCompletion(undefined), 2200)
+      previousStage.current = `${key}:${view.stage}:${view.submitted}`
+      return () => clearTimeout(timer)
+    }
+    previousStage.current = `${key}:${view?.stage}:${view?.submitted}`
+  }, [view?.challengeId, view?.stage, view?.submitted])
   if (!view) return null
   const { matchId, challengeId } = view
   const prompt = view.promptId ? challengeById[view.promptId] : undefined
@@ -171,6 +183,14 @@ export function AftergameChallenge({ room, player, language, command, showAnswer
         <button type="button" className="quiet-button" onClick={() => setDismissedMatch(matchId)}>{t('challengeDecline')}</button>
       </div>
     </>
+  } else if (view.stage === 'shared' && view.submitted && categoryMenu !== challengeId) {
+    detail = <div className="challenge-completed">
+      {completion === challengeId && <p role="status"><Check size={16} aria-hidden="true"/>{t('challengeShared')}</p>}
+      <div className="moment-options">
+        <button type="button" className="quiet-button" onClick={showAnswers}><MessageCircle size={16} aria-hidden="true"/>{t('challengeDiscuss')}</button>
+        {canChoose && <button type="button" className="quiet-button" disabled={busy} onClick={() => setCategoryMenu(challengeId)}><Dice5 size={16} aria-hidden="true"/>{t('challengeNextCategory')}</button>}
+      </div>
+    </div>
   } else if (picking) {
     detail = <>{view.stage === 'skipped' && <p className="muted" role="status">{t('challengeSkipped')}</p>}
       <div className="challenge-categories" role="group" aria-label={t('challengePickCategory')}>

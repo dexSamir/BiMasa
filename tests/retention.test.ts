@@ -180,7 +180,7 @@ it('lists only public matchmaking summaries and grants spectate references only 
   const options = {game:'renk', mode:'duel', chat:true, language:'tr'} as const;
   f.rooms.command(host, {type:'queue.join', ...options});
   const table = f.rooms.roomFor(host)!;
-  expect(f.rooms.publicTables()).toEqual([{id:table.id, game:'renk', humans:1, openSeats:1, status:'waiting'}]);
+  expect(f.rooms.publicTables()).toEqual([{id:table.id, game:'renk', capacity:2, hostName:f.store.data.profiles[host]!.nickname, humans:1, openSeats:1, status:'waiting'}]);
   f.rooms.command(guest, {type:'room.public.join', roomId:table.id});
   f.rooms.command(host, {type:'room.ready'});
   f.rooms.command(guest, {type:'room.ready'});

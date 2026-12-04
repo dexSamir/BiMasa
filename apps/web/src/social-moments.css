@@ -81,3 +81,9 @@
 .table-quick-reactions { display: flex; flex-wrap: wrap; align-items: start; justify-content: flex-end; gap: 4px 10px; margin-block: 0 8px; }
 .table-quick-reactions select { min-height: 44px; max-width: 100%; padding-inline: 10px; background: var(--surface); border: 1px solid var(--field-border); border-radius: 8px; }
 .table-quick-reactions .moment-options { gap: 2px; }
+
+.challenge-card:has(.challenge-completed) { padding-block: 10px; gap: 4px; }
+.challenge-card:has(.challenge-completed) .challenge-heading h2 { font-size: 15px; }
+.challenge-card:has(.challenge-completed) .challenge-mark { display: none; }
+.challenge-completed > p { display: flex; align-items: center; gap: 6px; color: var(--accent); font-size: 13px; }
+.challenge-completed .quiet-button { min-height: 44px; font-size: 12px; }

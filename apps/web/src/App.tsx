@@ -1,11 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type MouseEvent, type FormEvent, type ReactNode } from 'react'
-import { ArrowRight, BookOpen, ChevronDown, CircleHelp, Ellipsis, Gamepad2, Globe2, LoaderCircle, LogIn, Mail, Moon, Sun, UsersRound } from 'lucide-react'
+import { ArrowRight, BookOpen, ChevronDown, CircleHelp, Ellipsis, Gamepad2, Globe2, LoaderCircle, Moon, Sun, UsersRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { gameIds, goygoyCardsNeeded, goygoyMinPlayers, languages, type Command, type Friend, type GameId, type Profile, type QueueOptions, type PublicTable, type SessionView } from '@bimasa/shared'
+import { gameIds, goygoyCardsNeeded, goygoyMinPlayers, languages, type Command, type Friend, type GameId, type Profile, type QueueOptions, type PublicTable } from '@bimasa/shared'
 import { useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import { ChallengeAccept } from './ChallengeAccept'
 import { Avatar } from './Avatar'
 import AccountControls from './AccountControls'
+import { GoogleMark } from './GoogleMark'
+import { FriendsPanel } from './FriendsPanel'
 import { Dialog } from './Dialog'
 import { clearRoomInvitation, readRoomInvitation, rememberRoomInvitation } from './room-invite'
 import { BrowserMessageSetting, useDirectAlerts } from './DirectNotification'
@@ -18,7 +20,7 @@ import { useGameplayWakeLock } from './wake-lock'
 import { preloadTable, Table, TableLoading, TableLoadBoundary } from './table-loading'
 import { quickOptions, rememberQuickOptions } from './quick-play'
 import { sendCommand, sessionRequest, useConnection } from './api'
-import { createGuestSession, googleAccount, hasLinkedGoogle, restoreGoogleSession } from './auth'
+import { createGuestSession, googleAccount, hasLinkedGoogle, isGoogleCallback, restoreGoogleSession } from './auth'
 import BetaSurvey from './BetaSurvey'
 import './social-workspace.css'
 import type { RunCommand } from './Conversation'
@@ -56,39 +58,8 @@ function ProfileForm({ profile, busy, save, google, link, wakeSetting, error }: 
       setVibrate(enabled)
       localStorage.setItem('bimasa.turnVibration', enabled ? 'on' : 'off')
     }}/>{t('turnVibration')}</label>}
-    {google && (linked ? <p className="muted">{t('googleLinked')}</p> : <button type="button" className="button secondary full-width" disabled={busy} onClick={link}><LogIn size={17}/>{t('googleLink')}</button>)}
+    {google && (linked ? <p className="muted">{t('googleLinked')}</p> : <button type="button" className="button secondary full-width" disabled={busy} onClick={link}><GoogleMark/>{t('googleLink')}</button>)}
   </ProfilePreferences></Suspense>
-}
-
-function FriendsPanel({ session, command, openDirect, openProfile }: { session: SessionView | null; command: RunCommand; openDirect: (player: Friend) => void; openProfile: (player: Friend) => void }) {
-  const { t } = useTranslation()
-  const room = session?.room
-  const inviting = room?.status === 'waiting' && room.players.length < room.capacity && room.code
-  const friends = session?.friends ?? []
-  const requests = session?.requests ?? []
-  const outgoing = new Set(requests.filter(({ incoming }) => !incoming).map(({ player }) => player.id))
-  return <div className="form-stack">
-    {requests.map(({ player, incoming }) => <div className="seat" key={player.id}>
-      <button type="button" className="friend-name profile-open" onClick={() => openProfile(player)}><Avatar animal={player.avatar} appearance={player.avatarStyle}/><strong className="seat-name">{player.nickname}</strong></button>
-      {incoming ? <button className="quiet-button" onClick={() => { void command({ type: 'friend.accept', player: player.id }) }}>{t('friendAccept')}</button> : <span className="muted">{t('requestPending')}</span>}
-    </div>)}
-    {friends.length ? <ul className="seats">
-      {friends.map((player) => <li className="seat friend-seat" key={player.id}>
-        <button type="button" className="friend-name profile-open" onClick={() => openProfile(player)}><Avatar animal={player.avatar} appearance={player.avatarStyle}/><span className="seat-name"><strong>{player.nickname}</strong><small>{t(player.connected ? 'online' : 'notOnline')}</small></span></button>
-        <div className="actions">
-          <button className="quiet-button" onClick={() => openDirect(player)}><Mail size={16}/>{t('directMessage')}{Boolean(session?.unread[player.id]) && <span className="unread">{session?.unread[player.id]}</span>}</button>
-          {inviting && player.connected && <button className="quiet-button" onClick={() => { void command({ type: 'friend.invite', player: player.id }) }}>{t('friendInvite')}</button>}
-        </div>
-      </li>)}
-    </ul> : <p className="muted">{t('emptyFriends')}</p>}
-    <h3>{t('recent')}</h3>
-    {session?.recent.length ? <ul className="seats">
-      {session.recent.map((player) => <li className="seat" key={player.id}>
-        <button type="button" className="friend-name profile-open" onClick={() => openProfile(player)}><Avatar animal={player.avatar} appearance={player.avatarStyle}/><strong className="seat-name">{player.nickname}</strong></button>
-        {!outgoing.has(player.id) && !friends.some(({ id }) => id === player.id) && <button className="quiet-button" onClick={() => { void command({ type: 'friend.request', player: player.id }) }}>{t('friendRequest')}</button>}
-      </li>)}
-    </ul> : <p className="muted">{t('emptyRecent')}</p>}
-  </div>
 }
 
 export function App() {
@@ -209,7 +180,7 @@ export function App() {
   useEffect(() => {
     if (modal?.kind === 'direct' || modal?.kind === 'friends') socialFocus.current?.focus({preventScroll:true})
   }, [modal?.kind, openThread])
-  const directFriend = modal?.kind === 'direct' && session?.friends.some(({ id }) => id === modal.player.id)
+  const directFriend = modal?.kind === 'direct' && session?.friends.find(({ id }) => id === modal.player.id)
   const openDirectAlert = useCallback((friend: Friend) => {
     setError('')
     setModal({ kind:'direct', player:friend })
@@ -230,15 +201,11 @@ export function App() {
     setLoading(true)
     try {
       const result = await sessionRequest()
-      const isCallback = new URLSearchParams(window.location.search).has('code')
+      setProfile(result.profile)
+      const isCallback = isGoogleCallback()
       const canRestore = !result.profile && localStorage.getItem('bimasa.adult') === 'yes'
       const restored = isCallback || canRestore ? await restoreGoogleSession() : null
       setProfile(restored?.profile ?? result.profile)
-      if (isCallback) {
-        const url = new URL(window.location.href)
-        url.searchParams.delete('code')
-        history.replaceState(history.state, '', url)
-      }
       setAuthError('')
     } catch (failure) {
       setAuthError(failure instanceof Error ? failure.message : 'error')
@@ -688,8 +655,8 @@ export function App() {
           <label className="checkbox-row"><input type="checkbox" checked={adult} onChange={(event) => setAdult(event.target.checked)}/><span>{t('adultAccept')}</span></label>
           <button type="button" className="quiet-button" aria-expanded={ageGuide} onClick={() => setAgeGuide(!ageGuide)}>{t('guidelines')} <ChevronDown size={16}/></button>
           {ageGuide && <Guidelines />}
-          <button className="button primary full-width" disabled={!adult || busy}>{busy ? <LoaderCircle size={18} className="spinner"/> : <ArrowRight size={18}/>} {t('continue')}</button>
-          {google && <button type="button" className="button secondary full-width" disabled={!adult || busy} onClick={() => { void useGoogle(false) }}><LogIn size={17}/>{t('googleSignIn')}</button>}
+          <button className="button primary full-width" disabled={!adult || busy}>{busy ? <LoaderCircle size={18} className="spinner"/> : <ArrowRight size={18}/>} {t('guestContinue')}</button>
+          {google && <button type="button" className="button secondary full-width" disabled={!adult || busy} onClick={() => { void useGoogle(false) }}><GoogleMark/>{t('googleSignIn')}</button>}
         </form>}
         {modal.kind === 'chooser' && <div className="form-stack chooser">
           {gameIds.filter(game => !modal.beginner || game !== 'goygoy').map((game) => <button className="setup-summary" key={game} disabled={game === "goygoy" && goygoyAvailable === false} onClick={() => setup(game, modal.method, modal.beginner)}>
@@ -723,15 +690,13 @@ export function App() {
               <button className="quiet-button" onClick={() => { void send({type:'room.join',code:currentInvite.code,inviteRoom:currentInvite.roomId}).then(ok=>{if(ok) setInvite(null)}) }}>{t('acceptInvite')}</button>
               <button className="quiet-button" onClick={()=>setInvite(null)}>{t('surveySkip')}</button>
             </section>}
+            <FriendsPanel session={session} selected={modal.kind === 'direct' ? modal.player.id : undefined} command={send} openDirect={(player) => show({ kind: 'direct', player })} openProfile={(player) => show({ kind: 'contact', player })}/>
+            <details className="social-following"><summary>{t('followingTitle')}</summary>
             <FollowInbox notices={session?.followNotifications} command={send} openProfile={player => show({kind:'contact', player})}/>
             {session && <FollowingList viewer={session.profile.id}
               revision={session.followNotifications?.filter(notice => notice.following).map(notice => notice.id).join(',') ?? ''}
               openProfile={player => show({kind:'contact', player})}/>}
-            <h3>{t('socialConversations')}</h3>
-            {session?.friends.filter(friend => (session.unread[friend.id] ?? 0) > 0 || direct[friend.id]?.messages.length).map(friend => <button type="button" key={friend.id} className="button secondary social-recent-thread" onClick={() => show({kind:'direct',player:friend})}>
-              <Mail size={16}/>{friend.nickname}{(session.unread[friend.id] ?? 0) > 0 && <span className="unread">{session.unread[friend.id]}</span>}
-            </button>)}
-            <FriendsPanel session={session} command={send} openDirect={(player) => show({ kind: 'direct', player })} openProfile={(player) => show({ kind: 'contact', player })}/>
+            </details>
             <div className="browser-message-setting">
               <label className="checkbox-row">
                 <input type="checkbox" checked={session?.friendActivityEnabled === true} disabled={busy || !connected}
@@ -747,7 +712,7 @@ export function App() {
           </aside>
           <section className="social-thread" aria-label={t('directMessage')} tabIndex={-1} ref={modal.kind === 'direct' ? socialFocus : undefined}>
             {modal.kind === 'direct' && current && directFriend ? <Suspense fallback={<p role="status">{t('loading')}</p>}>
-              <DirectConversation key={modal.player.id} player={current} friend={modal.player} incoming={direct[modal.player.id]} connected={connected} command={send} onBack={() => show({ kind: 'friends' })}
+              <DirectConversation key={modal.player.id} player={current} friend={directFriend} incoming={direct[modal.player.id]} connected={connected} command={send} onBack={() => show({ kind: 'friends' })}
                 openProfile={() => show({kind:'contact', player:modal.player})}
                 muted={Boolean(session?.mutedDirect?.includes(modal.player.id))} busy={busy} unread={session?.unread[modal.player.id] ?? 0}
                 draft={drafts[modal.player.id] ?? ''} onDraft={(value) => { const id = modal.player.id; setDrafts(previous => ({...previous, [id]:value})) }}/>

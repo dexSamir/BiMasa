@@ -30,6 +30,7 @@ test('three new guests play Goygoy through selection, voting and the same social
 
     const mobile = pages[1]!
     const mobileMain = mobile.locator('main')
+    await mobileMain.getByRole('button',{name:'Table controls'}).click()
     await mobileMain.getByRole('link',{name:'BiMasa · Home'}).click()
     const leave = mobile.getByRole('dialog',{name:'Leave this table?'})
     await expect(leave).toBeVisible()

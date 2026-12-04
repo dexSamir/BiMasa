@@ -61,6 +61,24 @@ function setup(options: {humans?: number; bot?: boolean; chat?: boolean; challen
 }
 
 describe('social moments', () => {
+  it('persists completed and dismissed prompts separately after history rotation and restart', () => {
+    const {players:[host, guest], room, rooms, view, restore, advance} = setup();
+    rooms.command(host, {type:'prompt.choose', kind:'icebreaker', prompt:150});
+    rooms.command(host, {type:'chat.send', text:'My answer', prompt:150});
+    rooms.command(guest, {type:'prompt.dismiss'});
+    expect(view(host).promptHidden).toBe(true);
+    expect(view(guest).promptHidden).toBe(true);
+    expect(room.promptResponses).toEqual({[host]:{prompt:150,state:'completed'},[guest]:{prompt:150,state:'dismissed'}});
+    room.messages = [];
+    const resumed = restore();
+    expect(resumed.session(host).room?.promptHidden).toBe(true);
+    expect(resumed.session(guest).room?.promptHidden).toBe(true);
+    advance(2_000);
+    rooms.command(host, {type:'prompt.choose', kind:'icebreaker', prompt:151});
+    expect(view(host).promptHidden).toBe(false);
+    expect(view(guest).promptHidden).toBe(false);
+  });
+
   it('suggests mutually public matching interests and filters target reactions through room mute', () => {
     const {players:[first, second], rooms, store, view, advance} = setup();
     const details: ProfileDetails = {bio:'', interests:['Bilim kurgu'], favorites:[], preferredLanguages:[], tone:'forest', share:true};
@@ -249,6 +267,8 @@ describe('verified aftergame challenges', () => {
     expect(() => rooms.command(winner, {type:'challenge.opt', matchId, participating:true})).toThrow('challenge_unavailable');
     act(winner, {type:'finish', id:discard.id});
     expect(view().board?.result?.winners).toEqual([winner, teammate]);
+    expect(view().board?.kind === 'okey' && view().board?.result).toBeTruthy();
+    rooms.command(winner, {type:'room.next'});
     for (const id of [loser, teammate, volunteer]) {
       rooms.command(id, {type:'challenge.opt', matchId, participating:true, volunteer:id === volunteer});
     }

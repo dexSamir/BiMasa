@@ -86,7 +86,18 @@ function Prompts({ room, kind, language, command, chat, player, canShare = true,
 }) {
   const { t } = useTranslation()
   const [candidate, setCandidate] = useState<number | null>(null)
-  const active = !room.promptHidden && room.prompt !== null ? prompts[room.prompt] : undefined
+  const answered = room.prompt !== null && room.messages.some(message => message.prompt === room.prompt && message.author.id === player)
+  const previousAnswered = useRef(answered)
+  const [completion, setCompletion] = useState(false)
+  useEffect(() => {
+    const fresh = answered && !previousAnswered.current
+    previousAnswered.current = answered
+    if (!fresh) { setCompletion(false); return }
+    setCompletion(true)
+    const timer = window.setTimeout(() => setCompletion(false), 1800)
+    return () => window.clearTimeout(timer)
+  }, [answered])
+  const active = !room.promptHidden && !answered && room.prompt !== null ? prompts[room.prompt] : undefined
   const suggested = room.status !== 'aftergame' && room.prompt === null && room.socialMoments
     ? prompts[150] ?? prompts.find(prompt => prompt.quickAnswers?.[language]?.length)
     : undefined
@@ -98,6 +109,9 @@ function Prompts({ room, kind, language, command, chat, player, canShare = true,
     setCandidate(available[Math.floor(Math.random() * available.length)]?.id ?? null)
   }
 
+  if ((room.promptHidden || answered) && candidate === null) return canShare
+    ? <div className="prompt-complete">{completion && <p role="status" className="muted"><Check size={14}/>{t('promptCompleted')}</p>}
+      <button type="button" className="quiet-button new-conversation-prompt" onClick={suggest}><Sparkles size={16}/>{t('newPrompt')}</button></div> : null
   return <div className="prompt-card moment-card">
     <h3><Sparkles size={17} aria-hidden="true"/>{t(room.promptKind === 'winner' ? 'winnerQuestion' : room.promptKind === 'revenge' ? 'loserRevenge' : heading)}</h3>
     <CommonGround room={room}/>
@@ -375,6 +389,7 @@ export default function Table({ room, player, friends, requests, language, comma
   const [sound, setSound] = useState(audioEnabled)
   const [quickReactions, setQuickReactions] = useState(false)
   const reactionButton = useRef<HTMLButtonElement>(null)
+  const toolsButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (room.status !== 'playing') setQuickReactions(false)
   }, [room.status])
@@ -389,6 +404,7 @@ export default function Table({ room, player, friends, requests, language, comma
   const selectedPlayer = room.players.find(seat => seat.id === selectedSeat?.id)
   const [promptReply, setPromptReply] = useState<number>()
   const [chatRevision, setChatRevision] = useState(0)
+  const [toolsOpen, setToolsOpen] = useState(false)
   const [closedWin, setClosedWin] = useState<number | null>(null)
   const board = room.board
   const turnConnected = gameplayState !== 'reconnecting'
@@ -681,7 +697,7 @@ export default function Table({ room, player, friends, requests, language, comma
       return <li className={`seat-${position} ${turn ? 'seat-turn' : ''} ${affected ? 'seat-affected' : ''}`} key={seat.id} data-seat-id={seat.id} data-ready={board?.kind === 'goygoy' && board.completed.includes(seat.id) || undefined}
         data-effect-color={affected?.color} style={board?.kind === 'goygoy' ? goygoySeat(room.players.length, index) as CSSProperties : manySeats ? { '--seat-x': `${x * 100}%` } as CSSProperties : undefined}>
         <span className="seat-avatar" data-speech-seat={seat.id}>
-          {opponent && room.status === 'playing'
+          {opponent
             ? <button type="button" className="seat-profile-trigger" aria-haspopup="dialog"
               aria-label={t('playerProfileOpen', { name:seat.nickname })} onClick={event => openPlayer(seat, event.currentTarget)}>
               <Avatar animal={seat.avatar} appearance={seat.avatarStyle} size={44} square/>
@@ -690,7 +706,9 @@ export default function Table({ room, player, friends, requests, language, comma
           {turn && <AvatarClock deadline={timerDeadline} duration={room.turnDurationMs ?? 45_000} clockOffset={clockOffset}/>}
         </span>
         <div className="seat-info">
-          <strong title={seat.nickname}>{seat.nickname}</strong>
+          {opponent ? <button type="button" className="seat-name-trigger" title={t('playerProfileOpen', { name:seat.nickname })}
+            aria-haspopup="dialog" onClick={event => openPlayer(seat, event.currentTarget)}><strong title={seat.nickname}>{seat.nickname}</strong></button>
+            : <strong title={seat.nickname}>{seat.nickname}</strong>}
           {seatLabel && <small>{seatLabel}</small>}
           {board?.kind === 'goygoy' && <small className="goygoy-seat-score">{t('goygoyPoints', {count:board.scores[seat.id] ?? 0})}</small>}
           {specialCues.some(cue => cue.effect === 'declare' && cue.target === seat.id) &&
@@ -704,6 +722,16 @@ export default function Table({ room, player, friends, requests, language, comma
       </li>
     })}
   </ul>
+  const secondaryTools = <>
+          <div className="table-mobile-tools contextual-tools">{mobileTools}</div>
+          <SpectatorConsent room={room} command={command} busy={busy}/>
+          {reactionTargets.length > 0 && <button type="button" className="icon-button" ref={reactionButton}
+            aria-label={t('tableQuickReactions')} title={t('tableQuickReactions')} aria-expanded={quickReactions}
+            aria-controls={quickReactions ? 'table-quick-reactions' : undefined} disabled={gameplayState === 'reconnecting'}
+            onClick={() => { setToolsOpen(false); setQuickReactions(open => !open) }}><SmilePlus size={19}/></button>}
+          <button className="icon-button" onClick={toggleSound} aria-label={t(sound ? 'soundOff' : 'soundOn')} title={t(sound ? 'soundOff' : 'soundOn')}>{sound ? <Volume2 size={19}/> : <VolumeX size={19}/>}</button>
+  </>
+
   return <main id="main" className={`site-main table-main${room.status === "playing" ? " playing-table" : ""}`}>
     {practiceSearch && <aside className="practice-search">
       <p role="status">{t(practiceSearch.available ? 'humanMatchAvailable' : 'practiceSearching')}</p>
@@ -723,14 +751,9 @@ export default function Table({ room, player, friends, requests, language, comma
             : t('gameStarting')}</h1>
         </div>
         <div className="table-buttons">
-          <div className="table-mobile-tools">{mobileTools}</div>
           {roomChat && room.status === 'playing' && <div className="table-mobile-tools" ref={setCompactChatHost}/>}
-          <SpectatorConsent room={room} command={command} busy={busy}/>
-          {reactionTargets.length > 0 && <button type="button" className="icon-button" ref={reactionButton}
-            aria-label={t('tableQuickReactions')} title={t('tableQuickReactions')} aria-expanded={quickReactions}
-            aria-controls={quickReactions ? 'table-quick-reactions' : undefined} disabled={gameplayState === 'reconnecting'}
-            onClick={() => setQuickReactions(open => !open)}><SmilePlus size={19}/></button>}
-          <button className="icon-button" onClick={toggleSound} aria-label={t(sound ? 'soundOff' : 'soundOn')} title={t(sound ? 'soundOff' : 'soundOn')}>{sound ? <Volume2 size={19}/> : <VolumeX size={19}/>}</button>
+          <button type="button" className="icon-button table-more" ref={toolsButton} aria-label={t('tableControls')} title={t('tableControls')} aria-haspopup="dialog" onClick={() => setToolsOpen(true)}><Ellipsis size={20}/></button>
+          <div className="table-secondary-tools">{secondaryTools}</div>
           {(!uno || room.status !== 'aftergame') && <button className="icon-button" onClick={() => { void command({ type: 'room.leave' }) }} disabled={busy} aria-label={t('leave')} title={t('leave')}><DoorOpen size={19}/></button>}
         </div>
       </header>}
@@ -750,7 +773,8 @@ export default function Table({ room, player, friends, requests, language, comma
       {quickReactions && reactionTargets.length > 0 && gameplayState !== 'reconnecting' &&
         <TableQuickReactions targets={reactionTargets} turn={board?.turn} command={command} onClose={() => {
           setQuickReactions(false)
-          reactionButton.current?.focus()
+          const target = reactionButton.current?.getClientRects().length ? reactionButton.current : toolsButton.current
+          target?.focus()
         }}/>}
       {showAftergame ? <Aftergame room={room} player={player} command={command} findNew={findNew} busy={busy || gameplayState === 'reconnecting'} goHome={goHome} evaluateTable={evaluateTable} toggleSound={toggleSound} sound={sound} participants={!aftergameChat && participants}>
         {!aftergameChat && <AftergameActivity room={room} player={player} language={language} command={command} openChat={openChat} busy={busy || gameplayState === 'reconnecting'}/>}
@@ -768,7 +792,7 @@ export default function Table({ room, player, friends, requests, language, comma
           {board.roundResult && !presentingResult && <div className="round-summary">
             <h2>{roomTitle(board.roundResult, room, t)}</h2>
             <ScoreList board={board} room={room}/>
-            <button className="button primary" disabled={busy} onClick={() => { void command({ type: 'room.next' }) }}><ArrowRight size={17}/>{t('nextRound')}</button>
+            <button className="button primary" disabled={busy} onClick={() => { void command({ type: 'room.next' }) }}><ArrowRight size={17}/>{t(board.result ? 'continue' : 'nextRound')}</button>
             {roomChat && <Prompts room={room} player={player.id} kind="icebreaker" language={language} command={command} chat={openChat} isHost={room.host === player.id}/>}
           </div>}
         </>}
@@ -778,13 +802,17 @@ export default function Table({ room, player, friends, requests, language, comma
       <div className="okey-victory-crest"><Avatar animal={winningSeat.avatar} appearance={winningSeat.avatarStyle} size={66} square/><Crown size={30} aria-hidden="true"/></div>
       {room.mode === 'teams' && <p>{roomTitle(board.result ?? board.roundResult, room, t)}</p>}
       <WinningRack board={board}/>
+      <ScoreList board={board} room={room}/>
       <div className="okey-victory-actions">
-        <button className="button primary" disabled={busy} onClick={() => { void command({ type: 'room.next' }) }}><ArrowRight size={17}/>{t('nextRound')}</button>
+        <button className="button primary" disabled={busy} onClick={() => { void command({ type: 'room.next' }) }}><ArrowRight size={17}/>{t(board.result ? 'continue' : 'nextRound')}</button>
         {roomChat && <button className="button secondary" onClick={() => {
           setClosedWin(board.version); openChat()
         }}><MessageCircle size={17}/>{t('stayChat')}</button>}
         <button className="quiet-button" disabled={busy} onClick={goHome}><House size={17}/>{t('leaveForHome')}</button>
       </div>
+    </Dialog>}
+    {toolsOpen && <Dialog title={t('tableControls')} className="table-tools-dialog" onClose={() => setToolsOpen(false)}>
+      <div className="table-tools-grid" onClick={event => { if ((event.target as HTMLElement).closest('button, a')) setToolsOpen(false) }}>{secondaryTools}</div>
     </Dialog>}
     {playerMenu}{authorProfile}
   </main>

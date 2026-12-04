@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: dark;
+  color-scheme: only dark;
   --bg: #111914;
   --surface: #19241d;
   --panel: #202c24;
@@ -22,7 +22,7 @@
   -webkit-font-smoothing: antialiased;
 }
 [data-theme='light'] {
-  color-scheme: light;
+  color-scheme: only light;
   --bg: #f5f2e8;
   --surface: #fffcf1;
   --panel: #ebe9dd;

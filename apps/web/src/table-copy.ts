@@ -394,7 +394,7 @@ export const tableCopy = {
   shareXAttachment: ['X’e eklemek için görseli indir.', 'X-ə əlavə etmək üçün şəkli endir.', 'Download the image to attach it on X.'],
   resultCard: ['Bir BiMasa oyunu', 'Bir BiMasa oyunu', 'A game of BiMasa'],
   recentAllowed: ['Birlikte oynadığım kişiler beni son oyuncularda görebilsin.', 'Birlikdə oynadığım şəxslər məni son oyunçularda görə bilsin.', 'Let people I played with see me in recent players.'],
-  googleSignIn: ['Google ile giriş yap', 'Google ilə daxil ol', 'Sign in with Google'],
+  googleSignIn: ['Google ile devam et', 'Google ilə daxil ol', 'Sign in with Google'],
   googleLink: ['Google hesabını bağla', 'Google hesabını bağla', 'Link Google account'],
   googleLinked: ['Google hesabı bağlı.', 'Google hesabı bağlıdır.', 'Google account linked.'],
   sessionExpired: ['Oturumun sona erdi.', 'Sessiyan bitdi.', 'Your session has expired.'],

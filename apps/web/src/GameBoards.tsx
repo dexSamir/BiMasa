@@ -12,11 +12,7 @@ import {
 import {
   ArrowRight,
   ChevronDown,
-  Circle,
   Flag,
-  Sparkles,
-  Square,
-  Triangle,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type {
@@ -27,7 +23,7 @@ import type {
   RoomView,
 } from "@bimasa/shared";
 import { Dialog } from "./Dialog";
-import { UnoFace, unoColorMarks } from "./UnoPieces";
+import { UnoFace } from "./UnoPieces";
 
 const colors: Color[] = ["red", "yellow", "green", "blue"];
 function DragPiece({
@@ -101,13 +97,6 @@ function DropZone({
     </div>
   );
 }
-
-const colorIcons = {
-  red: Sparkles,
-  yellow: Square,
-  green: Circle,
-  blue: Triangle,
-};
 
 export function RenkBoard({
   board,
@@ -283,7 +272,6 @@ export function RenkBoard({
         </div>
         {board.color && (
           <span className={`active-color color-${board.color}`}>
-            <i aria-hidden="true">{unoColorMarks[board.color]}</i>
             {t(board.color)}
           </span>
         )}
@@ -431,7 +419,6 @@ export function RenkBoard({
         }}>
           <div className="color-picker">
             {colors.map((color) => {
-              const Icon = colorIcons[color];
               return (
                 <button
                   className={`button color-option color-${color}`}
@@ -444,7 +431,6 @@ export function RenkBoard({
                     setDeclaredAt(null);
                   }}
                 >
-                  <Icon size={20} />
                   {t(color)}
                 </button>
               );

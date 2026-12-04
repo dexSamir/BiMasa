@@ -19,8 +19,13 @@ type ChallengeCommand = Extract<Command, {matchId: string}>;
 const directKey = (a: string, b: string) => [a, b].sort().join(':');
 const profanity = /(?<![\p{L}\p{M}])(?:siktir|amk|orospu|fuck|fucking|bitch|shit|qəhbə)(?![\p{L}\p{M}])/giu;
 
+const messageGraphemes = new Intl.Segmenter(undefined, {granularity:'grapheme'});
+const joinedEmoji = /^\p{Extended_Pictographic}[\p{Emoji_Modifier}\uFE0F]?(?:\u200D\p{Extended_Pictographic}[\p{Emoji_Modifier}\uFE0F]?)+$/u;
+
 export function cleanMessage(input: string) {
-  const text = input.normalize('NFKC').replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/gu, ' ').trim();
+  const text = [...messageGraphemes.segment(input.normalize('NFKC'))].map(({segment}) =>
+    joinedEmoji.test(segment) ? segment : segment.replace(/[\p{Cc}\p{Cf}]/gu, ' '),
+  ).join('').replace(/\s+/gu, ' ').trim();
   if (!text) throw new RuleError('empty_message');
   if (/(?:[a-z]{2,}:\/\/|www\.|(?:[\p{L}\d-]+\.)+(?:[a-z]{2,})(?:\b|\/)|[^\s@]+@[^\s@]+)/iu.test(text)) throw new RuleError('message_links');
   if (/(?:\+?\d[\s.()-]*){8,}/u.test(text)) throw new RuleError('message_contact');
@@ -38,7 +43,6 @@ export class SocialRooms extends GameRooms {
   private readonly messageTimes = new Map<string, number[]>();
   private readonly pendingInvites: Array<{to: string; invite: Invite}> = [];
   private lastPrune = 0;
-  private readonly hiddenPrompts = new WeakMap<Room, Map<string, number>>();
   private readonly tableReactions = new WeakMap<Room, TableReaction[]>();
   private readonly reactionTimes = new Map<string, number>();
   private readonly promptTimes = new Map<string, number>();
@@ -154,7 +158,7 @@ export class SocialRooms extends GameRooms {
       ...(socialMoments && {socialMoments}),
       ...(aftergameChallenge && {aftergameChallenge}),
       ...(!socialMoments && {prompt:null, promptKind:null}),
-      promptHidden: room.prompt !== null && this.hiddenPrompts.get(room)?.get(id) === room.prompt,
+      promptHidden: room.prompt !== null && room.promptResponses?.[id]?.prompt === room.prompt,
       messages: this.tableMessages(room, id).slice(-40),
       ...(hiddenMessageAuthors.length > 0 && { hiddenMessageAuthors }),
       typing: Object.entries(room.typingUntil).filter(([other, until]) =>
@@ -450,6 +454,7 @@ export class SocialRooms extends GameRooms {
     const message = this.newMessage(id, text, history, replyTo);
     if (prompt !== undefined && prompt === room.prompt && this.humanTargets(room, id).length) message.prompt = prompt;
     this.appendTable(room, message);
+    if (message.prompt !== undefined) (room.promptResponses ??= {})[id] = {prompt:message.prompt, state:'completed'};
     const replied = replyTo && history.find(item => item.id === replyTo);
     if (room.status === 'aftergame' && replied && replied.author.id !== id && replied.challenge &&
         replied.challenge.id === room.challengeMatch?.question?.id && room.challengeMatch?.matchId === room.matchId) {
@@ -891,7 +896,7 @@ export class SocialRooms extends GameRooms {
         prompt = fresh.find(item => item.id === prompt)?.id ?? fresh[randomInt(fresh.length)]!.id;
       }
     }
-    this.hiddenPrompts.delete(room);
+    delete room.promptResponses;
     room.usedPrompts.push(prompt);
     room.prompt = prompt;
     room.promptKind = kind;
@@ -900,15 +905,14 @@ export class SocialRooms extends GameRooms {
   private dismiss(id: string) {
     const room = this.requireRoom(id);
     if (room.prompt === null) return;
-    const hidden = this.hiddenPrompts.get(room) ?? new Map<string, number>();
-    hidden.set(id, room.prompt);
-    this.hiddenPrompts.set(room, hidden);
+    if (room.promptResponses?.[id]?.prompt === room.prompt) return;
+    (room.promptResponses ??= {})[id] = {prompt:room.prompt, state:'dismissed'};
   }
 
   private clearPrompt(id: string) {
     const room = this.requireRoom(id);
     if (room.host !== id) throw new RuleError('forbidden');
-    this.hiddenPrompts.delete(room);
+    delete room.promptResponses;
     room.prompt = null;
     room.promptKind = null;
   }

@@ -71,7 +71,7 @@ export const commandSchema = z.union([
 ]);
 
 export const visitSchema = z.union([z.object({returning: z.boolean()}), z.object({event:z.enum(['game_selected', 'quick_play_clicked'])})]);
-export const guestSchema = z.object({adult: z.literal(true)});
+export const guestSchema = z.object({adult: z.literal(true), auth: z.enum(['link', 'login']).optional()});
 const hexColor = z.string().regex(/^#[a-f\d]{6}$/i);
 export const chatThemeSchema = z.strictObject({
   preset: z.enum(chatThemePresets),

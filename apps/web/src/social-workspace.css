@@ -40,3 +40,52 @@
   .icon-button.mobile-social-trigger { display: inline-grid; }
   .header-actions { gap: 2px; }
 }
+
+/* A conversation owns its scroll area; the composer stays within the visible viewport. */
+.social-workspace > .dialog-inner { display: flex; flex-direction: column; max-height: inherit; overflow: hidden; }
+.social-columns { min-height: 0; flex: 1; align-items: stretch; }
+.social-front { max-height: min(72dvh, 720px); overflow-y: auto; overscroll-behavior: contain; }
+.social-thread { display: flex; flex-direction: column; min-height: 0; }
+.friends-list { display: grid; gap: 18px; }
+.friends-list h3 { display: flex; align-items: center; justify-content: space-between; margin: 12px 0 8px; font-size: 13px; }
+.friend-threads { display: grid; list-style: none; padding: 0; margin: 0; gap: 3px; }
+.friend-row { display: flex; gap: 10px; align-items: center; min-width: 0; border-radius: 13px; padding: 7px; }
+.friend-row:hover, .friend-row.selected { background: var(--panel); }
+.friend-row.selected { box-shadow: inset 3px 0 var(--accent); }
+.friend-row .friend-name { flex: 1; overflow: hidden; }
+.friend-row strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.friend-avatar { flex: none; position: relative; border-radius: 50%; min-height: 44px; min-width: 44px; display: grid; place-items: center; }
+.friend-avatar > i { position: absolute; width: 10px; height: 10px; border: 2px solid var(--surface); border-radius: 50%; background: var(--muted); bottom: 2px; right: 1px; }
+.friend-avatar > i[data-online=true] { background: var(--accent); }
+.friend-thread-open { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: 1; min-width: 0; min-height: 48px; text-align: start; border-radius: 8px; }
+.friend-thread-open > span:first-child { display: grid; min-width: 0; gap: 3px; }
+.friend-thread-open small { color: var(--muted); font-size: 12px; }
+.friend-thread-open > svg { color: var(--muted); flex: none; }
+.social-list-empty { display: grid; justify-items: center; gap: 10px; padding: 20px 10px; font-size: 13px; color: var(--muted); text-align: center; }
+.social-recent summary { min-height: 44px; padding-block: 12px; font-size: 13px; cursor: pointer; }
+.direct-conversation { display: flex; flex-direction: column; gap: 8px; min-height: 0; height: min(68dvh, 680px); }
+.direct-header { display: flex; align-items: center; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--border); flex: none; }
+.direct-header .friend-name { flex: 1; min-width: 0; gap: 9px; }
+.direct-header .friend-name > span:last-child { display: grid; gap: 2px; text-align: start; min-width: 0; }
+.direct-header .friend-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.direct-header small { color: var(--text); font-size: 11px; font-weight: 500; }
+.direct-context-actions { display: flex; gap: 4px; flex-wrap: wrap; padding: 6px; background: var(--panel); border-radius: 12px; flex: none; }
+.direct-context-actions .quiet-button, .direct-context-actions .button { font-size: 12px; padding: 7px 9px; }
+.direct-conversation .modern-conversation { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.direct-conversation .modern-conversation .chat-log { flex: 1; min-height: 0; max-height: none; overflow-y: auto; }
+.direct-conversation .safety-explanation { font-size: 11px; line-height: 1.45; margin: 0; flex: none; }
+@media (max-width: 680px) {
+  .social-workspace > .dialog-inner { height: 100%; min-height: 0; }
+  .social-columns { overflow: hidden; display: flex; flex-direction: column; }
+  .social-front { max-height: none; height: 100%; }
+  .social-thread { flex: 1; height: 100%; }
+  .direct-conversation { flex: 1; height: 100%; max-height: calc(var(--dm-viewport, 100dvh) - 92px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .direct-conversation .composer { padding-bottom: 2px; flex: none; }
+  .direct-conversation .composer input { font-size: 16px; }
+  .direct-conversation .modern-conversation .chat-message { max-width: calc(100% - 34px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .friend-row { transition: background 120ms ease; }
+  .direct-header { animation: direct-appear 140ms ease-out; }
+  @keyframes direct-appear { from { opacity: .3; transform: translateX(6px); } to { opacity: 1; transform: translateX(0); } }
+}

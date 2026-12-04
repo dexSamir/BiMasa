@@ -121,3 +121,10 @@
 .moment-challenge-setting input:disabled + .lobby-switch { opacity: .55; }
 .room-layout.with-chat .lobby-seats { padding-block-start: 39px; row-gap: 39px; }
 .waiting-room h1 { font-size: clamp(1.35rem, 3vw, 1.9rem); letter-spacing: -.045em; }
+
+.room-invitation { display: grid; justify-items: center; gap: 6px; margin-block: 12px; }
+.room-invitation .room-code { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0; padding: 6px 8px 6px 16px; border-radius: 12px; background: var(--panel); }
+.room-invitation .room-code > span { font-size: 12px; color: var(--muted); }
+.room-invitation .room-code strong { font-size: 20px; letter-spacing: .13em; }
+.room-invitation > small { color: var(--accent); font-size: 12px; }
+.room-invitation .field { width: 100%; }

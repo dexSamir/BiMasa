@@ -91,7 +91,10 @@ export function WinningRack({ board }: { board: OkeyView }) {
         {tile.joker && <span className="winning-substitute">{t(as.color)} {as.number}</span>}
       </div>)}
     </div>)}</div>
-    <p>{t(win.jokerDiscard ? 'jokerFinish' : 'normalFinish', { tile: describe(win.discard, board.joker, t), debit: win.debit })}</p>
+    <div className="winning-finish">
+      <TileView tile={win.discard} joker={board.joker}/>
+      <p>{t(win.jokerDiscard ? 'jokerFinish' : 'normalFinish', { tile: describe(win.discard, board.joker, t), debit: win.debit })}</p>
+    </div>
   </section>
 }
 
@@ -485,7 +488,7 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
           disabled={Boolean(shownPending)} onClick={() => updateRack(undo.slots, false)}><Undo2 size={17}/></button>}
       </div>
     </div>
-    <div className={`okey-rack rack-scroll ${drag ? 'rack-previewing' : ''}`} ref={rackElement} style={rackStyle} aria-label={t('yourRack')} role="group" aria-describedby={guideStep === 'meld' || guideStep === 'joker' || guideStep === 'discard' ? guideId : undefined} onKeyDown={event => {
+    <div className={`okey-rack rack-scroll ${drag ? 'rack-previewing' : ''}`} ref={rackElement} style={rackStyle} tabIndex={0} aria-label={t('yourRack')} role="group" aria-describedby={guideStep === 'meld' || guideStep === 'joker' || guideStep === 'discard' ? guideId : undefined} onKeyDown={event => {
       if (event.key === 'Escape') {
         cancelTap()
         setSelected(null)

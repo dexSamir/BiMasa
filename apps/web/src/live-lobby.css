@@ -1,0 +1,24 @@
+.live-lobby { margin-block: 14px 30px; }
+.live-lobby .section-heading { margin-bottom: 10px; }
+.live-filters { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 10px; scrollbar-width: thin; }
+.live-filters button { flex: none; border: 1px solid var(--border); min-height: 40px; padding-inline: 16px; border-radius: 24px; }
+.live-filters button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.live-tables { grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
+.live-tables li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 16px; border-radius: 16px; }
+.live-tables li > div:first-child { display: grid; gap: 3px; min-width: 0; }
+.live-host { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-tables .live-table-counts { grid-column: 2; grid-row: 1; display: grid; gap: 3px; font-size: 12px; text-align: end; }
+.live-table-counts > span { display: flex; gap: 4px; align-items: center; justify-content: flex-end; }
+.live-tables li > .button { grid-column: 1 / -1; min-height: 44px; }
+@media (max-width: 600px) {
+  .live-lobby { margin-top: 10px; }
+  .live-tables { gap: 8px; }
+  .live-lobby .section-heading { gap: 4px; }
+  .live-lobby .section-title { gap: 8px; }
+  .live-lobby .section-icon { width: 34px; height: 34px; }
+}
+
+@media (max-width: 600px) {
+  .site-main:has(.live-tables) .hero { padding-bottom: 24px; }
+  .site-main:has(.live-tables) .hero .gameplay-demo { display: none; }
+}

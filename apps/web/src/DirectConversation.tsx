@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Archive, Bell, BellOff, UserRoundMinus } from "lucide-react";
+import { ArrowLeft, Archive, Bell, BellOff, UserRoundMinus, Ellipsis } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { DirectView, Friend, Message, Profile } from "@bimasa/shared";
 import { Avatar } from "./Avatar";
@@ -41,6 +41,17 @@ export default function DirectConversation({
   } | null>(null);
   const [error, setError] = useState(false);
   const id = friend.id;
+  const [menu, setMenu] = useState(false);
+  const viewportPanel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const element = viewportPanel.current;
+    if (!viewport || !element) return;
+    const resize = () => element.style.setProperty("--dm-viewport", `${viewport.height}px`);
+    resize();
+    viewport.addEventListener("resize", resize);
+    return () => viewport.removeEventListener("resize", resize);
+  }, []);
   const messages =
     incoming && incoming !== page?.atRequest
       ? incoming.messages
@@ -86,11 +97,21 @@ export default function DirectConversation({
   }, [command, connected, error, id, messageId, unread]);
 
   return (
-    <div className="form-stack">
-      <button type="button" className="friend-name profile-open" aria-label={t('openPlayerProfile', {name:friend.nickname})} onClick={openProfile}>
+    <div className="direct-conversation" ref={viewportPanel}>
+      <header className="direct-header">
+      <button type="button" className="icon-button" aria-label={t("back")} title={t("back")} onClick={onBack}><ArrowLeft size={21}/></button>
+      <button type="button" className="friend-name profile-open" title={t('openPlayerProfile', {name:friend.nickname})} onClick={openProfile}>
         <Avatar animal={friend.avatar} appearance={friend.avatarStyle} />
-        <strong>{friend.nickname}</strong>
+        <span><strong>{friend.nickname}</strong><small>{t(friend.connected ? "online" : "notOnline")}</small></span>
       </button>
+      <button type="button" className="icon-button" aria-label={t("messageActions")} title={t("messageActions")} aria-expanded={menu} aria-controls="dm-context-actions" onClick={() => setMenu(value => !value)}><Ellipsis size={21}/></button>
+      </header>
+      {menu && <div className="direct-context-actions" id="dm-context-actions">
+        <button className="quiet-button" disabled={busy || !connected} onClick={() => { void command({ type:"dm.mute",player:id,muted:!muted }); }}>{muted ? <Bell size={16}/> : <BellOff size={16}/>} {t(muted ? "dmUnmute" : "dmMute")}</button>
+        <button className="quiet-button" disabled={busy || !connected} onClick={() => { void command({type:"dm.hide",player:id}).then(ok => {if(ok) onBack()}); }}><Archive size={16}/>{t("hideConversation")}</button>
+        <button className="quiet-button" disabled={busy || !connected} onClick={() => { void command({type:"friend.remove",player:id}).then(ok => {if(ok) onBack()}); }}><UserRoundMinus size={16}/>{t("friendRemove")}</button>
+        <BlockButton name={friend.nickname} player={id} command={async value => { const ok = await command(value); if(ok) onBack(); return ok; }}/>
+      </div>}
       {error ? (
         <p className="form-error" role="alert">
           {t("error")}
@@ -108,48 +129,6 @@ export default function DirectConversation({
         />
       )}
       <p className="muted safety-explanation">{t("conversationSafety")}</p>
-      <div className="actions">
-        <button className="quiet-button" onClick={onBack}>
-          <ArrowLeft size={16} />
-          {t("back")}
-        </button>
-        <button className="quiet-button" disabled={busy || !connected}
-          onClick={() => { void command({ type: "dm.mute", player: id, muted: !muted }); }}>
-          {muted ? <Bell size={16}/> : <BellOff size={16}/>}
-          {t(muted ? "dmUnmute" : "dmMute")}
-        </button>
-        <button
-          className="quiet-button"
-          onClick={() => {
-            void command({ type: "dm.hide", player: id }).then((ok) => {
-              if (ok) onBack();
-            });
-          }}
-        >
-          <Archive size={16} />
-          {t("hideConversation")}
-        </button>
-        <button
-          className="quiet-button"
-          onClick={() => {
-            void command({ type: "friend.remove", player: id }).then((ok) => {
-              if (ok) onBack();
-            });
-          }}
-        >
-          <UserRoundMinus size={16} />
-          {t("friendRemove")}
-        </button>
-        <BlockButton
-          name={friend.nickname}
-          player={id}
-          command={async (value) => {
-            const ok = await command(value);
-            if (ok) onBack();
-            return ok;
-          }}
-        />
-      </div>
     </div>
   );
 }

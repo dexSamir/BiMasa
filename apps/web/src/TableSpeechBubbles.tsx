@@ -3,13 +3,14 @@ import { useTranslation } from 'react-i18next'
 import { challengeById } from '@bimasa/i18n/challenges'
 import type { ChatTheme, Message, RoomView } from '@bimasa/shared'
 import { chatThemeStyle } from './chat-theme'
+import { speechPreview } from './speech-preview'
 
 type Preview = { message: Message; expires: number; duration: number }
 const visibilityMs = 6_000
 
 const obstacles = [
   '.table-header', '.gameplay-status-strip', '.spatial-seats > li', '.table-center', '.table-direction',
-  '.okey-direction', '.okey-discard', '.okey-reveal', '.uno-effect', '.gameplay-dock',
+  '.active-color', '.uno-effects', '.okey-direction', '.okey-discard', '.okey-reveal', '.uno-effect', '.gameplay-dock',
   '.card-hand', '.uno-opponent-hand', '.okey-rack', '.hand-heading', '.play-controls', '.turn-time',
   '.lobby-seat > :is(strong, small, .lobby-remove, .seat-placeholder)', '.room-chat:not(.aftergame-chat)',
   '.lobby-occupancy', '.waiting-room > :not(.lobby-table)', '.chat-heading h2', '.aftergame-chat .chat-log',
@@ -78,21 +79,41 @@ export function TableSpeechBubbles({ room, enabled, clockOffset, theme }: {
           delete bubble.dataset.side
           continue
         }
-        const { width, height } = bubble.getBoundingClientRect()
         const gap = 9
         const seat = anchorElement?.closest('.spatial-seats > li')?.getBoundingClientRect() ?? anchor
         const middle = anchor.left + anchor.width / 2
-        const centered = Math.max(bounds.left + gap, Math.min(middle - width / 2, bounds.right - width - gap))
-        const beside = anchor.top + (anchor.height - height) / 2
-        const preferred = [
-          { side: 'above', left: centered, top: seat.top - height - gap },
-          { side: 'right', left: seat.right + gap, top: beside },
-          { side: 'left', left: seat.left - width - gap, top: beside },
-          { side: 'below', left: centered, top: seat.bottom + gap },
-        ]
-        const fit = preferred.find(({ left, top }) => left >= bounds.left && left + width <= bounds.right &&
-          top >= bounds.top && top + height <= bounds.bottom && occupied.every(rect =>
+        bubble.style.maxWidth = ''
+        const maximum = bubble.getBoundingClientRect().width
+        let fit: { side: string; left: number; top: number } | undefined
+        let width = maximum
+        let height = 0
+        // A long preview should become narrower beside a seat, rather than disappear.
+        for (const candidateWidth of [...new Set([maximum, Math.min(maximum, 116), Math.min(maximum, 88)])]) {
+          bubble.style.maxWidth = `${candidateWidth}px`
+          ;({ width, height } = bubble.getBoundingClientRect())
+          const centered = Math.max(bounds.left + gap, Math.min(middle - width / 2, bounds.right - width - gap))
+          const beside = anchor.top + (anchor.height - height) / 2
+          const preferred = [
+            { side: 'above', left: centered, top: seat.top - height - gap },
+            { side: 'right', left: seat.right + gap, top: beside },
+            { side: 'left', left: seat.left - width - gap, top: beside },
+            { side: 'below', left: centered, top: seat.bottom + gap },
+          ]
+          const safe = ({ left, top }: { left: number; top: number }) => left >= bounds.left && left + width <= bounds.right &&
+            top >= bounds.top && top + height <= bounds.bottom && occupied.every(rect =>
+              left + width + 3 <= rect.left || left >= rect.right + 3 || top + height + 3 <= rect.top || top >= rect.bottom + 3)
+          fit = preferred.find(safe)
+          if (fit) break
+        }
+        if (!fit) {
+          const centered = Math.max(bounds.left + gap, Math.min(middle - width / 2, bounds.right - width - gap))
+          const candidates = occupied.flatMap(rect => [
+            { side: 'above', left: centered, top: rect.top - height - gap },
+            { side: 'below', left: centered, top: rect.bottom + gap },
+          ]).sort((a, b) => Math.abs(a.top - anchor.top) - Math.abs(b.top - anchor.top))
+          fit = candidates.find(({ left, top }) => top >= bounds.top && top + height <= bounds.bottom && occupied.every(rect =>
             left + width + 3 <= rect.left || left >= rect.right + 3 || top + height + 3 <= rect.top || top >= rect.bottom + 3))
+        }
         if (!fit) {
           delete bubble.dataset.side
           continue
@@ -120,7 +141,7 @@ export function TableSpeechBubbles({ room, enabled, clockOffset, theme }: {
       const text = message.challenge?.choice !== undefined
         ? challengeById[message.challenge.promptId]?.quickAnswers?.[language][message.challenge.choice] ?? message.text : message.text
       return <div className="table-speech" key={message.id} data-speech-author={message.author.id}
-        style={{ '--speech-duration': `${duration}ms` } as CSSProperties}><span>{text}</span></div>
+        style={{ '--speech-duration': `${duration}ms` } as CSSProperties}><span>{speechPreview(text)}</span></div>
     })}
   </div>
 }

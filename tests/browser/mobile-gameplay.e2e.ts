@@ -58,9 +58,13 @@ for (const game of ['renk', 'okey'] as const) {
             await expect(rack.locator('[data-slot]')).toHaveCount(32)
             const dimensions = await rack.evaluate(element => {
               const print = element.querySelector('.tile-print b')!
-              return { overflow: element.scrollWidth - element.clientWidth, font: parseFloat(getComputedStyle(print).fontSize) }
+              return { overflow: element.scrollWidth - element.clientWidth, font: parseFloat(getComputedStyle(print).fontSize), tileWidth:element.querySelector('.rack-slot')!.getBoundingClientRect().width, overflowMode:getComputedStyle(element).overflowX }
             })
-            expect.soft(dimensions.overflow, name).toBeLessThanOrEqual(1)
+            expect.soft(dimensions.tileWidth, name).toBeGreaterThanOrEqual(32)
+            expect.soft(dimensions.overflowMode, name).toBe('auto')
+            const end = await rack.evaluate(element => { element.scrollLeft = element.scrollWidth; return element.scrollLeft })
+            expect.soft(end, name).toBeGreaterThanOrEqual(dimensions.overflow - 1)
+            await rack.evaluate(element => { element.scrollLeft = 0 })
             expect.soft(dimensions.font, name).toBeGreaterThanOrEqual(17)
             await expect.soft(page.getByRole('region', { name: language === 'tr' ? 'Okey antrenman rehberi' : 'Okey practice guide' }), name)
               .toHaveClass(/context-tip/, { timeout: 500 })

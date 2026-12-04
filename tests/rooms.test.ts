@@ -676,7 +676,7 @@ it('keeps an opted-in practice search separate and only joins a real available t
   await host.send({type:'room.create', ...options});
   await a.send({type:'queue.join', ...options});
   const presence = await app.inject('/api/presence');
-  expect(presence.json().tables).toEqual([{id:a.view().room!.id, game:'renk', humans:1, openSeats:1, status:'waiting'}]);
+  expect(presence.json().tables).toEqual([{id:a.view().room!.id, game:'renk', capacity:2, hostName:a.view().profile.nickname, humans:1, openSeats:1, status:'waiting'}]);
   expect(await a.send({type:'queue.practice', keepSearching:true})).toEqual({ok:true});
   const practice = a.view().room!;
   expect(practice.practice).toBe(true);

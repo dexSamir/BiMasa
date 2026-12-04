@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { buildRoomInvitationURL, copyRoomInvitation } from "./room-invite";
 import {
   ArrowRight,
   Check,
+  Copy,
   DoorOpen,
   Hash,
   ChevronDown,
@@ -392,6 +394,13 @@ export function WaitingRoom({
   transition?: (method: "quick" | "practice") => void;
 }) {
   const { t } = useTranslation();
+  const [copyState, setCopyState] = useState<'copied' | 'fallback'>()
+  const inviteLink = room.code ? buildRoomInvitationURL(window.location.origin, room.code, room.id, Boolean(room.directChallenge)) : undefined
+  useEffect(() => {
+    if (copyState !== 'copied') return
+    const timer = setTimeout(() => setCopyState(undefined), 2200)
+    return () => clearTimeout(timer)
+  }, [copyState])
   const [mySeat] = room.players.filter((player) => player.id === profile.id);
   const missing = Math.max(0, room.capacity - room.players.length);
   const isHost = room.host === profile.id;
@@ -431,10 +440,11 @@ export function WaitingRoom({
           <p className="lobby-occupancy" role="status"><UsersRound size={19} aria-hidden="true"/>{t("lobbyOccupancy", { occupied: room.players.filter(seat => seat.connected).length, capacity: room.capacity })}</p>
           {lobbySeats()}
         </div>
-        {room.code && !room.directChallenge && waiting && missing > 0 && <details className="lobby-preferences">
-          <summary>{t("code")}</summary>
-          <p className="room-code"><strong>{room.code}</strong></p>
-        </details>}
+        {room.code && inviteLink && <div className="room-invitation">
+          <div className="room-code"><span>{t("code")}</span><strong>{room.code}</strong><button type="button" className="icon-button" aria-label={t("copyRoomLink")} title={t("copyRoomLink")} onClick={async () => setCopyState(await copyRoomInvitation(inviteLink) ? 'copied' : 'fallback')}><Copy size={18}/></button></div>
+          {copyState === 'copied' && <small role="status">{t("roomLinkCopied")}</small>}
+          {copyState === 'fallback' && <label className="field"><span>{t("copyRoomLink")}</span><input readOnly value={inviteLink} onFocus={event => event.currentTarget.select()}/></label>}
+        </div>}
         {room.chat && !room.practice && (isHost || room.challenges) && <label className="moment-challenge-setting">
           <input type="checkbox" checked={Boolean(room.challenges)} disabled={busy || !isHost}
             onChange={event => command({ type:"room.challenges", enabled:event.target.checked })}/>

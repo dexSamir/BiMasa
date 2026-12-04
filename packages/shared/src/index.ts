@@ -110,7 +110,7 @@ export type SocialProfile = PlayerIdentity & {
 };
 export type Profile = { id: string; nickname: string; avatar: Avatar; avatarStyle?: AvatarStyle; language: Language; recentAllowed?: boolean; chatTheme?: ChatTheme };
 export type PlayerIdentity = Pick<Profile, 'id' | 'nickname' | 'avatar' | 'avatarStyle'>;
-export type SessionResponse = {profile: Profile | null; authMode: 'local' | 'supabase'};
+export type SessionResponse = {profile: Profile | null; authMode: 'local' | 'supabase'; googleLinked?: boolean};
 export type Seat = PlayerIdentity & { bot: boolean; connected: boolean; ready: boolean; reconnectUntil?: number };
 export type Message = {
   id: string;
@@ -329,7 +329,7 @@ export type RoomView = QueueOptions & {
 };
 export type ChallengePreview = { game: GameId; openSeats: number };
 
-export type PublicTable = { id: string; game: GameId; beginner?: boolean; humans: number; openSeats: number; status: 'waiting' | 'ready' | 'playing' };
+export type PublicTable = { id: string; game: GameId; capacity?: number; hostName?: string; beginner?: boolean; humans: number; openSeats: number; status: 'waiting' | 'ready' | 'playing' };
 export type SessionView = {
   serverNow: number;
   sequence?: number;

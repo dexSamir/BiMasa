@@ -523,14 +523,48 @@ export async function createServer(options: ServerOptions) {
     reply.header('Cache-Control', 'no-store');
     return serialize(async () => {
       const profile = profileFor(request.cookies[sessionCookie]);
-      return {profile: profile ? {...profile} : null, authMode};
+      return {profile: profile ? {...profile} : null, authMode, googleLinked: Boolean(profile && store.data.verifiedSocialProfiles?.[profile.id])};
+    });
+  });
+  app.post('/api/account/google/link-session', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (!authentication || !options.supabase?.google) return reply.code(401).send({error:'auth_failed'});
+    const cookieValue = request.cookies[sessionCookie];
+    if (!profileFor(cookieValue)) return reply.code(401).send({error:'unauthorized'});
+    if (limited(`google-link:${visitorAddress(request)}`, 15, 60_000)) return reply.code(429).send({error:'rate_limit'});
+    const token = request.headers.authorization?.match(/^Bearer (.{1,8192})$/i)?.[1];
+    let subject: string | undefined;
+    let anonymous = false;
+    if (token) {
+      try {
+        const {data, error} = await authentication.auth.getUser(token);
+        if (error || !data.user) return reply.code(401).send({error:'auth_failed'});
+        subject = data.user.id;
+        anonymous = data.user.is_anonymous === true;
+      } catch {
+        return reply.code(503).send({error:'auth_failed'});
+      }
+    }
+    return serialize(async () => {
+      const current = profileFor(cookieValue);
+      if (!current) return reply.code(401).send({error:'unauthorized'});
+      const linked = subject && store.data.authUsers[subject];
+      const ownsAnotherSubject = Object.entries(store.data.authUsers).some(([identity, player]) => player === current.id && identity !== subject);
+      if (ownsAnotherSubject) return reply.code(409).send({error:'account_conflict'});
+      // Never attach a new Google identity to a browser subject owned by another
+      // player. An unmapped registered subject must also be replaced, since its
+      // pre-existing provider identities were not authorized by this guest.
+      return {reuse: linked === current.id || !linked && anonymous};
     });
   });
   app.post('/api/guest', async (request, reply) => {
-    if (!guestSchema.safeParse(request.body).success) return reply.code(400).send({error:'adult_required'});
+    const input = guestSchema.safeParse(request.body);
+    if (!input.success) return reply.code(400).send({error:'adult_required'});
+    const intent = input.data.auth;
     const cookieValue = request.cookies[sessionCookie];
     const token = request.headers.authorization?.match(/^Bearer (.{1,8192})$/i)?.[1];
     if (!authentication && request.headers.authorization) return reply.code(400).send({error:'auth_failed'});
+    if (intent && (!authentication || !options.supabase?.google || !token)) return reply.code(401).send({error:'auth_failed'});
     if (cookieValue && !token) {
       return serialize(async () => {
         const active = profileFor(cookieValue);
@@ -561,7 +595,13 @@ export async function createServer(options: ServerOptions) {
       if (providerId && store.data.deletedProviderUsers[providerMarker(providerId)]) return reply.code(403).send({error:'account_deleted'});
       const linkedId = providerId && store.data.authUsers[providerId];
       const existing = profileFor(cookieValue);
-      if (existing && providerId && linkedId !== existing.id) {
+      if (intent && !providerVerified) return reply.code(401).send({error:'auth_failed'});
+      if (intent === 'link' && !existing) return reply.code(401).send({error:'unauthorized'});
+      // Linking a previously local guest requires both the signed player session
+      // and a verified Google identity. Existing provider mappings never move.
+      const canLink = intent === 'link' && existing && providerVerified && !linkedId &&
+        !Object.entries(store.data.authUsers).some(([id, player]) => player === existing.id && id !== providerId);
+      if (existing && providerId && linkedId !== existing.id && !canLink) {
         return reply.code(409).send({error: 'account_conflict'});
       }
       let profile = linkedId ? store.data.profiles[linkedId] : existing;
@@ -572,12 +612,19 @@ export async function createServer(options: ServerOptions) {
         if (providerId) store.data.authUsers[providerId] = profile.id;
       }
       if (providerId) {
+        store.data.authUsers[providerId] = profile.id;
         const verified = store.data.verifiedSocialProfiles ??= {};
         if (providerVerified) verified[profile.id] = true;
         else delete verified[profile.id];
       }
       const maxAge = authentication ? 12 * 60 * 60 : 60 * 60 * 24 * 365;
+      const previous = sessions.verify(cookieValue);
       const signedSession = sessions.create(profile.id,maxAge,providerSession);
+      // Rotate the app cookie without revoking the provider session it still uses.
+      if (previous) {
+        if (previous.id === 'legacy') store.data.legacySessionsDisabled[profile.id] = true;
+        else delete store.data.playerSessions[previous.id];
+      }
       await persist();
       reply.setCookie(sessionCookie, signedSession, {
         path: '/', httpOnly: true, secure: options.secure, signed: true, sameSite: 'lax', maxAge,

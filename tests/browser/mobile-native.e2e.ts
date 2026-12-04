@@ -54,6 +54,7 @@ test('wake lock follows active play, visibility and the player preference', asyn
       probe.visibility('visible')
     })
     await expect.poll(read).toEqual([4, 2])
+    await page.getByRole('button', { name:'Table controls' }).click()
     await page.getByRole('button', { name:'Table settings' }).click()
     const preference = page.getByRole('checkbox', { name:'Keep the screen awake while playing' })
     await preference.uncheck()
@@ -181,7 +182,8 @@ test('the selected game starts preloading by intent and a stale chunk recovers t
     await english(page)
     await page.getByRole('button', { name:/· Profile$/ }).click()
     await confirmAge(page)
-    await page.keyboard.press('Escape')
+    await page.getByRole('dialog', {name:'Profile'}).getByRole('button', {name:'Close', exact:true}).click()
+    await expect(page.getByRole('dialog', {name:'Profile'})).toHaveCount(0)
     wire = await WireSession.connect(page)
     const scripts: string[] = []
     await page.route('**/assets/*', route => {
@@ -283,6 +285,7 @@ test('an unsupported wake lock still allows a reserved seat to reopen with the s
     await first.page.goto('/masa')
     await expect(hand.first()).toBeVisible()
     expect(await hand.evaluateAll(cards => cards.map(card => card.getAttribute('data-piece-id')))).toEqual(pieces)
+    await first.page.getByRole('button', {name:'Table controls'}).click()
     await first.page.getByRole('button', {name:'Table settings'}).click()
     await expect(first.page.getByRole('checkbox', {name:'Keep the screen awake while playing'})).toHaveCount(0)
     await second.wire.wait(view => view.room?.players.some(seat => seat.id === firstId && seat.connected) ?? false)
