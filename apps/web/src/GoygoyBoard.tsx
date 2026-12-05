@@ -1,6 +1,6 @@
-import {useEffect, useRef, useState, type ReactNode} from 'react'
+import {useState, type ReactNode} from 'react'
 import {ArrowRight, Check, Flag, Maximize2, Star, Trophy} from 'lucide-react'
-import {animate} from 'motion/mini'
+import {AnimatePresence, motion, useReducedMotion} from 'motion/react'
 import {useTranslation} from 'react-i18next'
 import {roomResultPlayers, type GoygoyAction, type GoygoyMeme, type GoygoyScoredEntry, type GoygoyView, type RoomView} from '@bimasa/shared'
 import {Avatar} from './Avatar'
@@ -37,29 +37,32 @@ function MemePreview({meme, command, onClose, children}: {
   </Dialog>
 }
 
-function RoundMemes({entries, room, open, favorites}: {
-  entries: GoygoyScoredEntry[]; room: RoomView; open: (meme: GoygoyMeme) => void; favorites: boolean
+function RoundMemes({entries, room, open, favorites, winners}: {
+  entries: GoygoyScoredEntry[]; room: RoomView; open: (meme: GoygoyMeme) => void; favorites: boolean; winners?: string[]
 }) {
   const {t, i18n} = useTranslation()
   const language = i18n.language === 'en' || i18n.language === 'az' ? i18n.language : 'tr'
   const number = new Intl.NumberFormat(language, {maximumFractionDigits:2})
+  const reducedMotion = useReducedMotion()
+  const highestQualified = Math.max(0, ...entries.filter(entry => entry.qualified).map(entry => entry.score))
   const sorted = [...entries].sort((a,b) => b.score - a.score)
   const players = roomResultPlayers(room)
   if (!sorted.length) return <p className="muted">{t('goygoyNoSubmissions')}</p>
   return <ul className="goygoy-cards goygoy-revealed" data-speech-obstacle>
-    {sorted.map((entry, index) => {
+    {sorted.map(entry => {
       const owner = players.find(seat => seat.id === entry.owner)
-      const best = entry.qualified && entry.score === sorted[0]?.score
-      return <li key={entry.id} data-best={best || undefined}>
+      const best = winners ? winners.includes(entry.owner) : entry.qualified && entry.score === highestQualified && entry.score > 0
+      return <motion.li key={entry.id} data-best={best || undefined}
+        initial={{opacity:0, y:reducedMotion ? 0 : 8}} animate={{opacity:1, y:0}} transition={{duration:.2}}>
         <button type="button" className="goygoy-meme" onClick={() => open(entry.meme)}>
           <MemeArt meme={entry.meme}/><strong>{(entry.meme.caption[language] ?? entry.meme.caption.tr)}</strong>
         </button>
         <div className="goygoy-credit">
           {owner && <><Avatar animal={owner.avatar} appearance={owner.avatarStyle} size={25} square/><span>{owner.nickname}</span></>}
-          <strong>{best && index === 0 && <Star size={15} aria-hidden="true"/>} {number.format(entry.score)}</strong>
+          <strong>{best && <Star size={15} aria-hidden="true"/>} {number.format(entry.score)}</strong>
         </div>
         <small className="goygoy-vote-count">{t(favorites || entry.qualified ? 'goygoyRatingCount' : 'goygoyNoScore', {count:entry.votes})}</small>
-      </li>
+      </motion.li>
     })}
   </ul>
 }
@@ -71,28 +74,37 @@ export function GoygoyResults({board, room, command}: {board: GoygoyView; room: 
   const highest = Math.max(0, ...scored.map(entry => entry.score))
   const best = scored.filter(entry => entry.score === highest)
   const language = i18n.language === 'en' || i18n.language === 'az' ? i18n.language : 'tr'
-  return <div className="goygoy-results">
+  return <motion.div className="goygoy-results" initial={{opacity:0}} animate={{opacity:1}} transition={{duration:.2}}>
     {best.length > 0 && <section><h3>{t('goygoyBestMemes', {count:best.length})}</h3><RoundMemes entries={best} room={room} open={setPreview} favorites={board.rule === "goygoy-2"}/></section>}
     {board.history.map((round, index) => <details key={round.situation.id}>
       <summary>{t('goygoyRound', {round:index + 1, total:board.rounds})} · {round.situation.text[language] ?? round.situation.text.tr}</summary>
       <RoundMemes entries={round.entries} room={room} open={setPreview} favorites={board.rule === "goygoy-2"}/>
     </details>)}
     {preview && <MemePreview meme={preview} command={command} onClose={() => setPreview(undefined)}/>}
-  </div>
+  </motion.div>
 }
 
-function PlayableMeme({meme, label, selected, choose, open, disabled, children}: {
+function PlayableMeme({meme, label, selected, choose, open, disabled, revealIndex, children}: {
   meme: GoygoyMeme; label: string; selected?: boolean;
-  choose?: () => void; open: () => void; disabled?: boolean; children?: ReactNode
+  choose?: () => void; open: () => void; disabled?: boolean; revealIndex?: number; children?: ReactNode
 }) {
-  return <li data-picked={selected || undefined}>
+  const reducedMotion = useReducedMotion()
+  return <motion.li data-picked={selected || undefined}
+    initial={revealIndex === undefined ? false : {opacity:0, rotateY:reducedMotion ? 0 : -70}}
+    animate={{opacity:1, rotateY:0, y:selected && !reducedMotion ? -5 : 0}}
+    exit={{opacity:0, y:selected && !reducedMotion ? -24 : 0, scale:selected && !reducedMotion ? .92 : 1}}
+    whileHover={choose && !disabled && !reducedMotion ? {y:-5} : undefined}
+    whileTap={choose && !disabled && !reducedMotion ? {scale:.98} : undefined}
+    transition={{duration:reducedMotion ? .1 : .22,
+      opacity:{delay:revealIndex === undefined || reducedMotion ? 0 : revealIndex * .035},
+      rotateY:{delay:revealIndex === undefined || reducedMotion ? 0 : revealIndex * .035}}}>
     <button type="button" className="goygoy-meme" aria-pressed={choose ? Boolean(selected) : undefined}
       onClick={choose ?? open} disabled={Boolean(choose && disabled)}>
       <MemeArt meme={meme}/><strong>{label}</strong>
       {selected && <span className="goygoy-selected"><Check size={13} aria-hidden="true"/></span>}
     </button>
     {children}
-  </li>
+  </motion.li>
 }
 
 export default function GoygoyBoard({board, room, player, busy, action, command, seats, timer}: {
@@ -101,15 +113,17 @@ export default function GoygoyBoard({board, room, player, busy, action, command,
 }) {
   const {t, i18n} = useTranslation()
   const language = i18n.language === 'en' || i18n.language === 'az' ? i18n.language : 'tr'
-  const [preview, setPreview] = useState<GoygoyMeme>()
-  const [picked, setPicked] = useState<string>()
-  const reveal = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!reveal.current || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const animation = animate(reveal.current, {opacity:[.65,1], transform:['translateY(4px)','none']}, {duration:.18})
-    return () => animation.stop()
-  }, [board.phase])
-  const [ratings, setRatings] = useState<Record<string, number | null>>({})
+  const [previewState, setPreviewState] = useState<{scope:string; meme:GoygoyMeme}>()
+  const reducedMotion = useReducedMotion()
+  // Scope ephemeral choices to the server phase, without remounting the shared table.
+  const scope = `${board.round}:${board.phase}`
+  const preview = previewState?.scope === scope ? previewState.meme : undefined
+  const setPreview = (meme?:GoygoyMeme) => setPreviewState(meme ? {scope,meme} : undefined)
+  const [selection, setSelection] = useState<{scope:string; id:string}>()
+  const picked = selection?.scope === scope ? selection.id : undefined
+  const setPicked = (id:string) => setSelection({scope,id})
+  const [ballot, setBallot] = useState<{scope:string; values:Record<string, number | null>}>({scope:'',values:{}})
+  const ratings = ballot.scope === scope ? ballot.values : {}
   const favorites = board.rule === 'goygoy-2'
   const done = board.completed.includes(player)
   const eligible = new Set(board.eligible)
@@ -117,7 +131,7 @@ export default function GoygoyBoard({board, room, player, busy, action, command,
   const completeBallot = board.eligible.every(id => Object.hasOwn(ratings, id))
   const round = board.history.at(-1)
   const winners = board.roundResult?.winners ?? []
-  const winnerLabels = room.players.filter(seat => winners.includes(seat.id)).map(seat => seat.nickname)
+  const winnerSeats = roomResultPlayers(room).filter(seat => winners.includes(seat.id))
   const number = new Intl.NumberFormat(language, {maximumFractionDigits:2})
   const pickedMeme = board.phase === 'selection' ? board.hand.find(meme => meme.id === picked)
     : board.entries.find(entry => entry.id === picked)?.meme
@@ -132,53 +146,62 @@ export default function GoygoyBoard({board, room, player, busy, action, command,
   return <div className="goygoy-board" data-phase={board.phase}>
     <div className="table-surface goygoy-table">
     {seats}
-    <section className="goygoy-situation" data-speech-obstacle>
+    <motion.section key={board.situation.id} className="goygoy-situation"
+      initial={{opacity:.5, y:reducedMotion ? 0 : 8}} animate={{opacity:1,y:0}} transition={{duration:.22}} data-speech-obstacle>
       <div><span>{t('goygoyRound', {round:board.round, total:board.rounds})}</span>{timer}</div>
-      <span className="goygoy-situation-mark" aria-hidden="true">BiMasa · GOYGOY</span>
+      <span className="goygoy-situation-mark" aria-hidden="true">{t(board.phase === 'selection' && !done ? 'goygoyNewSituation' : 'goygoySituation')}</span>
       <h2>{board.situation.text[language] ?? board.situation.text.tr}</h2>
-    </section>
-    <div className="goygoy-submissions" aria-hidden="true">{board.phase === 'selection' && board.completed.map(id => <span className="goygoy-card-back" key={id}>✦</span>)}</div>
+    </motion.section>
+    <div className="goygoy-submissions" aria-hidden="true">{board.phase === 'selection' && board.completed.map(id => <motion.span className="goygoy-card-back" key={id} initial={{opacity:0,y:reducedMotion ? 0 : 18,scale:reducedMotion ? 1 : .8}} animate={{opacity:1,y:0,scale:1}} transition={{duration:.25}}>✦</motion.span>)}</div>
+    </div>
+    <div className="goygoy-phase-banner" data-stage={board.phase === 'results' ? 'results' : done ? 'waiting' : board.phase} role="status">
+      <motion.strong key={`${scope}:${done}`} initial={{opacity:.4}} animate={{opacity:1}} transition={{duration:.15}}>
+        {t(board.phase === 'selection' ? done ? 'goygoyWaiting' : 'goygoyPhase_selection'
+          : board.phase === 'voting' ? done ? 'goygoyVoteSaved' : phaseLabel : 'goygoyPhase_results')}
+      </motion.strong>
+      {board.phase !== 'results' && <span>{t('goygoyProgress', {count:board.completed.length, total:room.players.length})}</span>}
     </div>
     {board.phase === 'selection' && <>
       <div className="goygoy-actions" data-speech-obstacle>
-        <p className="goygoy-instruction" role="status">{t(done ? 'goygoySubmitted' : 'goygoyChoose')}</p>
+        <p className="goygoy-instruction">{t(done ? 'goygoySubmitted' : 'goygoyChoose')}</p>
         {!done && <div className="actions">{previewButton}
-          <button className="button primary" type="button" disabled={!picked || busy}
+          <button className="button primary" type="button" disabled={!pickedMeme || busy}
             onClick={() => { if (picked) void submit(picked) }}>{t('goygoySendMeme')}<ArrowRight size={17} aria-hidden="true"/></button>
         </div>}
       </div>
-      {!done && <ul className="goygoy-cards goygoy-hand" data-speech-obstacle aria-label={t('goygoyHand')}>
+      <AnimatePresence initial={false}>{!done && <motion.ul key={`hand:${board.round}`} className="goygoy-cards goygoy-hand"
+        exit={{opacity:0}} transition={{duration:.15}} data-speech-obstacle aria-label={t('goygoyHand')}>
         {board.hand.map(meme => <PlayableMeme key={meme.id} meme={meme} label={(meme.caption[language] ?? meme.caption.tr)}
           selected={picked === meme.id} disabled={busy} choose={() => setPicked(meme.id)} open={() => setPreview(meme)}/>)}
-      </ul>}
+      </motion.ul>}</AnimatePresence>
     </>}
     {board.phase === 'voting' && <>
       <div className="goygoy-actions" data-speech-obstacle>
-        <p className="goygoy-instruction" role="status">{t(activeVote ? favorites ? 'goygoyFavoriteHelp' : 'goygoyVoteHelp' : 'goygoyWaitVotes')}</p>
+        <p className="goygoy-instruction">{t(activeVote ? favorites ? 'goygoyFavoriteHelp' : 'goygoyVoteHelp' : 'goygoyWaitVotes')}</p>
         {activeVote && favorites && <div className="actions">{previewButton}
           <button className="quiet-button" type="button" disabled={busy}
             onClick={() => void action({type:'goygoy.favorite', entry:null})}>{t('goygoySkipVote')}</button>
-          <button className="button primary" type="button" disabled={busy || !picked}
+          <button className="button primary" type="button" disabled={busy || !pickedMeme || !eligible.has(picked ?? '')}
             onClick={() => { if (picked) void action({type:'goygoy.favorite', entry:picked}) }}>
             {t('goygoyLockVote')}<Check size={16} aria-hidden="true"/>
           </button>
         </div>}
       </div>
       <ul className="goygoy-cards goygoy-ballot" data-speech-obstacle aria-label={t(phaseLabel)}>
-        {board.entries.map(entry => <PlayableMeme key={entry.id} meme={entry.meme} label={(entry.meme.caption[language] ?? entry.meme.caption.tr)}
+        {board.entries.map((entry, index) => <PlayableMeme key={entry.id} revealIndex={index} meme={entry.meme} label={(entry.meme.caption[language] ?? entry.meme.caption.tr)}
           selected={favorites && picked === entry.id} disabled={busy} choose={favorites && activeVote && eligible.has(entry.id) ? () => setPicked(entry.id) : undefined}
           open={() => setPreview(entry.meme)}>
-          {!eligible.has(entry.id) ? <small>{t('goygoyYourMeme')}</small> : !favorites && <label className="goygoy-rating">
+          {!eligible.has(entry.id) ? <small>{t('goygoyYourMeme')}</small> : favorites ? <small>{t(done ? 'goygoyVoteLocked' : 'goygoyCanVote')}</small> : <label className="goygoy-rating">
             <Star size={15} aria-hidden="true"/>
             <select disabled={done || busy} aria-label={t('goygoyRating', {caption:(entry.meme.caption[language] ?? entry.meme.caption.tr)})}
               value={ratings[entry.id] === null ? 'skip' : ratings[entry.id] ?? ''}
               onChange={event => {
                 const value = event.currentTarget.value
-                setRatings(previous => {
-                  const next = {...previous}
+                setBallot(previous => {
+                  const next = {...(previous.scope === scope ? previous.values : {})}
                   if (!value) delete next[entry.id]
                   else next[entry.id] = value === 'skip' ? null : Number(value)
-                  return next
+                  return {scope,values:next}
                 })
               }}>
               <option value="">{t('goygoyRate')}</option>
@@ -194,20 +217,21 @@ export default function GoygoyBoard({board, room, player, busy, action, command,
       </button>}
     </>}
     {board.phase === 'results' && round && <>
-      <div ref={reveal} className="goygoy-actions goygoy-reveal" data-speech-obstacle data-winner={winners.length > 0 || undefined}>
+      <motion.div className="goygoy-actions goygoy-reveal" initial={{opacity:0,y:reducedMotion ? 0 : 8}} animate={{opacity:1,y:0}} transition={{duration:.25}} data-speech-obstacle data-winner={winners.length > 0 || undefined}>
         <div><Trophy size={18} aria-hidden="true"/><strong>{t(winners.length === 0 ? 'goygoyNoVotes' : winners.length === 1 ? 'goygoyWinner' : 'goygoyTiedRound')}</strong>
-          {winnerLabels.length > 0 && <span>{winnerLabels.join(' · ')}</span>}</div>
+          {winnerSeats.map(seat => <span className="goygoy-winner" key={seat.id}><Avatar animal={seat.avatar} appearance={seat.avatarStyle} size={28} square/>{seat.nickname}
+            <small>+{number.format(round.entries.find(entry => entry.owner === seat.id)?.score ?? 0)}</small></span>)}</div>
         <button className="button secondary" type="button" disabled={busy || done}
-          onClick={() => void action({type:'goygoy.ready'})}>{t(done ? 'goygoyWaiting' : 'goygoyReady')}</button>
-      </div>
-      <RoundMemes entries={round.entries} room={room} open={setPreview} favorites={favorites}/>
+          onClick={() => void action({type:'goygoy.ready'})}>{t(done ? 'goygoyWaiting' : board.round === board.rounds ? 'goygoyFinalResults' : 'goygoyReady')}</button>
+      </motion.div>
+      <RoundMemes entries={round.entries} room={room} open={setPreview} favorites={favorites} winners={winners}/>
       <ul className="goygoy-standings" aria-label={t('scores')}>
         {[...room.players].sort((a,b) => (board.scores[b.id] ?? 0) - (board.scores[a.id] ?? 0))
-          .map(seat => <li key={seat.id}><span>{seat.nickname}</span><strong>{number.format(board.scores[seat.id] ?? 0)}</strong></li>)}
+          .map(seat => <li key={seat.id}><span>{seat.nickname}</span><motion.strong key={board.scores[seat.id] ?? 0} initial={{opacity:.3}} animate={{opacity:1}} transition={{duration:.25}}>{number.format(board.scores[seat.id] ?? 0)}</motion.strong></li>)}
       </ul>
     </>}
     {preview && <MemePreview key={preview.id} meme={preview} command={command} onClose={() => setPreview(undefined)}>
-      {board.phase === 'selection' && !done && <button type="button" className="button primary" disabled={busy}
+      {board.phase === 'selection' && !done && board.hand.some(meme => meme.id === preview.id) && <button type="button" className="button primary" disabled={busy}
         onClick={() => void submit(preview.id)}>{t('goygoySendMeme')} <ArrowRight size={17} aria-hidden="true"/></button>}
     </MemePreview>}
   </div>

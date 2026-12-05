@@ -131,7 +131,7 @@ test('private messages surface outside a thread and restore unread counts after 
     await expect(thread.getByText('I saved you a seat.')).toBeVisible()
     await recipient.wire.wait(view => view.unread[from] === 0)
     await expect(secondTab.getByRole('button', { name:unreadName })).toHaveCount(0)
-    await thread.getByRole('button', { name:'Message actions', exact:true }).first().click()
+    await thread.locator('.direct-header').getByRole('button', { name:'Message actions', exact:true }).click()
     await thread.getByRole('button', { name:'Mute message notifications' }).click()
     await expect(thread.getByRole('button', { name:'Unmute message notifications' })).toBeVisible()
     await thread.getByRole('button', { name:'Close', exact:true }).click()

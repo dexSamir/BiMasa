@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import {motion, useReducedMotion} from 'motion/react'
 import { Ban, Repeat2, ArrowRight, Crown, Clock3, DoorOpen, Ellipsis, Check, House, Flag, MessageCircle, RotateCw, SmilePlus, Sparkles, Trophy, UserRoundPlus, Volume2, VolumeX } from 'lucide-react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
@@ -11,7 +12,7 @@ import { ResultShare } from './ResultShare'
 import { BlockButton, ReportDialog, RoomChat, type RunCommand } from './Conversation'
 import { Dialog } from './Dialog'
 import { ProfileOverview } from './PlayerProfile'
-import { GoygoyBoard, GoygoyResults, OkeyBoard, RenkBoard, WinningRack } from './table-loading'
+import { KelimeBoard, GoygoyBoard, GoygoyResults, OkeyBoard, RenkBoard, WinningRack } from './table-loading'
 import { WaitingRoom } from './Lobby'
 import { animateTableMove, readTableMotion, type TableMotionFrame } from './table-motion'
 import { ReactionBubble } from './TableReactionBubble'
@@ -73,8 +74,9 @@ function ScoreList({ board, room }: { board: GameView; room: RoomView }) {
   const { t, i18n } = useTranslation()
   const number = new Intl.NumberFormat(i18n.language, {maximumFractionDigits:2})
   const winners = (board.result ?? board.roundResult)?.winners ?? []
-  return <ul className="score-list" aria-label={t('scores')}>
-    {roomResultPlayers(room).map((player) => <li key={player.id}>
+  return <ul className="score-list" aria-label={t(board.kind === "kelime" ? "kelimeRanking" : "scores")}>
+    {[...roomResultPlayers(room)].sort((a,b) => board.kind === 'kelime' ? board.ranking.indexOf(a.id)-board.ranking.indexOf(b.id) : 0).map((player,index) => <li key={player.id}>
+      {board.kind === 'kelime' && <small>{index + 1}.</small>}
       <Avatar animal={player.avatar} appearance={player.avatarStyle} size={30}/><span>{player.nickname}</span>{winners.includes(player.id) && <Trophy size={15}/>}<strong>{number.format(board.scores[player.id] ?? 0)}</strong>
     </li>)}
   </ul>
@@ -316,11 +318,11 @@ function Aftergame({ room, player, command, findNew, busy, goHome, evaluateTable
   const practiceResult = room.practice || room.casualRestart || room.game === 'goygoy' && room.players.some(seat => seat.bot)
   return <div className="aftergame">
     <div className="aftergame-top">
-      <div className="aftergame-result">
+      <motion.div className="aftergame-result" initial={board?.kind === "kelime" ? {opacity:0} : false} animate={{opacity:1}} transition={{duration:.2}}>
         {winner ? <Avatar animal={winner.avatar} appearance={winner.avatarStyle} size={44} square/> : <span className="aftergame-result-mark"><Trophy size={20} aria-hidden="true"/></span>}
         <div><p>{room.chat && !room.practice ? t('aftergameConversationContinues') : `${t(room.game)} · ${t('aftergame')}`}
           {practiceResult && ` · ${t('practice')}`}</p><h1>{title}</h1></div>
-      </div>
+      </motion.div>
       <div className="aftergame-actions">
         {(room.canContinue || lobbyCanStart(room)) && <button type="button" className="button secondary" disabled={requested || busy || room.goygoyUnavailable}
           onClick={() => void command({ type:room.canContinue ? 'room.continue' : 'room.rematch' })}>
@@ -386,6 +388,7 @@ export default function Table({ room, player, friends, requests, language, comma
   command: RunCommand; busy: boolean; gameplayBusy?: boolean; gameplayState?: string; gameplayError?: string; clockOffset?: number; findNew: () => void; goHome: () => void; openDirect: (player: Friend) => void; lobbyTransition: (method: "quick" | "practice") => void; evaluateTable?: () => void; practiceSearch?: { available: boolean }; connection: ConnectionState; rtt: number | null; mobileTools: ReactNode
 }) {
   const { t } = useTranslation()
+  const reduceMotion=useReducedMotion()
   const [sound, setSound] = useState(audioEnabled)
   const [quickReactions, setQuickReactions] = useState(false)
   const reactionButton = useRef<HTMLButtonElement>(null)
@@ -519,6 +522,8 @@ export default function Table({ room, player, friends, requests, language, comma
         : effect === 'draw2' || effect === 'wild4' ? targetName ? 'unoPenaltyTarget' : 'unoPenalty'
         : effect === 'wild' ? 'unoColorChanged'
         : effect === 'reverse' ? 'playedReverse'
+        : move.action === 'kelime.answer' ? 'kelimeCorrect'
+        : move.action === 'kelime.skip' ? move.kelimeTimeout ? 'kelimeTimedOut' : 'kelimeLostLife'
         : move.action === 'play' ? 'playedCard'
         : move.action === 'draw' ? board?.kind === 'renk' ? 'drewCard' : 'drewTile'
         : move.action === 'take' ? 'tookDiscard'
@@ -545,6 +550,8 @@ export default function Table({ room, player, friends, requests, language, comma
       }
       const soundCue: TableCue | undefined = (move.penalty === 'uno' ? 'uno' : move.penalty ? 'draw' : effect) ??
         (board?.kind === 'okey' && move.completed ? 'finish'
+          : move.action === 'kelime.answer' ? 'play'
+          : move.action === 'kelime.skip' ? 'skip'
           : move.action === 'play' ? 'play'
           : move.action === 'take' || move.action === 'draw' || move.draws?.length ? board?.kind === 'renk' ? 'draw' : 'tile'
           : move.action === 'discard' ? board?.kind === 'okey' ? 'tile' : 'discard' : undefined)
@@ -673,7 +680,7 @@ export default function Table({ room, player, friends, requests, language, comma
       <span>{cue.text}</span>
     </p>)
     : null
-  const manySeats = uno && room.players.length > 4
+  const manySeats = (uno || room.game === "kelime") && room.players.length > 4
   const localIndex = Math.max(0, room.players.findIndex(seat => seat.id === player.id))
   const topSeats = Math.ceil((room.players.length - 1) / 2)
   const lowerSeats = room.players.length - topSeats
@@ -694,9 +701,9 @@ export default function Table({ room, player, friends, requests, language, comma
       const opponent = seat.id !== player.id
       const affected = specialCues.findLast(cue => cue.target === seat.id)
       const partner = room.mode === 'teams' && index === 2
-      return <li className={`seat-${position} ${turn ? 'seat-turn' : ''} ${affected ? 'seat-affected' : ''}`} key={seat.id} data-seat-id={seat.id} data-ready={board?.kind === 'goygoy' && board.completed.includes(seat.id) || undefined}
+      return <li className={`seat-${position} ${turn ? 'seat-turn' : ''} ${affected ? 'seat-affected' : ''} ${board?.kind === 'kelime' ? board.eliminated.includes(seat.id) ? 'seat-eliminated' : board.excluded.includes(seat.id) ? 'seat-excluded' : '' : ''}`} key={seat.id} data-seat-id={seat.id} data-ready={board?.kind === 'goygoy' && board.completed.includes(seat.id) || undefined}
         data-effect-color={affected?.color} style={board?.kind === 'goygoy' ? goygoySeat(room.players.length, index) as CSSProperties : manySeats ? { '--seat-x': `${x * 100}%` } as CSSProperties : undefined}>
-        <span className="seat-avatar" data-speech-seat={seat.id}>
+        <motion.span className="seat-avatar" data-speech-seat={seat.id} animate={board?.kind === "kelime" ? {opacity:board.eliminated.includes(seat.id) ? .55 : board.excluded.includes(seat.id) ? .7 : 1} : undefined} transition={{duration:reduceMotion ? 0 : .18}}>
           {opponent
             ? <button type="button" className="seat-profile-trigger" aria-haspopup="dialog"
               aria-label={t('playerProfileOpen', { name:seat.nickname })} onClick={event => openPlayer(seat, event.currentTarget)}>
@@ -704,12 +711,13 @@ export default function Table({ room, player, friends, requests, language, comma
             </button> : <Avatar animal={seat.avatar} appearance={seat.avatarStyle} size={44} square/>}
           <ReactionBubble room={room} target={seat.id} clockOffset={clockOffset}/>
           {turn && <AvatarClock deadline={timerDeadline} duration={room.turnDurationMs ?? 45_000} clockOffset={clockOffset}/>}
-        </span>
+        </motion.span>
         <div className="seat-info">
           {opponent ? <button type="button" className="seat-name-trigger" title={t('playerProfileOpen', { name:seat.nickname })}
             aria-haspopup="dialog" onClick={event => openPlayer(seat, event.currentTarget)}><strong title={seat.nickname}>{seat.nickname}</strong></button>
             : <strong title={seat.nickname}>{seat.nickname}</strong>}
           {seatLabel && <small>{seatLabel}</small>}
+          {board?.kind === 'kelime' && <motion.small key={`${seat.id}:${board.lives[seat.id]}`} initial={false} animate={reduceMotion ? {opacity:1} : {opacity:[.5,1],scale:[.92,1]}} transition={{duration:.18}} className="kelime-lives" aria-label={t('kelimeLivesCount', {count:board.lives[seat.id] ?? 0})}>{'♥'.repeat(board.lives[seat.id] ?? 0) || t('kelimeEliminated')}{board.excluded.includes(seat.id) && !board.eliminated.includes(seat.id) && <span>{t('kelimeExcluded')}</span>}</motion.small>}
           {board?.kind === 'goygoy' && <small className="goygoy-seat-score">{t('goygoyPoints', {count:board.scores[seat.id] ?? 0})}</small>}
           {specialCues.some(cue => cue.effect === 'declare' && cue.target === seat.id) &&
             <span className="seat-effect" aria-label={t('motionDeclared')} title={t('motionDeclared')}><Flag size={14}/></span>}
@@ -740,11 +748,11 @@ export default function Table({ room, player, friends, requests, language, comma
         <button className="quiet-button" disabled={busy} onClick={() => { void command({type:'queue.cancel'}) }}>{t('cancelPracticeSearch')}</button>
       </div>
     </aside>}
-    {wrap(<section ref={gameFrame} className={`game-board ${uno ? "uno-game" : room.game === 'goygoy' ? 'goygoy-game' : "okey-game"}`} data-result-pending={presentingResult || undefined}>
+    {wrap(<section ref={gameFrame} className={`game-board ${uno ? "uno-game" : room.game === 'kelime' ? 'kelime-game' : room.game === 'goygoy' ? 'goygoy-game' : "okey-game"}`} data-result-pending={presentingResult || undefined}>
       {!showAftergame && <header className="table-header">
         <div className="table-identity"><span className="table-game-label">
           {room.game === 'goygoy' && <img className="goygoy-label-icon" src="/art/goygoy-icon.svg" width="18" height="18" alt=""/>}
-          {t(room.game)} · {(uno || room.game === 'goygoy') && room.mode !== 'teams' ? t('lobbyCapacity', { count: room.players.length }) : t(room.mode)}
+          {t(room.game)} · {(uno || room.game === 'goygoy' || room.game === 'kelime') && room.mode !== 'teams' ? t('lobbyCapacity', { count: room.players.length }) : t(room.mode)}
           {room.practice || room.casualRestart || room.game === 'goygoy' && room.players.some(seat => seat.bot) ? ' · ' + t('practice') : room.beginner ? ' · ' + t('beginnerTable') : ''}</span>
           <h1 aria-live="polite" aria-atomic="true">{board?.kind === 'goygoy' ? t(board.rule === 'goygoy-2' && board.phase === 'voting' ? 'goygoyFavoritePhase' : `goygoyPhase_${board.phase}`) : presentingResult ? roomTitle(board?.result ?? board?.roundResult, room, t) : board
             ? t(board.roundResult ? 'gameOver' : board.turn === player.id ? 'yourTurn' : 'otherTurn', { name: currentTurn?.nickname ?? '' })
@@ -779,9 +787,10 @@ export default function Table({ room, player, friends, requests, language, comma
       {showAftergame ? <Aftergame room={room} player={player} command={command} findNew={findNew} busy={busy || gameplayState === 'reconnecting'} goHome={goHome} evaluateTable={evaluateTable} toggleSound={toggleSound} sound={sound} participants={!aftergameChat && participants}>
         {!aftergameChat && <AftergameActivity room={room} player={player} language={language} command={command} openChat={openChat} busy={busy || gameplayState === 'reconnecting'}/>}
       </Aftergame>
-        : board?.kind === 'goygoy' ? <GoygoyBoard key={`${room.id}:${board.round}:${board.phase}`} board={board}
+        : board?.kind === 'goygoy' ? <GoygoyBoard key={room.id} board={board}
           room={room} player={player.id} action={gameAction} command={command} busy={gameplayBusy} seats={seats}
           timer={<Timer deadline={timerDeadline} clockOffset={clockOffset}/>}/>
+        : board?.kind === 'kelime' ? <KelimeBoard board={board} room={room} player={player.id} action={gameAction} busy={gameplayBusy} seats={seats} timer={<Timer deadline={timerDeadline} clockOffset={clockOffset}/>}/>
         : board && <>
           {board.kind === 'renk' ? <RenkBoard clockOffset={clockOffset} board={board} room={room} player={player.id} action={gameAction} busy={gameplayBusy || Boolean(presentingResult)} seats={seats} effect={effect}/>
             : <OkeyBoard key={room.rackKey ?? board.round} board={board} room={room} player={player.id} action={gameAction} busy={gameplayBusy} seats={seats}/>}

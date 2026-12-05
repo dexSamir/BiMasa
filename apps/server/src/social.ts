@@ -33,7 +33,7 @@ export function cleanMessage(input: string) {
 }
 
 const contactCommands = new Set<Command['type']>([
-  'chat.send', 'chat.typing', 'chat.react', 'dm.send', 'friend.request',
+  'chat.send', 'chat.typing', 'chat.react', 'dm.send', 'dm.react', 'friend.request',
   'friend.invite', 'social.follow', 'social.like', 'social.react', 'prompt.choose', 'award.send',
   'challenge.select', 'challenge.reroll', 'challenge.answer',
 ]);
@@ -88,6 +88,7 @@ export class SocialRooms extends GameRooms {
       case 'social.mute': return this.mute(id, command.player);
       case 'social.report': return this.report(id, command.player, command.reason, command.message);
       case 'dm.send': return this.sendDm(id, command.player, command.text, command.replyTo);
+      case 'dm.react': return this.reactDm(id, command.player, command.message, command.reaction);
       case 'dm.read': return this.readDm(id, command.player, command.message);
       case 'dm.mute': return this.muteDm(id, command.player, command.muted);
       case 'dm.hide': return this.hideDm(id, command.player);
@@ -347,7 +348,7 @@ export class SocialRooms extends GameRooms {
       turn:board.kind !== 'goygoy' && room.status === 'playing' && !board.roundResult ? board.turn : null,
       ...(board.roundResult && !result && {roundComplete:true}),
       result:result ? {winners:result.winners, reason:result.reason} : null,
-      board:board.kind === 'goygoy' ? {situation:board.situation.text, phase:board.phase} :
+      board:board.kind === 'kelime' ? {question:board.question.text,cycle:board.cycle,lives:board.lives,used:board.used.map(a=>a.text)} : board.kind === 'goygoy' ? {situation:board.situation.text, phase:board.phase} :
         board.kind === 'renk' ? {top:{kind:board.top.kind, color:board.top.color, number:board.top.number}} : {
         indicator:{color:board.indicator.color, number:board.indicator.number},
         discards:Object.fromEntries(Object.entries(board.discards).flatMap(([id, pile]) => {
@@ -600,6 +601,13 @@ export class SocialRooms extends GameRooms {
       dmHidden[`${id}:${other}`] ?? 0, dmHidden[`${other}:${id}`] ?? 0,
       dmRead[`${id}:${other}`] ?? 0, dmRead[`${other}:${id}`] ?? 0));
     this.store.data.dm[key] = [...history.slice(-299), message];
+  }
+
+  private reactDm(id: string, other: string, messageId: string, reaction: string) {
+    const message = this.direct(id, other).find(message => message.id === messageId);
+    if (!message) throw new RuleError('message_not_found');
+    const users = message.reactions[reaction] ?? [];
+    message.reactions[reaction] = users.includes(id) ? users.filter(user => user !== id) : [...users, id];
   }
 
   private readDm(id: string, other: string, messageId: string) {

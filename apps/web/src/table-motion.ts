@@ -43,7 +43,7 @@ export function animateTableMove(
   startDelay = 0,
   alreadyPresented = false,
 ) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (board.kind === 'kelime' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const animations: Animation[] = [];
   const ghosts: HTMLElement[] = [];
   const find = (selector: string) => frame.querySelector<HTMLElement>(selector);

@@ -1,4 +1,4 @@
-import { goygoyMaxPlayers, goygoyMinPlayers, languages, seatCount, type GameId, type Language, type QueueOptions } from '@bimasa/shared'
+import { gameIds, defaultKelimeSettings, goygoyMaxPlayers, goygoyMinPlayers, languages, seatCount, type GameId, type Language, type QueueOptions } from '@bimasa/shared'
 
 const lastGameKey = 'bimasa.quickGame'
 
@@ -8,14 +8,16 @@ function chatLanguage(): Language {
 }
 
 export function quickOptions(game?: GameId, setupLanguage?: Language): QueueOptions {
-  const selected = game ?? (localStorage.getItem(lastGameKey) === 'okey' ? 'okey' : 'renk')
+  const lastGame=localStorage.getItem(lastGameKey);
+  const selected = game ?? gameIds.find(id=>id===lastGame) ?? 'renk'
   const defaults: QueueOptions = {
-    game: selected, mode: selected === 'renk' ? 'duel' : selected === 'goygoy' ? 'trio' : 'classic',
-    language: setupLanguage ?? chatLanguage(), chat: true, length: setupLanguage && selected !== 'goygoy' ? 'quick' : 'standard',
+    game: selected, ...(selected === 'kelime' && {kelime:defaultKelimeSettings}), mode: selected === 'renk' || selected === 'kelime' ? 'duel' : selected === 'goygoy' ? 'trio' : 'classic',
+    language: setupLanguage ?? chatLanguage(), chat: true, length: selected === 'kelime' || setupLanguage && selected !== 'goygoy' ? 'quick' : 'standard',
   }
   try {
     const saved = JSON.parse(localStorage.getItem(`bimasa.quickOptions.${selected}`) ?? 'null') as QueueOptions | null
     if (saved && saved.game === selected && Object.hasOwn(seatCount, saved.mode) &&
+        (selected !== 'kelime' || saved.mode !== 'teams' && (!saved.kelime || Number.isInteger(saved.kelime.lives) && saved.kelime.lives >= 1 && saved.kelime.lives <= 5 && [5,10,15,20,30].includes(saved.kelime.turnSeconds) && ['easy','medium','hard','mixed'].includes(saved.kelime.difficulty))) &&
         (selected !== 'okey' || saved.mode === 'classic' || saved.mode === 'teams') &&
         languages.includes(saved.language) && typeof saved.chat === 'boolean' &&
         (saved.length === 'quick' || saved.length === 'standard' || selected === 'goygoy' && saved.length === 'extended') &&

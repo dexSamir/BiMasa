@@ -26,7 +26,7 @@
 .goygoy-meme { position: relative; display: flex; flex-direction: column; gap: 5px; color: var(--text); border: 0; border-radius: 10px; padding: 3px 3px 7px; margin: 0; background: transparent; width: 100%; text-align: start; }
 .goygoy-meme img, .goygoy-preview img { display: block; width: 100%; max-width: 100%; height: auto; object-fit: contain; border-radius: 7px; background: var(--bg); }
 .goygoy-meme img, .goygoy-meme .goygoy-image-unavailable { aspect-ratio: 3 / 4; }
-.goygoy-meme strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding-inline: 4px; min-height: 2.5em; font-size: .7rem; line-height: 1.25; overflow-wrap: anywhere; }
+.goygoy-meme strong { display: block; padding-inline: 4px; min-height: 4.5em; font-size: .78rem; line-height: 1.4; overflow-wrap: anywhere; }
 .goygoy-meme:focus-visible { outline-offset: -2px; }
 .goygoy-selected { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 24px; height: 24px; background: var(--accent); color: var(--bg); border-radius: 50%; pointer-events: none; }
 .goygoy-cards small { display: block; padding: 0 7px 6px; font-size: .7rem; color: var(--muted); }
@@ -75,16 +75,6 @@
   .goygoy-board .goygoy-table { height: auto; min-height: 320px; padding-block: 75px; }
   .goygoy-hand > li { flex-basis: 145px; }
 }
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .goygoy-hand > li:has(.goygoy-meme:not(:disabled)):hover { transform: translateY(-5px); }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .goygoy-cards > li { transition: transform .14s ease-out, border-color .14s ease-out; }
-  .goygoy-cards li[data-picked] { transform: translateY(-5px); }
-  .goygoy-situation { animation: goygoy-situation-in .16s ease-out; }
-  @keyframes goygoy-situation-in { from { opacity: .5; transform: translateY(4px); } }
-}
-
 @container (max-width: 1050px) {
   .goygoy-hand { display: flex; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: 4px; padding: 9px 4px 12px; }
   .goygoy-hand > li { flex: 0 0 clamp(150px, 19cqi, 180px); scroll-snap-align: start; }
@@ -100,4 +90,20 @@
   content: '✓'; position: absolute; right: -3px; bottom: -2px; display: grid; place-items: center;
   width: 16px; height: 16px; border-radius: 50%; background: #d9efb4; color: #254533;
   font-size: 11px; font-weight: 900; box-shadow: 0 0 0 2px #244b3b;
+}
+
+/* Phase feedback stays outside the cards so confirmation never covers a meme. */
+.goygoy-phase-banner { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 12px; padding:12px 14px; border:1px solid var(--field-border); border-inline-start:4px solid var(--accent); border-radius:10px; background:var(--panel); }
+.goygoy-phase-banner strong { font-size:.96rem; }
+.goygoy-phase-banner > span { color:var(--muted); font-size:.76rem; font-variant-numeric:tabular-nums; }
+.goygoy-phase-banner[data-stage="voting"] { border-inline-start-color:#c08a2d; }
+.goygoy-phase-banner[data-stage="waiting"] { border-inline-start-color:var(--muted); }
+.goygoy-phase-banner[data-stage="results"] { border-inline-start-color:#c08a2d; }
+.goygoy-winner { display:inline-flex; align-items:center; gap:6px; }
+.goygoy-winner small { font-variant-numeric:tabular-nums; color:var(--accent); font-weight:800; }
+.goygoy-cards > li { transform-origin:center; }
+.goygoy-ballot { perspective:1000px; }
+.goygoy-cards li[data-best]::after { content:'★'; position:absolute; inset-block-start:8px; inset-inline-end:8px; display:grid; place-items:center; width:28px; height:28px; border-radius:50%; background:var(--accent); color:var(--bg); pointer-events:none; }
+@media (prefers-reduced-motion: reduce) {
+  .goygoy-board *, .goygoy-results * { scroll-behavior:auto; }
 }

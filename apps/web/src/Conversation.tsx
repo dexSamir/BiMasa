@@ -8,11 +8,11 @@ import { challengeById } from '@bimasa/i18n/challenges'
 import { Avatar } from './Avatar'
 import { Dialog } from './Dialog'
 import { ChatThemeEditor } from './ChatThemeEditor'
+import { MessageInteraction } from './MessageInteraction'
 import { chatThemeStyle, useChatTheme } from './chat-theme'
 import './conversation.css'
 
 export type RunCommand = (command: Command) => Promise<boolean>
-const reactions = ['👏', '💚', '😄', '✨']
 const emojis = ['😀', '😄', '😂', '😉', '🥳', '😮', '🤔', '👋', '👍', '👏', '🙌', '💚', '❤️', '✨', '🎉', '🔥']
 const quickMessages = ['hello', 'niceMove', 'goodGame', 'surprise', 'almost', 'revengeMessage', 'oneMore', 'thankYou'] as const
 const aftergameQuickMessages = ['aftergameGoodGame', 'aftergameRematch', 'oneMore'] as const
@@ -53,12 +53,18 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
   const reply = selectedReply && !hiddenAuthors?.includes(selectedReply.author.id) &&
     (!selectedReply.challenge?.prediction || !hiddenAuthors?.includes(selectedReply.challenge.prediction.peer)) ? selectedReply : null
   const [report, setReport] = useState<Message | null>(null)
-  const [reactionMenu, setReactionMenu] = useState<string | null>(null)
   const [tools, setTools] = useState<'emoji' | 'quick' | null>(null)
-  const [messageMenu, setMessageMenu] = useState<string | null>(null)
   const [unread, setUnread] = useState(false)
   const [pending, setPending] = useState(false)
   const [older, setOlder] = useState<Message[]>([])
+  // A reaction event may refresh a message that was loaded through pagination.
+  useEffect(() => {
+    const live = new Map(recent.map(message => [message.id, message]));
+    setOlder(current => {
+      const updated = current.map(message => live.get(message.id) ?? message);
+      return updated.some((message, index) => message !== current[index]) ? updated : current;
+    });
+  }, [recent])
   const [history, setHistory] = useState<boolean | null>(null)
   const [status, setStatus] = useState('')
   const lastTyping = useRef(0)
@@ -178,8 +184,6 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
   function startReply(message: Message) {
     setReply(message)
     clearPromptReply?.()
-    setMessageMenu(null)
-    setReactionMenu(null)
     input.current?.focus({ preventScroll: true })
   }
 
@@ -234,10 +238,17 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
         const mine = message.author.id === player.id
         const previous = messages[index - 1]
         const grouped = previous?.author.id === message.author.id && message.time - previous.time < 90_000
-        const reactionList = reactionMenu === message.id ? reactions : Object.keys(message.reactions).filter(reaction => message.reactions[reaction].length)
-        return <article className={`chat-message ${mine ? 'mine' : ''} ${grouped ? 'grouped' : ''}`} key={message.id} onDoubleClick={event => {
-          if (!(event.target as HTMLElement).closest('button, a')) startReply(message)
-        }} onPointerDown={startSwipe} onPointerMove={moveSwipe}
+        const reactionList = Object.keys(message.reactions).filter(reaction => message.reactions[reaction].length)
+        const react = async (reaction: string) => {
+          try {
+            const ok = await command(direct ? { type: 'dm.react', player: direct, message: message.id, reaction } : { type: 'chat.react', message: message.id, reaction })
+            setStatus(ok ? '' : t('error'))
+            return ok
+          } catch { setStatus(t('error')); return false }
+        }
+        return <MessageInteraction connected={connected} onReply={() => startReply(message)} onReact={react}
+          selectedReactions={reactionList.filter(reaction => message.reactions[reaction].includes(player.id))}
+          onReport={mine ? undefined : () => setReport(message)} className={`chat-message ${mine ? 'mine' : ''} ${grouped ? 'grouped' : ''}`} key={message.id} onPointerDown={startSwipe} onPointerMove={moveSwipe}
           onPointerUp={event => finishSwipe(event, message)} onPointerCancel={finishSwipe}
           onPointerLeave={event => { if (!swipe.current?.active) finishSwipe(event) }}
           id={message.challenge ? `chat-message-${message.id}` : undefined} tabIndex={message.challenge ? -1 : undefined}
@@ -262,34 +273,15 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
                 startReply(message)
                 if (!text.trim()) typing(t('challengeWhy'))
               }}>{t('challengeFollowUp')}</button>
-              <button type="button" className="quiet-button challenge-follow-up" aria-expanded={reactionMenu === message.id}
-                onClick={() => setReactionMenu(reactionMenu === message.id ? null : message.id)}><Smile size={15}/>{t('react')}</button>
             </div>}
             <div className="message-meta">
               <time dateTime={new Date(message.time).toISOString()}>{formatter.format(message.time)}</time>
-              {aftergame && !mine && !message.challenge && <button type="button" className="icon-button message-menu-button"
-                title={t('react')} aria-label={t('react')} aria-expanded={reactionMenu === message.id} onClick={() => {
-                  setReactionMenu(reactionMenu === message.id ? null : message.id)
-                  setMessageMenu(null)
-                }}><Smile size={15}/></button>}
-              <button type="button" className="icon-button message-menu-button" title={t('messageActions')} aria-label={t('messageActions')} aria-expanded={messageMenu === message.id}
-                onClick={() => { setMessageMenu(messageMenu === message.id ? null : message.id); setReactionMenu(null) }}><Ellipsis size={15}/></button>
             </div>
-            {messageMenu === message.id && <div className="message-actions">
-              <button className="icon-button" title={t('reply')} aria-label={t('reply')} onClick={() => startReply(message)}><Reply size={16}/></button>
-              {!direct && (!aftergame || mine) && <button className="icon-button" title={t('react')} aria-label={t('react')} aria-expanded={reactionMenu === message.id} onClick={() => setReactionMenu(reactionMenu === message.id ? null : message.id)}><Smile size={16}/></button>}
-              {!mine && <button className="icon-button" title={t('reportMessage')} aria-label={t('reportMessage')} onClick={() => setReport(message)}><Flag size={15}/></button>}
-            </div>}
-            {!direct && reactionList.length > 0 && <div className="reaction-row">
-              {reactionList.map((reaction) => <button key={reaction} aria-pressed={message.reactions[reaction]?.includes(player.id) ?? false} aria-label={`${t('react')} ${reaction}`} disabled={!connected} onClick={() => {
-                void command({ type: 'chat.react', message: message.id, reaction }).then((ok) => {
-                  if (ok) { setReactionMenu(null); setMessageMenu(null); setStatus('') }
-                  else setStatus(t('error'))
-                })
-              }}>{reaction} {message.reactions[reaction]?.length || ''}</button>)}
+            {reactionList.length > 0 && <div className="reaction-row">
+              {reactionList.map((reaction) => <button key={reaction} aria-pressed={message.reactions[reaction]?.includes(player.id) ?? false} aria-label={`${t('react')} ${reaction}`} disabled={!connected} onClick={() => { void react(reaction) }}>{reaction} {message.reactions[reaction]?.length || ''}</button>)}
             </div>}
           </div>
-        </article>
+        </MessageInteraction>
       })}
       {activity}
     </div>

@@ -7,7 +7,10 @@ import { retentionCopy } from "./retention-copy";
 import { profileCopy } from "./profile-copy";
 import { avatarCopy } from "./avatar-copy";
 
+import { kelimeCopy } from "./kelime-copy";
+
 const copy = {
+  ...kelimeCopy,
   ...tableCopy,
   ...goygoyCopy,
   ...retentionCopy,

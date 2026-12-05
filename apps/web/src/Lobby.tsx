@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
-  languages,
+  languages, defaultKelimeSettings, type KelimeSettings,
   goygoyCardsNeeded, goygoyMaxPlayers,
   goygoyMinPlayers,
   lobbyCanStart,
@@ -50,6 +50,7 @@ const optionsByGame: Record<GameId, ModeId[]> = {
   renk: ["duel", "trio", "classic", "teams"],
   okey: ["classic", "teams"],
   goygoy: ["trio"],
+  kelime:["duel", "trio", "classic"],
 };
 
 const seating: Record<ModeId, readonly [number, number][]> = {
@@ -94,13 +95,15 @@ export function GameSetup({
 }) {
   const { t } = useTranslation();
   const [mode, setMode] = useState<ModeId>(
-    defaults?.mode ?? (game === "renk" ? "duel" : game === "goygoy" ? "trio" : "classic"),
+    defaults?.mode ?? (game === "renk" || game === "kelime" ? "duel" : game === "goygoy" ? "trio" : "classic"),
   );
   const [capacity, setCapacity] = useState(defaults?.capacity ?? seatCount[mode]);
   const [chat, setChat] = useState(defaults?.chat ?? method !== "practice");
   const [chatLanguage, setChatLanguage] = useState(defaults?.language ?? language);
   const [beginner, setBeginner] = useState(defaults?.beginner === true);
   const goygoy = game === "goygoy";
+  const kelime = game === "kelime";
+  const [wordSettings,setWordSettings] = useState<KelimeSettings>(defaults?.kelime ?? defaultKelimeSettings);
   const [length, setLength] = useState<NonNullable<QueueOptions["length"]>>(defaults?.length ?? (goygoy ? "standard" : "quick"));
   const lengths = goygoy ? ["quick", "standard", "extended"] as const : ["quick", "standard"] as const;
 
@@ -114,8 +117,8 @@ export function GameSetup({
       onSubmit={(event) => {
         event.preventDefault();
         if (busy || unavailable) return;
-        onStart({ game, mode, chat, language: chatLanguage, length, beginner:!goygoy && beginner,
-          ...((goygoy || game === "renk" && mode !== "teams") && { capacity }) });
+        onStart({ game, mode, chat, language: chatLanguage, length, beginner:!goygoy && !kelime && beginner, ...(kelime && {kelime:wordSettings}),
+          ...((goygoy || kelime || game === "renk" && mode !== "teams") && { capacity }) });
       }}
     >
       <div className="matchmaking-game">
@@ -124,7 +127,7 @@ export function GameSetup({
       </div>
       <fieldset>
         <legend>{t("mode")}</legend>
-        {!goygoy && <div className="segmented mode-options visual-seating">
+        {!goygoy && !kelime && <div className="segmented mode-options visual-seating">
           {optionsByGame[game].map((option) => (
             <label key={option}>
               <input
@@ -138,12 +141,13 @@ export function GameSetup({
             </label>
           ))}
         </div>}
-        {goygoy && <div className="segmented seat-options" aria-label={t("maxSeats")}>
-          {Array.from({length:goygoyMaxPlayers - goygoyMinPlayers + 1}, (_, index) => {
-            const count = index + goygoyMinPlayers;
+        {(goygoy || kelime) && <div className="segmented seat-options" aria-label={t("maxSeats")}>
+          {Array.from({length:kelime ? 9 : goygoyMaxPlayers - goygoyMinPlayers + 1}, (_, index) => {
+            const count = index + (kelime ? 2 : goygoyMinPlayers);
             return <label key={count}><input type="radio" name="goygoy-seats" value={count} checked={capacity === count}
               disabled={!fits(count, 'quick')} onChange={() => {
                 setCapacity(count);
+                if (kelime) setMode(count === 2 ? "duel" : count === 3 ? "trio" : "classic");
                 if (!fits(count, length)) setLength('quick');
               }}/><span>{count}</span></label>;
           })}
@@ -159,7 +163,7 @@ export function GameSetup({
           <ChevronDown size={15} aria-hidden="true"/>
         </label>}
         </fieldset>
-      <fieldset>
+      {!kelime && <fieldset>
         <legend>{t("length")}</legend>
         <div className="segmented">
           {lengths.map((option) => (
@@ -177,7 +181,11 @@ export function GameSetup({
           ))}
         </div>
       </fieldset>
-      {!goygoy && <label className="checkbox-row beginner-option">
+      }
+      {kelime && <><fieldset><legend>{t("kelimeLives")}</legend><div className="segmented seat-options">{[1,2,3,4,5].map(lives => <label key={lives}><input type="radio" name="kelime-lives" checked={wordSettings.lives === lives} onChange={() => setWordSettings({...wordSettings,lives})}/><span>{lives} ♥</span></label>)}</div></fieldset>
+        <fieldset><legend>{t("kelimeTime")}</legend><div className="segmented seat-options">{([5,10,15,20,30] as const).map(turnSeconds => <label key={turnSeconds}><input type="radio" name="kelime-time" checked={wordSettings.turnSeconds === turnSeconds} onChange={() => setWordSettings({...wordSettings,turnSeconds})}/><span>{turnSeconds} s</span></label>)}</div></fieldset>
+        <fieldset><legend>{t("kelimeDifficulty")}</legend><div className="segmented">{(["easy","medium","hard","mixed"] as const).map(difficulty => <label key={difficulty}><input type="radio" name="kelime-difficulty" checked={wordSettings.difficulty === difficulty} onChange={() => setWordSettings({...wordSettings,difficulty})}/><span>{t(`kelime_${difficulty}`)}</span></label>)}</div></fieldset></>}
+      {!goygoy && !kelime && <label className="checkbox-row beginner-option">
         <input type="checkbox" checked={beginner} onChange={event => setBeginner(event.currentTarget.checked)}/>
         <span><strong>{t("beginnerTable")}</strong><small>{t("beginnerDescription")}</small></span>
       </label>}
@@ -433,6 +441,7 @@ export function WaitingRoom({
       className={embedded ? "embedded-waiting" : "site-main isolated"}
     >
       <section className="status-panel waiting-room">
+        {room.game === "kelime" && <p className="muted">{room.kelime?.lives ?? 3} ♥ · {room.kelime?.turnSeconds ?? 10} s · {t(`kelime_${room.kelime?.difficulty ?? "mixed"}`)}</p>}
         <p className="lobby-game">{t(room.game)} · {t("lobbyCapacity", { count: room.capacity })}{room.beginner && ` · ${t("beginnerTable")}`}</p>
         <h1>{t(room.status === "ready" ? "readyCheck" : "waitingTitle")}</h1>
         <p>{t(room.status === "ready" ? "waitingOthers" : room.directChallenge ? "challengeWaiting" : room.code ? "privateWaiting" : "waitingQueue")}</p>

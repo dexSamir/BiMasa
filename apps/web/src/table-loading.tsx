@@ -10,12 +10,14 @@ function loadOnce<T>(load: () => Promise<T>): () => Promise<T> {
 const loadTable = loadOnce(() => import('./Table'))
 const loadRenk = loadOnce(() => import('./GameBoards'))
 const loadOkey = loadOnce(() => import('./OkeyBoard'))
+const loadKelime = loadOnce(() => import('./KelimeBoard'))
 const loadGoygoy = loadOnce(() => import('./GoygoyBoard'))
 
 export const Table = lazy(loadTable)
 export const RenkBoard = lazy(() => loadRenk().then(({ RenkBoard }) => ({ default:RenkBoard })))
 export const OkeyBoard = lazy(() => loadOkey().then(({ OkeyBoard }) => ({ default:OkeyBoard })))
 export const WinningRack = lazy(() => loadOkey().then(({ WinningRack }) => ({ default:WinningRack })))
+export const KelimeBoard = lazy(loadKelime)
 export const GoygoyBoard = lazy(loadGoygoy)
 export const GoygoyResults = lazy(() => loadGoygoy().then(({ GoygoyResults }) => ({ default:GoygoyResults })))
 
@@ -25,7 +27,7 @@ export function preloadTable(game: GameId, speculative = true) {
   }).connection
   if (speculative && (connection?.saveData || /^(slow-)?2g$/.test(connection?.effectiveType ?? ''))) return
   void loadTable().catch(() => {})
-  void ({renk:loadRenk, okey:loadOkey, goygoy:loadGoygoy}[game])().catch(() => {})
+  void ({renk:loadRenk, okey:loadOkey, goygoy:loadGoygoy, kelime:loadKelime}[game])().catch(() => {})
 }
 
 export function TableLoading({ restoring, reload }: { restoring?: boolean; reload: () => void }) {

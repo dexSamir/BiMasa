@@ -13,7 +13,7 @@ const promptId = z.number().int().min(0).max(prompts.length - 1);
 const color = z.enum(['red', 'yellow', 'green', 'blue']);
 const challengeAnswer = {type: z.literal('challenge.answer'), matchId: sid, challengeId: sid};
 const options = {
-  game: z.enum(['renk', 'okey', 'goygoy']),
+  game: z.enum(gameIds),
   mode: z.enum(['duel', 'trio', 'classic', 'teams']),
   capacity: z.number().int().min(2).max(10).optional(),
   chat: z.boolean(),
@@ -21,8 +21,11 @@ const options = {
   language: z.enum(languages),
   length: z.enum(['quick', 'standard', 'extended']).optional(),
   beginner: z.boolean().optional(),
+  kelime: z.strictObject({lives:z.number().int().min(1).max(5), turnSeconds:z.union([z.literal(5),z.literal(10),z.literal(15),z.literal(20),z.literal(30)]), difficulty:z.enum(['easy','medium','hard','mixed'])}).optional(),
 };
 const gameAction = z.union([
+  z.object({type:z.literal('kelime.answer'), text:z.string().trim().min(1).max(120)}),
+  z.object({type:z.literal('kelime.skip')}),
   z.object({type: z.literal('play'), id: z.string().min(1).max(64), color: color.optional(), declare: z.boolean().optional()}),
   z.object({type: z.literal('chooseColor'), color}),
   z.object({type: z.enum(['draw', 'pass', 'declare', 'catch', 'accept', 'challenge', 'take', 'indicator'])}),
@@ -42,7 +45,7 @@ export const commandSchema = z.union([
   z.object({type: z.enum(['queue.resume', 'queue.standard'])}),
   z.object({type: z.literal('room.public.join'), roomId: sid}),
   z.object({type: z.enum(['queue.cancel', 'room.leave', 'room.ready', 'room.start', 'room.bot.add', 'room.bot.fill', 'room.rematch', 'room.next', 'chat.typing', 'prompt.dismiss', 'prompt.clear', 'room.continue', 'room.requeue', 'room.stay'])}),
-  z.object({type: z.literal('room.switch'), game: z.enum(['renk','okey','goygoy']), stay: z.boolean().optional(), poll: z.number().int().positive().optional()}),
+  z.object({type: z.literal('room.switch'), game: z.enum(gameIds), stay: z.boolean().optional(), poll: z.number().int().positive().optional()}),
   z.object({type: z.literal('goygoy.report'), card: z.string().regex(/^[a-z0-9-]{1,64}$/)}),
   z.object({type: z.enum(['room.challenges', 'friend.activity']), enabled: z.boolean()}),
   z.object({type: z.literal('room.spectators'), roomId: sid, enabled: z.boolean()}),
@@ -55,6 +58,7 @@ export const commandSchema = z.union([
   z.object({type: z.enum(['social.follow', 'social.unfollow']), player: sid}),
   z.object({type: z.literal('social.notification.read'), notification: sid}),
   z.object({type: z.enum(['social.like', 'friend.request', 'friend.accept', 'friend.remove', 'social.block', 'social.mute', 'dm.hide', 'friend.invite', 'revenge.nominate']), player: sid}),
+  z.object({type: z.literal('dm.react'), player: sid, message: sid, reaction: z.enum(['👏', '💚', '😄', '✨'])}),
   z.object({type: z.literal('dm.read'), player: sid, message: sid}),
   z.object({type: z.literal('dm.mute'), player: sid, muted: z.boolean()}),
   z.object({type: z.literal('social.report'), player: sid, reason: z.enum(['harassment', 'spam', 'underage', 'other']), message: sid.optional()}),

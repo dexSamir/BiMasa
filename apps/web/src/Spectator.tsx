@@ -96,7 +96,7 @@ function PublicTable({ view }: { view: SpectatorView }) {
     <dl className="spectator-piles">
       {'top' in view.board ? <div><dt>{t('watchPublicCard')}</dt>
         <dd>{face(view.board.top)}{view.board.top.kind !== 'number' && <> {t(`watchCard_${view.board.top.kind}`)}</>}</dd></div>
-        : 'situation' in view.board ? <div><dt>{t('goygoySituation')}</dt>
+        : 'question' in view.board ? <div><dt>{t('kelimeCycle', {count:view.board.cycle})}</dt><dd>{view.board.question}<p>{view.board.used.join(' · ')}</p></dd></div> : 'situation' in view.board ? <div><dt>{t('goygoySituation')}</dt>
           <dd>{view.board.situation[i18n.language === 'en' || i18n.language === 'az' ? i18n.language : 'tr'] ?? view.board.situation.tr}</dd></div> : <>
           <div><dt>{t('indicator')}</dt><dd>{face(view.board.indicator)}</dd></div>
           {Object.entries(view.board.discards).map(([id, tile]) => <div key={id}>

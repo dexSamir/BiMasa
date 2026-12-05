@@ -1,5 +1,5 @@
 import {randomInt, randomUUID} from 'node:crypto';
-import {goygoyMaxPlayers, goygoyMinPlayers, lobbyCanStart, seatCount, type Command, type ChallengePreview, type QueueOptions, type PublicTable, type RoomView, type Seat, type SessionView} from '../../../packages/shared/src/index';
+import {defaultKelimeSettings, goygoyMaxPlayers, goygoyMinPlayers, lobbyCanStart, seatCount, type Command, type ChallengePreview, type QueueOptions, type PublicTable, type RoomView, type Seat, type SessionView} from '../../../packages/shared/src/index';
 import {RuleError} from '../../../packages/game-core/src/index';
 import type {ActiveGame} from './game-room';
 import type {Store} from './store';
@@ -34,6 +34,8 @@ export type Room = Omit<RoomView, 'board' | 'liked' | 'socialMoments' | 'afterga
   matchId?: string;
   recentGoygoySituations?: string[];
   recentGoygoyMemes?: string[];
+  recentKelimeQuestions?: string[];
+  kelimeForfeited?: boolean;
   interrupted?: boolean;
   spectatorConsent?: string[];
   likedBy: Record<string, string[]>;
@@ -55,7 +57,11 @@ const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const botNames = ['Ada', 'Deniz', 'Mavi', 'Ekin', 'Yağmur', 'Toprak', 'Irmak', 'Kaya', 'Yıldız'];
 const botAvatars = ['panda', 'owl', 'cat', 'fox', 'bear', 'rabbit'] as const;
 const seatsFor = (options: QueueOptions) => options.capacity ?? seatCount[options.mode];
-const lengthFor = (options: QueueOptions) => options.length ?? (options.game === 'goygoy' ? 'standard' : 'quick');
+const sameKelimeSettings = (first:QueueOptions, second:QueueOptions) => {
+  const a=first.kelime ?? defaultKelimeSettings, b=second.kelime ?? defaultKelimeSettings;
+  return a.lives===b.lives && a.turnSeconds===b.turnSeconds && a.difficulty===b.difficulty;
+};
+const lengthFor = (options: QueueOptions) => options.game === 'kelime' ? 'quick' : options.length ?? (options.game === 'goygoy' ? 'standard' : 'quick');
 
 export class Rooms {
   readonly queue = new Map<string, QueueEntry>();
@@ -79,7 +85,7 @@ export class Rooms {
         room.disconnected[player.id] ??= this.now();
         this.membership.set(player.id, room.id);
       }
-      if (room.game !== 'goygoy' && room.status === 'playing' && room.deadline !== null) {
+      if (room.game !== 'goygoy' && room.game !== 'kelime' && room.status === 'playing' && room.deadline !== null) {
         room.deadline = Math.max(room.deadline, this.now() + 15_000);
       }
       this.rooms.set(room.id, room);
@@ -162,7 +168,7 @@ export class Rooms {
       id: room.id, code: room.code, capacity: room.capacity, matchmaking: room.searchSince !== undefined, host: room.host, practice: room.practice, searchSince: room.searchSince,
       beginner: room.beginner === true || undefined,
       directChallenge: room.challengeBy ? true : undefined,
-      game: room.game, mode: room.mode, chat: room.chat, challenges: room.challenges === true, language: room.language, length: room.length,
+      kelime: room.kelime, game: room.game, mode: room.mode, chat: room.chat, challenges: room.challenges === true, language: room.language, length: room.length,
       status: room.status, players: room.players.map(player => ({
         ...player,
         reconnectUntil: room.disconnected[player.id] === undefined ? undefined : room.disconnected[player.id]! + this.grace,
@@ -219,6 +225,10 @@ export class Rooms {
 
   protected checkOptions(options: QueueOptions) {
     const capacity = seatsFor(options);
+    if (options.game === 'kelime') {
+      const config = options.kelime ?? defaultKelimeSettings;
+      if (!Number.isInteger(config.lives) || config.lives < 1 || config.lives > 5 || ![5,10,15,20,30].includes(config.turnSeconds) || !['easy','medium','hard','mixed'].includes(config.difficulty) || options.mode === 'teams') throw new RuleError('game_mode');
+    }
     if (!Number.isInteger(capacity) || capacity < 2 || capacity > 10 ||
         (options.game !== 'goygoy' && options.length === 'extended') ||
         (options.game === 'goygoy' && (capacity < goygoyMinPlayers || capacity > goygoyMaxPlayers ||
@@ -235,7 +245,7 @@ export class Rooms {
   private makeRoom(id: string, options: QueueOptions, practice: boolean, code: string | null): Room {
     const { game, mode, chat, challenges = chat, language } = options;
     const room: Room = {
-      id: randomUUID(), matchId: randomUUID(), game, mode, chat: chat && !practice, language, length: lengthFor(options), code, capacity: seatsFor(options),
+      id: randomUUID(), matchId: randomUUID(), kelime:game === 'kelime' ? {...defaultKelimeSettings,...options.kelime} : undefined, game, mode, chat: chat && !practice, language, length: lengthFor(options), code, capacity: seatsFor(options),
       challenges: challenges && chat && !practice, beginner: options.beginner === true || undefined,
       host: id, practice, status: 'waiting', players: [this.seat(id)], messages: [], typing: [],
       deadline: null, rematch: [], prompt: null, promptKind: null, awards: {},
@@ -332,7 +342,7 @@ export class Rooms {
       throw new RuleError('match_unavailable');
     }
     const options = queued ?? {
-      game: room!.game, mode: room!.mode, capacity: room!.capacity, chat: room!.chat,
+      game: room!.game, mode: room!.mode, capacity: room!.capacity, kelime:room!.kelime, chat: room!.chat,
       language: room!.language, length: room!.length, challenges: room!.challenges, beginner: room!.beginner, since: since!,
     };
     this.leave(id);
@@ -412,7 +422,7 @@ export class Rooms {
   }
 
   private sameSearch(first: QueueEntry, second: QueueEntry) {
-    return first.game === second.game && seatsFor(first) === seatsFor(second) &&
+    return (first.game !== 'kelime' || sameKelimeSettings(first,second)) && first.game === second.game && seatsFor(first) === seatsFor(second) &&
       Boolean(first.beginner) === Boolean(second.beginner) &&
       (first.mode === 'teams') === (second.mode === 'teams') && first.chat === second.chat &&
       lengthFor(first) === lengthFor(second) &&
@@ -452,7 +462,7 @@ export class Rooms {
     if (existing?.searchSince !== undefined &&
         existing.game === options.game && existing.mode === options.mode && existing.capacity === seatsFor(options) &&
         existing.chat === options.chat && existing.language === options.language && existing.length === lengthFor(options) &&
-        Boolean(existing.beginner) === Boolean(options.beginner)) return;
+        Boolean(existing.beginner) === Boolean(options.beginner) && (options.game !== 'kelime' || sameKelimeSettings(existing,options))) return;
     this.ensureNoRoom(id);
     this.store.track('matchmaking_started', this.now());
     this.seatSearch(id, {...options, since: this.now()});
@@ -587,7 +597,7 @@ export class Rooms {
     this.deleteRoom(room);
     for (const player of room.players) {
       if (player.ready && player.connected) this.queue.set(player.id, {
-        game: room.game, mode: room.mode, capacity: room.capacity, language: room.language, chat: room.chat, challenges: room.challenges, length: room.length, beginner: room.beginner, since: this.now(),
+        game: room.game, mode: room.mode, capacity: room.capacity, kelime:room.kelime, language: room.language, chat: room.chat, challenges: room.challenges, length: room.length, beginner: room.beginner, since: this.now(),
       });
     }
   }

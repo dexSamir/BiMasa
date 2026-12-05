@@ -222,7 +222,7 @@ button:active:not(:disabled) { scale: .98; }
   .profile-button span { max-width: 100px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; font-weight: 740; }
   .mobile-friends { display: none; }
   .game-grid, .alternative-grid { gap: 22px; }
-  .game-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .game-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .game-media { height: 181px; }
   .games-section { padding-top: 39px; }
   .site-footer { margin-top: 40px; }
@@ -338,3 +338,5 @@ button:active:not(:disabled) { scale: .98; }
 .rules-copy section + section { border-block-start: 1px solid var(--border); }
 .rules-copy img { border-radius: 7px; object-fit: cover; margin-top: 2px; }
 .rules-copy h3 { margin-bottom: 3px; }
+
+@media(min-width:1180px) { .game-grid { grid-template-columns:repeat(4,minmax(0,1fr)); } .game-grid .game-media { height:150px; } }

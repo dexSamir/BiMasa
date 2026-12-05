@@ -1,8 +1,7 @@
-import {mkdir} from 'node:fs/promises'
 import {expect, test} from '@playwright/test'
 import {addRenkPlayer, confirmAge, english, fitsViewport, setup} from './helpers'
 
-test('three new guests play Goygoy through selection, voting and the same social table', async ({browser, baseURL}, info) => {
+test('three new guests play Goygoy through selection, voting and the same social table', async ({browser, baseURL}) => {
   const viewports = [{width:320,height:568},{width:390,height:844},{width:430,height:932}]
   const contexts = await Promise.all(viewports.map(viewport => browser.newContext({baseURL,viewport})))
   try {
@@ -28,6 +27,7 @@ test('three new guests play Goygoy through selection, voting and the same social
       await fitsViewport(page)
     }))
 
+    await pages[0]!.emulateMedia({reducedMotion:'reduce'})
     const mobile = pages[1]!
     const mobileMain = mobile.locator('main')
     await mobileMain.getByRole('button',{name:'Table controls'}).click()
@@ -40,7 +40,7 @@ test('three new guests play Goygoy through selection, voting and the same social
     await firstImage.scrollIntoViewIfNeeded()
     await expect(firstImage).toHaveAttribute('src', /^\/(?:goygoy\/memes\/|api\/goygoy-review\/cards\/)/)
     await expect.poll(() => firstImage.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
-    await mobile.screenshot({path:info.outputPath('goygoy-mobile.png')})
+    await mobile.screenshot({path:'/tmp/bimasa-goygoy-mobile.png'})
 
     const fallbackPage = pages[0]!
     await fallbackPage.route(/\/(?:goygoy\/memes|api\/goygoy-review\/cards)\//, route => route.abort())
@@ -52,14 +52,27 @@ test('three new guests play Goygoy through selection, voting and the same social
     await fallbackPage.keyboard.press('Escape')
     await fallbackPage.unroute(/\/(?:goygoy\/memes|api\/goygoy-review\/cards)\//)
 
+    await pages[0]!.locator('.goygoy-board').evaluate(board => board.setAttribute('data-continuity','preserved'))
     for (let round = 1; round <= 3; round++) {
-      await Promise.all(pages.map(async page => {
+      for (const [index, page] of pages.entries()) {
         await expect(page.getByRole('list',{name:'Your meme hand'}).locator('button[aria-pressed]')).toHaveCount(7)
         await page.getByRole('list',{name:'Your meme hand'}).locator('button[aria-pressed=false]').first().click()
+        await expect(page.getByRole('button',{name:'Submit meme'})).toBeEnabled()
+        if (index === 0) {
+          await expect(page.locator('.goygoy-hand li[data-picked]')).toHaveCSS('transform','none')
+        }
         await page.getByRole('button',{name:'Submit meme'}).click()
-      }))
+        if (index === 0) {
+          await expect(page.locator('.goygoy-phase-banner')).toContainText('Waiting for other players')
+          await expect(page.getByRole('button',{name:'Submit meme'})).toHaveCount(0)
+          await expect(page.locator('.goygoy-card-back')).toHaveCount(1)
+        }
+      }
       await Promise.all(pages.map(async page => {
         await expect(page.getByRole('heading',{name:'Pick your favorite'})).toBeVisible()
+        await expect(page.locator('.goygoy-credit')).toHaveCount(0)
+        await expect(page.locator('.goygoy-situation h2')).toBeVisible()
+        await expect(page.getByRole('button',{name:'Submit meme'})).toHaveCount(0)
         const favorites = page.getByRole('list',{name:'Pick your favorite'}).locator('button[aria-pressed=false]')
         await expect(favorites).toHaveCount(2)
         await expect(page.getByRole('button',{name:'Lock vote'})).toBeDisabled()
@@ -67,16 +80,33 @@ test('three new guests play Goygoy through selection, voting and the same social
         await expect(page.getByRole('list',{name:'Pick your favorite'}).getByRole('button',{pressed:true})).toHaveCount(1)
         await fitsViewport(page)
       }))
+      if (round === 2) {
+        const options = await Promise.all(pages.map(page => page.locator('.goygoy-ballot button[aria-pressed]').allTextContents()))
+        const uniqueVotes = options[0]!.flatMap(a => options[1]!.flatMap(b => options[2]!.map(c => [a,b,c])))
+          .find(votes => new Set(votes).size === 3)!
+        expect(uniqueVotes).toBeDefined()
+        await Promise.all(pages.map((page,index) => page.getByRole('list',{name:'Pick your favorite'})
+          .getByRole('button',{name:uniqueVotes[index]!,exact:true}).click()))
+      }
       if (round === 1) {
         await pages[1]!.setViewportSize({width:844,height:390})
         await pages[2]!.setViewportSize({width:1280,height:800})
         await fitsViewport(pages[1]!)
         await fitsViewport(pages[2]!)
-        await pages[2]!.screenshot({path:info.outputPath('goygoy-vote.png')})
+        await pages[2]!.screenshot({path:'/tmp/bimasa-goygoy-vote.png'})
         expect(await pages[2]!.locator('.goygoy-meme img').first().evaluate((element: HTMLImageElement) =>
           element.complete && element.naturalWidth > 0)).toBe(true)
       }
-      await Promise.all(pages.map(page => page.getByRole('button',{name:'Lock vote'}).click()))
+      await pages[0]!.getByRole('button',{name:'Lock vote'}).click()
+      await expect(pages[0]!.locator('.goygoy-phase-banner')).toContainText('Vote saved')
+      await expect(pages[0]!.getByRole('button',{name:'Lock vote'})).toHaveCount(0)
+      await expect(pages[0]!.locator('.goygoy-ballot button[aria-pressed]')).toHaveCount(0)
+      await pages[0]!.reload()
+      await expect(pages[0]!.locator('.goygoy-phase-banner')).toContainText('Vote saved')
+      await expect(pages[0]!.getByRole('button',{name:'Lock vote'})).toHaveCount(0)
+      await pages[0]!.locator('.goygoy-board').evaluate(board => board.setAttribute('data-continuity','preserved'))
+      await Promise.all(pages.slice(1).map(page => page.getByRole('button',{name:'Lock vote'}).click()))
+      if (round < 3) await expect(pages[0]!.locator('.goygoy-board')).toHaveAttribute('data-continuity','preserved')
       if (round === 1) {
         await expect(pages[0]!.getByRole('heading',{name:'Round results'})).toBeVisible()
         await expect(pages[2]!.getByRole('heading',{name:'Round results'})).toBeVisible()
@@ -87,6 +117,12 @@ test('three new guests play Goygoy through selection, voting and the same social
         await expect(pages[0]!.locator('[data-speech-author]').getByText('That meme got me.')).toBeVisible()
       }
       if (round < 3) {
+        await expect(pages[0]!.locator('.goygoy-revealed .goygoy-credit')).toHaveCount(3)
+        await expect(pages[0]!.locator('.goygoy-revealed li[data-best]')).toHaveCount(round === 2 ? 3 : 1)
+        if (round === 2) {
+          await expect(pages[0]!.locator('.goygoy-winner')).toHaveCount(3)
+          await pages[2]!.screenshot({path:'/tmp/bimasa-goygoy-tied-round.png',fullPage:true})
+        }
         await Promise.all(pages.map(async page => {
           await expect(page.getByRole('heading',{name:'Round results'})).toBeVisible()
           await page.getByRole('button',{name:'Ready for next round'}).click()
@@ -178,8 +214,7 @@ test('Goygoy seats stay aligned with a human and bots at every supported capacit
         })
         expect(geometry, `No seat collisions at ${capacity} players / ${viewport.width}px`).toBe(false)
         if(capacity === 8 && viewport.width !== 844) {
-          await mkdir('docs/experience',{recursive:true})
-          await host.page.screenshot({path:`docs/experience/goygoy-eight-${viewport.width}.png`,fullPage:true})
+          await host.page.screenshot({path:`/tmp/bimasa-goygoy-eight-${viewport.width}.png`,fullPage:true})
         }
       }
       expect(await host.wire.command({type:'room.leave'})).toEqual({ok:true})

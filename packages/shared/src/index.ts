@@ -22,7 +22,7 @@ export const avatarStyleOptions = {
 export type AvatarStyle = {[Field in keyof typeof avatarStyleOptions]?: typeof avatarStyleOptions[Field][number]};
 export const profileBanners = ['none', 'linen', 'sunset', 'coast', 'night'] as const;
 export const profileBadges = ['firstMatch', 'firstWin'] as const;
-export const gameIds = ['renk', 'okey', 'goygoy'] as const;
+export const gameIds = ['renk', 'okey', 'goygoy', 'kelime'] as const;
 export type GameId = typeof gameIds[number];
 export const goygoyMinPlayers = 3;
 export const goygoyMaxPlayers = 8;
@@ -37,7 +37,10 @@ export function goygoyCardsNeeded(players: number, length: MatchLength) {
 }
 export type ModeId = 'duel' | 'trio' | 'classic' | 'teams';
 export type MatchLength = 'quick' | 'standard' | 'extended';
+export type KelimeSettings = {lives: number; turnSeconds: 5 | 10 | 15 | 20 | 30; difficulty: 'easy' | 'medium' | 'hard' | 'mixed'};
+export const defaultKelimeSettings: KelimeSettings = {lives:3, turnSeconds:10, difficulty:'mixed'};
 export type QueueOptions = {
+  kelime?: KelimeSettings;
   game: GameId;
   mode: ModeId;
   capacity?: number;
@@ -187,7 +190,8 @@ export type GoygoyAction =
   | {type: 'goygoy.favorite'; entry: string | null}
   | {type: 'goygoy.vote'; ratings: GoygoyRating[]}
   | {type: 'goygoy.ready'};
-export type GameAction = CardAction | TileAction | GoygoyAction;
+export type KelimeAction = {type:'kelime.answer'; text:string} | {type:'kelime.skip'};
+export type GameAction = CardAction | TileAction | GoygoyAction | KelimeAction;
 export type TableMove = {
   version: number;
   action: GameAction['type'] | 'deal' | 'unoPenalty';
@@ -202,6 +206,7 @@ export type TableMove = {
   direction?: 1 | -1;
   card?: Pick<Card, 'kind' | 'color' | 'number'>;
   declared?: boolean;
+  kelimeTimeout?: true;
   completed?: boolean;
 };
 
@@ -272,7 +277,12 @@ export type GoygoyView = GameBase & {
   completed: string[];
   history: Array<{situation: {id: string; text: GoygoyText}; entries: GoygoyScoredEntry[]}>;
 };
-export type GameView = RenkView | OkeyView | GoygoyView;
+export type KelimeView = GameBase & {
+  kind:'kelime'; hand:never[]; question:{id:string; text:string; category:string}; cycle:1|2;
+  lives:Record<string,number>; excluded:string[]; eliminated:string[];
+  used:Array<{id:string; text:string; player:string}>; ranking:string[];
+};
+export type GameView = RenkView | OkeyView | GoygoyView | KelimeView;
 export type SpectatorView = {
   game: GameId;
   players: Array<PlayerIdentity & Pick<Seat, 'bot'>>;
@@ -282,7 +292,8 @@ export type SpectatorView = {
   lastMove?: Pick<TableMove, 'action'> & {actor: string};
   board: {top: Pick<Card, 'kind' | 'color' | 'number'>} |
     {indicator: Pick<Tile, 'color' | 'number'>; discards: Record<string, Pick<Tile, 'color' | 'number'>>} |
-    {situation: GoygoyText; phase: GoygoyView['phase']};
+    {situation: GoygoyText; phase: GoygoyView['phase']} |
+    {question:string; cycle:1|2; lives:Record<string,number>; used:string[]};
 };
 export type RoomView = QueueOptions & {
   directChallenge?: boolean;
@@ -366,6 +377,7 @@ export type Command =
   | { type: 'social.follow' | 'social.unfollow'; player: string }
   | { type: 'social.notification.read'; notification: string }
   | { type: 'social.like' | 'friend.request' | 'friend.accept' | 'friend.remove' | 'social.block' | 'social.mute' | 'dm.hide' | 'friend.invite'; player: string }
+  | { type: 'dm.react'; player: string; message: string; reaction: string }
   | { type: 'dm.read'; player: string; message: string }
   | { type: 'dm.mute'; player: string; muted: boolean }
   | { type: 'social.report'; player: string; reason: string; message?: string }

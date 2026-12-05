@@ -20,6 +20,7 @@ import {renk} from '../../../packages/game-renk/src/index';
 import {okey} from '../../../packages/game-okey/src/index';
 import {readFile} from 'node:fs/promises';
 import {memeCatalog, approvedAssets} from '../../../packages/game-goygoy/src/content';
+import {kelime} from '../../../packages/game-kelime/src/index';
 import {goygoy, type GoygoyTiming} from '../../../packages/game-goygoy/src/index';
 import {Store, type SocialData} from './store';
 import {playerSessions, providerMarker, registerAccounts, sessionCookie} from './accounts';
@@ -78,7 +79,7 @@ export async function createServer(options: ServerOptions) {
   const reviewCards = memeCatalog.filter(card => !published.has(card.id));
   const reviewById = new Map(reviewCards.map(card => [card.id, card]));
   const rooms: SocialRooms = new SocialRooms(store, now, options.grace,
-    {renk: measuredGame(renk), okey: measuredGame(okey), goygoy: measuredGame(options.goygoyGame ?? goygoy)}, options.turnMs, options.goygoyTiming);
+    {kelime: measuredGame(kelime), renk: measuredGame(renk), okey: measuredGame(okey), goygoy: measuredGame(options.goygoyGame ?? goygoy)}, options.turnMs, options.goygoyTiming);
   rooms.riskVerification = options.riskVerification === true;
   const requests = new Map<string, {count: number; expiry: number}>();
 
@@ -394,11 +395,17 @@ export async function createServer(options: ServerOptions) {
           for (const {to, invite} of rooms.takeInvites()) {
             for (const socketId of clients.get(to) ?? []) activeSocket(socketId)?.emit('invite', invite);
           }
-          if (command.type === 'dm.send' || command.type === 'dm.hide') {
+          if (command.type === 'dm.send' || command.type === 'dm.hide' || command.type === 'dm.react') {
             const peer = command.player;
             for (const [viewer, other] of [[id, peer], [peer, id]]) {
               if (command.type === 'dm.hide' && viewer !== id) continue;
-              const messages = rooms.direct(viewer!, other!).slice(-40);
+              const history = rooms.direct(viewer!, other!);
+              const messages = history.slice(-40);
+              // Keep an older message being reacted to live in an already paginated transcript.
+              if (command.type === 'dm.react' && !messages.some(message => message.id === command.message)) {
+                const reacted = history.find(message => message.id === command.message);
+                if (reacted) messages.unshift(reacted);
+              }
               const newest = messages.at(-1);
               const notice = command.type === 'dm.send' && viewer === peer && newest && rooms.directNoticesAllowed(peer, id)
                 ? {id: newest.id, author: newest.author, text: Array.from(newest.text).slice(0, 100).join('')}
