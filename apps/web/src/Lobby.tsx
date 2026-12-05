@@ -20,6 +20,7 @@ import {
   Bot,
   UserRoundPlus,
   X,
+  Settings2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
@@ -36,6 +37,7 @@ import {
   type SessionView,
 } from "@bimasa/shared";
 import { ReactionBubble } from './TableReactionBubble'
+import { Dialog } from "./Dialog";
 import { Avatar } from "./Avatar";
 import type { PlayMethod } from "./Landing";
 import "./matchmaking.css";
@@ -84,7 +86,9 @@ export function GameSetup({
   goygoyDeckSize,
   onStart,
   busy,
+  submitLabel,
 }: {
+  submitLabel?:string;
   game: GameId;
   method: PlayMethod;
   language: Language;
@@ -98,6 +102,7 @@ export function GameSetup({
     defaults?.mode ?? (game === "renk" || game === "kelime" ? "duel" : game === "goygoy" ? "trio" : "classic"),
   );
   const [capacity, setCapacity] = useState(defaults?.capacity ?? seatCount[mode]);
+  const [sevenZero,setSevenZero]=useState(defaults?.sevenZero===true);
   const [chat, setChat] = useState(defaults?.chat ?? method !== "practice");
   const [chatLanguage, setChatLanguage] = useState(defaults?.language ?? language);
   const [beginner, setBeginner] = useState(defaults?.beginner === true);
@@ -117,7 +122,7 @@ export function GameSetup({
       onSubmit={(event) => {
         event.preventDefault();
         if (busy || unavailable) return;
-        onStart({ game, mode, chat, language: chatLanguage, length, beginner:!goygoy && !kelime && beginner, ...(kelime && {kelime:wordSettings}),
+        onStart({ game, mode, chat, ...(game==='renk' && {sevenZero}), language: chatLanguage, length, beginner:!goygoy && !kelime && beginner, ...(kelime && {kelime:wordSettings}),
           ...((goygoy || kelime || game === "renk" && mode !== "teams") && { capacity }) });
       }}
     >
@@ -242,6 +247,7 @@ export function GameSetup({
           )}
         </>
       )}
+      {game==='renk' && <label className="checkbox-row house-rule-option"><input type="checkbox" checked={sevenZero} onChange={event=>setSevenZero(event.currentTarget.checked)}/><span><strong>{t('sevenZeroLabel')}</strong><small className="muted">{t('sevenZeroDescription')}</small></span></label>}
       {unavailable && <p className="muted" role="status">{t("goygoy_deck")}</p>}
       <button className="button primary full-width matchmaking-submit" disabled={busy || unavailable}>
         {busy ? (
@@ -250,11 +256,11 @@ export function GameSetup({
           <ArrowRight size={18} />
         )}{" "}
         {t(
-          method === "private"
+          submitLabel ?? (method === "private"
             ? "privateRoom"
             : method === "practice"
               ? "practice"
-              : "quick",
+              : "quick"),
         )}
       </button>
     </form>
@@ -394,7 +400,7 @@ export function WaitingRoom({
 }: {
   room: NonNullable<SessionView["room"]>;
   profile: SessionView["profile"];
-  command: (value: Command) => void;
+  command: (value: Command) => Promise<boolean>;
   busy: boolean;
   openPlayer?: (seat: NonNullable<SessionView["room"]>["players"][number], anchor: HTMLElement) => void;
   clockOffset?: number;
@@ -402,6 +408,8 @@ export function WaitingRoom({
   transition?: (method: "quick" | "practice") => void;
 }) {
   const { t } = useTranslation();
+  const [editing,setEditing]=useState<typeof room|null>(null);
+  const [settingsError,setSettingsError]=useState(false);
   const [copyState, setCopyState] = useState<'copied' | 'fallback'>()
   const inviteLink = room.code ? buildRoomInvitationURL(window.location.origin, room.code, room.id, Boolean(room.directChallenge)) : undefined
   useEffect(() => {
@@ -441,7 +449,11 @@ export function WaitingRoom({
       className={embedded ? "embedded-waiting" : "site-main isolated"}
     >
       <section className="status-panel waiting-room">
-        {room.game === "kelime" && <p className="muted">{room.kelime?.lives ?? 3} ♥ · {room.kelime?.turnSeconds ?? 10} s · {t(`kelime_${room.kelime?.difficulty ?? "mixed"}`)}</p>}
+        <p className="muted lobby-settings-summary" role="status" aria-label={t('roomSettingsSummary')}>
+          {room.game==='kelime' ? <>{room.kelime?.lives ?? defaultKelimeSettings.lives} ♥ · {room.kelime?.turnSeconds ?? defaultKelimeSettings.turnSeconds} s · {t(`kelime_${room.kelime?.difficulty ?? 'mixed'}`)}</>
+            : t(room.game==='goygoy'?`goygoyLength_${room.length??'standard'}`:`${room.length??'quick'}Match`)}
+          {room.sevenZero && ` · ${t('sevenZeroLabel')}`}
+        </p>
         <p className="lobby-game">{t(room.game)} · {t("lobbyCapacity", { count: room.capacity })}{room.beginner && ` · ${t("beginnerTable")}`}</p>
         <h1>{t(room.status === "ready" ? "readyCheck" : "waitingTitle")}</h1>
         <p>{t(room.status === "ready" ? "waitingOthers" : room.directChallenge ? "challengeWaiting" : room.code ? "privateWaiting" : "waitingQueue")}</p>
@@ -473,6 +485,7 @@ export function WaitingRoom({
             </button>
           )}
           {waiting && isHost && <>
+            <button className="icon-button" type="button" aria-label={t('roomSettings')} title={t('roomSettings')} disabled={busy} onClick={()=>{setSettingsError(false);setEditing({...room});}}><Settings2 size={19}/></button>
             <button className="button primary" disabled={busy || room.goygoyUnavailable || !lobbyCanStart(room)} onClick={() => command({ type: "room.start" })}>
               <Play size={17}/>{t("start")}
             </button>
@@ -500,7 +513,13 @@ export function WaitingRoom({
             <button className="quiet-button" disabled={busy} onClick={() => transition("practice")}>{t("practice")}</button>
           </div>
         </details>}
-      </section>
+        {editing && waiting && isHost && <Dialog title={t('roomSettings')} onClose={()=>setEditing(null)}>
+        <GameSetup key={`${editing.id}:${editing.settingsRevision??0}`} game={room.game} method="private" language={room.language} defaults={editing} submitLabel="applyRoomSettings" busy={busy} onStart={options=>{
+          void command({type:'room.settings',roomId:editing.id,revision:editing.settingsRevision??0,options}).then(ok=>{if(ok)setEditing(null);else setSettingsError(true);});
+        }}/>
+        {settingsError && <p role="alert" className="form-error">{t('settingsNotSaved')}</p>}
+      </Dialog>}
+    </section>
     </Container>
   );
 }

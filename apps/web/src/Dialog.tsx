@@ -91,6 +91,7 @@ export function Dialog({
       className={`dialog ${className}`}
       aria-labelledby={heading}
       onCancel={(event) => {
+        event.stopPropagation();
         event.preventDefault();
         dismiss();
       }}

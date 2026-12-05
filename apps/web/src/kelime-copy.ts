@@ -1,4 +1,8 @@
 export const kelimeCopy = {
+ kelimeDraft:['Sıranı beklerken hazırla','Növbəni gözləyərkən hazırla','Prepare your next answer'],
+ kelimeDraftHint:['Sıran gelince gönder. Yeni kategoride taslak temizlenir.','Növbən gələndə göndər. Yeni kateqoriyada qaralama silinir.','Send when your turn starts. A new category clears the draft.'],
+ kelimeSurvivors:['{{count}} oyuncu yarışta','{{count}} oyunçu yarışda','{{count}} players still in'],
+ kelimeAcceptedBy:['{{name}}: {{answer}} ✓','{{name}}: {{answer}} ✓','{{name}}: {{answer}} ✓'],
  kelimeBackInPlay:['Yeni kategoride tekrar oyunda','Yeni kateqoriyada yenidən oyunda','Back in play for the new category'],
  kelimeOutSelf:['Bu kategoriyi kaçırıyorsun','Bu kateqoriyanı buraxırsan','You are out for this category'],
  kelimeNewCategory:['Yeni kategori','Yeni kateqoriya','New category'],

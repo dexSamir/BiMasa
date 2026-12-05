@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kelimeQuestions, activeKelimeQuestions } from './catalog.js';
+import { kelimeQuestions, activeKelimeQuestions, supportsKelimePlayers } from './catalog.js';
 
 // Deliberately independent of the game matcher: malformed catalog entries must
 // never depend on a permissive validator to appear unique.
@@ -7,7 +7,7 @@ const key = (value: string): string => value.normalize('NFKD').replace(/[\u0300-
 
 describe('Kelime Savaşı editorial catalog', () => {
   it('selects everyday party topics while retaining legacy questions for snapshots', () => {
-    expect(activeKelimeQuestions.length).toBeGreaterThanOrEqual(75);
+    expect(activeKelimeQuestions.length).toBeGreaterThanOrEqual(500);
     expect(activeKelimeQuestions.some(q => q.id === 'kimyasal-elementler')).toBe(false);
     expect(kelimeQuestions.some(q => q.id === 'kimyasal-elementler')).toBe(true);
     for (const id of ['ev-elektronigi', 'kafe-siparisleri', 'telefon-rehberi', 'okul-mekanlari', 'araba-parcalari', 'market-atistirmaliklari']) {
@@ -31,9 +31,16 @@ describe('Kelime Savaşı editorial catalog', () => {
   });
 
   it('reserves at least 25 canonical answers for every ten-player question', () => {
-    for (const question of kelimeQuestions) {
+    for (const question of kelimeQuestions.filter(q=>!q.theme || supportsKelimePlayers(q,10))) {
       expect(question.answers.length, question.id).toBeGreaterThanOrEqual(25);
     }
+    for (const question of activeKelimeQuestions) {
+      expect(supportsKelimePlayers(question,2),question.id).toBe(true);
+      for(let players=2;players<=10;players++) {
+        expect(supportsKelimePlayers(question,players),`${question.id}: ${players}`).toBe(question.answers.length >= (players===10?25:players*2+3));
+      }
+    }
+    expect(activeKelimeQuestions.filter(q=>supportsKelimePlayers(q,10)).length).toBeGreaterThanOrEqual(350);
     // Repeated pools with a different prompt are not additional content.
     const pools = kelimeQuestions.map(({ answers }) => answers.map(({ text }) => key(text)).sort().join('|'));
     expect(new Set(pools).size).toBe(pools.length);
@@ -71,6 +78,16 @@ describe('Kelime Savaşı editorial catalog', () => {
     }
   });
 
+  it('keeps sampled flag characteristics factual and rejects lookalike assumptions',()=>{
+    const answers=(id:string)=>kelimeQuestions.find(q=>q.id===id)!.answers.map(a=>a.text);
+    expect(answers('party-yildizli-ulusal-bayraklar')).toContain('Türkiye');
+    expect(answers('party-yildizli-ulusal-bayraklar')).not.toContain('Uruguay');
+    expect(answers('party-hilalli-ulusal-bayraklar')).toContain('Nepal');
+    expect(answers('party-kirmizili-bayraklar')).toContain('Japonya');
+    expect(answers('party-kirmizili-bayraklar')).not.toContain('Pakistan');
+    expect(answers('party-hacli-ulusal-bayraklar')).toContain('İsviçre');
+    expect(answers('party-hayvanli-ulusal-bayraklar')).toContain('Bhutan');
+  });
   it('curates social prompts, canonical club names and the explicit köprü alias', () => {
     expect(kelimeQuestions.find(({ id }) => id === 'sevgili-hitaplari')?.answers.some(({ text }) => text === 'Aşkım')).toBe(true);
     const clubs = kelimeQuestions.find(({ id }) => id === 'futbol-kulupleri')?.answers ?? [];

@@ -1,6 +1,7 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import { languages, type Language } from "@bimasa/shared";
+import { liveTableCopy } from "./live-table-copy";
 import { tableCopy } from "./table-copy";
 import { goygoyCopy } from "./goygoy-copy";
 import { retentionCopy } from "./retention-copy";
@@ -11,7 +12,7 @@ import { kelimeCopy } from "./kelime-copy";
 
 const copy = {
   ...kelimeCopy,
-  ...tableCopy,
+  ...tableCopy, ...liveTableCopy,
   ...goygoyCopy,
   ...retentionCopy,
   ...profileCopy,

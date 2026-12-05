@@ -1,3 +1,4 @@
+import {partyQuestionRows} from './catalog-party';
 /** Server-only editorial data. Never re-export this module from shared/client entrypoints.
  * Each semicolon separates a genuinely different answer; `=` introduces explicit
  * alternative names separated by `|`. ASCII/Turkish keyboard folding belongs to
@@ -12,6 +13,7 @@ export type KelimeQuestion = {
   id: string;
   text: string;
   category: string;
+  theme?: 'media' | 'turkiye' | 'social' | 'general' | 'gaming';
   difficulty: 'easy' | 'medium' | 'hard';
   answers: Array<{ id: string; text: string; aliases: string[] }>;
   sources: string[];
@@ -170,12 +172,27 @@ export const kelimeQuestions: KelimeQuestion[] = [
   question('cocukluk-oyunlari', 'Çocukken arkadaşlarla oynanan oyunlar', `Saklambaç; Körebe; Yakan top; İstop; Seksek; İp atlama; Lastik atlama; Mendil kapmaca; Köşe kapmaca; Yakalamaca; Kovalamaca; Ebelemece; Evcilik; Doktorculuk; Öğretmencilik; Futbol; Basketbol; Voleybol; Masa tenisi; Badminton; Misket; Topaç; Beştaş; Dokuztaş; Çelik çomak; Uzun eşek; İsim şehir; Sessiz sinema; Kulaktan kulağa; Adam asmaca; Taş kağıt makas; Deve cüce; Yağ satarım bal satarım; Kutu kutu pense; Aç kapıyı bezirganbaşı; Sandalye kapmaca`, 'hard'),
 ];
 
+kelimeQuestions.push(...partyQuestionRows.map(row => ({...question(row.id, row.text, row.entries, row.difficulty, [...row.sources]), theme:row.theme})));
+
 // Keep legacy entries and answer IDs above immutable: persisted matches refer to them.
-// New categories use the social pool only; a restored legacy category still validates.
+// Restored legacy categories still validate, including retired technical topics.
 const retiredTopics = new Set(`turkiye-illeri avrupa-ulkeleri futbol-kulupleri turkce-pop-sarkicilari turk-komedi-dizileri marvel-karakterleri anime-karakterleri bilgisayar-oyunlari cizgi-film-karakterleri bocekler kopek-irklari makarna-cesitleri dogal-yer-sekilleri hava-olaylari degerli-taslar film-turleri danslar muzik-turleri sanat-dallari yazarlik-turleri kanto-pokemonlari harry-potter-karakterleri star-wars-karakterleri orta-dunya-karakterleri dc-karakterleri turk-rock-gruplari sinema-yonetmenleri istanbul-ilceleri kimyasal-elementler satranc-terimleri yunan-mitolojisi turkiye-antik-kentleri dunya-nehirleri astronomi-kavramlari programlama-dilleri asya-ulkeleri felsefe-akimlari ressamlar klasik-muzik-bestecileri disney-kotuleri mitolojik-varliklar turk-oyuncular okul-dersleri bilgisayar-donanimlari`.split(' '));
 // Difficulty now measures recall/phrase variety rather than specialist knowledge.
 const partyHard = new Set(`ozur-ifadeleri gec-kalma-bahaneleri mesaja-cevap-yok arkadas-grubu-tipleri iliskide-kiskanclik kafe-cumleleri sinav-oncesi uyuyamama-nedenleri sabah-rutini yatak-oncesi ev-isleri hobiler yagmurlu-gun dogum-gunu-hazirliklari koleksiyonlar`.split(' '));
 const partyMedium = new Set(`meslekler sarj-edilebilenler spor-dallari muzik-aletleri sehir-yapilari ses-cikaranlar dairesel-esyalar tekerlekli-seyler`.split(' '));
-export const activeKelimeQuestions: KelimeQuestion[] = kelimeQuestions.filter(q => !retiredTopics.has(q.id)).map(q => ({
-  ...q, difficulty: partyHard.has(q.id) ? 'hard' : partyMedium.has(q.id) ? 'medium' : q.difficulty,
+const restoredPartyTopics = new Set(`turkiye-illeri avrupa-ulkeleri futbol-kulupleri turkce-pop-sarkicilari turk-komedi-dizileri marvel-karakterleri anime-karakterleri cizgi-film-karakterleri kanto-pokemonlari harry-potter-karakterleri star-wars-karakterleri orta-dunya-karakterleri dc-karakterleri turk-rock-gruplari sinema-yonetmenleri istanbul-ilceleri turkiye-antik-kentleri dunya-nehirleri asya-ulkeleri ressamlar klasik-muzik-bestecileri disney-kotuleri mitolojik-varliklar turk-oyuncular`.split(' '));
+// Retain historical wording and IDs for restoration, but select only the stronger
+// replacement when two editorial prompts ask for the same concept.
+const replacedPartyTopics = new Set(`corbalar tatlilar kahvaltiliklar internet-terimleri bilgisayar-oyunlari evde-unutulanlar`.split(' '));
+export function supportsKelimePlayers(question: KelimeQuestion, players:number):boolean {
+  return players>=2 && players<=10 && Number.isInteger(players) && question.answers.length >= (players===10?25:players*2+3);
+}
+const legacyThemes: Array<[NonNullable<KelimeQuestion['theme']>, Set<string>]> = [
+  ['media',new Set(`turk-komedi-dizileri marvel-karakterleri anime-karakterleri cizgi-film-karakterleri kanto-pokemonlari harry-potter-karakterleri star-wars-karakterleri orta-dunya-karakterleri dc-karakterleri sinema-yonetmenleri disney-kotuleri mitolojik-varliklar turk-oyuncular sinemada-gorulenler`.split(' '))],
+  ['turkiye',new Set(`turkiye-illeri futbol-kulupleri turkce-pop-sarkicilari turk-yemekleri turk-rock-gruplari istanbul-ilceleri turkiye-antik-kentleri dugun-esyalari misafir-ikramlari aile-sofrasi cocukluk-oyunlari`.split(' '))],
+  ['social',new Set(`sevgili-hitaplari ilk-bulusma-mekanlari arkadasa-hediye ozur-ifadeleri mesaja-cevap-yok kafe-cumleleri arkadas-grubu-tipleri iliskide-kiskanclik dogum-gunu-hazirliklari telefon-rehberi komsu-istekleri restoran-istekleri kapi-calinca bulusma-iptali fotograf-pozlari kutlama-sozleri ev-arkadasi-sorunlari`.split(' '))],
+  ['gaming',new Set(`sabah-rutini gec-kalma-bahaneleri sinav-oncesi uyuyamama-nedenleri ev-isleri yatak-oncesi hobiler yagmurlu-gun lunapark-eglenceleri kutu-oyunlari koleksiyonlar kayip-esyalar ses-cikaranlar dairesel-esyalar tekerlekli-seyler cantadaki-kucukler yolculuk-oyalanma telefon-bildirimleri pazar-sabahi tamir-bekleyenler sessiz-olunan-yerler sira-beklenenler internet-gidince tatil-donusunde`.split(' '))],
+];
+export const activeKelimeQuestions: KelimeQuestion[] = kelimeQuestions.filter(q => (!retiredTopics.has(q.id) || restoredPartyTopics.has(q.id)) && !replacedPartyTopics.has(q.id)).map(q => ({
+  ...q, theme:q.theme ?? legacyThemes.find(([,ids])=>ids.has(q.id))?.[0] ?? 'general', difficulty: partyHard.has(q.id) ? 'hard' : partyMedium.has(q.id) ? 'medium' : q.difficulty,
 }));

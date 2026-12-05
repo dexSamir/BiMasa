@@ -107,3 +107,12 @@
 @media (prefers-reduced-motion: reduce) {
   .goygoy-board *, .goygoy-results * { scroll-behavior:auto; }
 }
+
+/* Inspect a card without changing the private selection or submitting a vote. */
+.goygoy-card-preview { position: absolute; inset-inline-end: 6px; inset-block-start: 6px; min-width: 44px; min-height: 44px; background: var(--surface); color: var(--text); box-shadow: 0 1px 5px #0003; }
+.goygoy-cards:has(.goygoy-card-preview) .goygoy-selected { top: 56px; }
+.goygoy-preview-situation, .goygoy-highlight-situation { margin: 0 0 12px; padding: 10px 12px; background: var(--panel); border-radius: 8px; font-weight: 650; line-height: 1.45; overflow-wrap: anywhere; }
+.goygoy-recap { min-width: 0; border-radius: 10px; padding: 0 12px; background: var(--panel); }
+.goygoy-recap summary { padding-block: 14px; cursor: pointer; font-size: .85rem; font-weight: 650; }
+.goygoy-copy-fallback { display: grid; gap: 6px; font-size: .8rem; }
+.goygoy-copy-fallback textarea { width: 100%; min-height: 120px; resize: vertical; }

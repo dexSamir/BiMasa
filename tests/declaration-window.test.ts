@@ -58,7 +58,8 @@ test('keeps rapid bots and early catches out of the human UNO window', () => {
   expect(view()).toMatchObject({ vulnerable: null, move: { action: 'declare', actor: player, declared: true } });
   expect(view().declarationUntil).toBeUndefined();
   expect(view().hand).toEqual([last]);
-  tick(180, true);
+  expect(tick(999, true)).toBe(false);
+  tick(1, true);
   expect(view().penalty).toBe(false);
   expect(view().moves?.filter(move => move.penaltyTarget === player)).toEqual([]);
   expect(view().counts[next]).toBe(11);
@@ -135,7 +136,8 @@ test('declarations attached to a human or bot play do not start a window', () =>
   const state = room.match!.state as RenkState;
   state.turn = 1;
   state.hands[1] = [{ id: 'bot-play', color: 'red', kind: 'number', number: 2 }, last];
-  tick(180, true);
+  expect(tick(999, true)).toBe(false);
+  tick(1, true);
   expect(view()).toMatchObject({ vulnerable: null, move: { actor: next, declared: true }, counts: { [next]: 1 } });
   expect(view().declarationUntil).toBeUndefined();
 });

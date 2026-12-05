@@ -33,6 +33,8 @@ test('independent guests share a two-cycle category, reconnect, and use the mobi
    const active=pages[index]!;
    await expect(active.getByRole('textbox',{name:'Your answer',exact:true})).toBeVisible();
    await expect(pages[1-index]!.getByRole('textbox',{name:'Your answer',exact:true})).toHaveCount(0);
+   await expect(pages[1-index]!.getByRole('textbox',{name:'Prepare your next answer',exact:true})).toBeVisible();
+   await expect(pages[1-index]!.getByRole('button',{name:'Submit answer',exact:true})).toBeDisabled();
    if(i<2){
     const field=active.getByRole('textbox',{name:'Your answer',exact:true});
     const deadline=wires[index]!.view.room!.deadline;
@@ -41,6 +43,7 @@ test('independent guests share a two-cycle category, reconnect, and use the mobi
     await expect(active.locator('#kelime-error')).toHaveText(i===0?'That answer was not accepted. Try again.':'That answer has already been used.');
     await expect(field).toHaveAttribute('aria-invalid','true');
     await expect(field).toBeFocused();
+    await expect.poll(()=>field.evaluate(input=>({start:(input as HTMLInputElement).selectionStart,end:(input as HTMLInputElement).selectionEnd,length:(input as HTMLInputElement).value.length}))).toMatchObject({start:0,end:i===0?'a deliberately unrelated answer'.length:current.used[0]!.text.length});
     expect(wires[index]!.view.room!.deadline).toBe(deadline);
     expect((wires[index]!.view.room!.board as KelimeView).lives).toEqual(current.lives);
     if(i===0) {
@@ -54,6 +57,7 @@ test('independent guests share a two-cycle category, reconnect, and use the mobi
     await active.waitForTimeout(450); // Respect the authoritative retry interval.
    }
    const answer=kelimeQuestions.find(q=>q.id===question)!.answers.find(a=>!current.used.some(u=>u.id===a.id))!;
+   if(i===0) await pages[1-index]!.getByRole('textbox',{name:'Prepare your next answer',exact:true}).fill('My prepared answer');
    if(i===0) await active.setViewportSize({width:390,height:500});
    await active.getByRole('textbox',{name:'Your answer',exact:true}).fill(answer.text);
    if(i===0){
@@ -65,8 +69,15 @@ test('independent guests share a two-cycle category, reconnect, and use the mobi
    else await active.getByRole('button',{name:'Submit answer',exact:true}).click();
    if(i===0) await active.setViewportSize(index===0?{width:390,height:844}:{width:1280,height:900});
    await Promise.all(wires.map(w=>w.wait(s=>(s.room?.board?.version??0)>current.version)));
+   if(i===0) {
+    await expect(pages[1-index]!.getByRole('textbox',{name:'Your answer',exact:true})).toHaveValue('My prepared answer');
+    await expect(active.locator('.kelime-accepted')).toContainText(answer.text);
+    await expect(active.locator('.kelime-answer[data-latest] small')).toHaveText(wires[index]!.view.profile.nickname);
+    await active.screenshot({path:'/tmp/bimasa-kelime-accepted-author.png',fullPage:true});
+   }
   }
   expect(board().question.id).not.toBe(question);
+  for(const page of pages) await expect(page.locator('#kelime-answer')).toHaveValue('');
   await pages[0]!.reload();await expect(pages[0]!.locator('.kelime-question h2')).toHaveText(board().question.text);
   await fitsViewport(pages[0]!);await pages[0]!.screenshot({path:'/tmp/bimasa-kelime-mobile.png',fullPage:true});
   await pages[1]!.screenshot({path:'/tmp/bimasa-kelime-desktop.png',fullPage:true});

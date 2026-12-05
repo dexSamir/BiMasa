@@ -75,7 +75,8 @@ function project(state: GoygoyState, player: string, version: number): GoygoyVie
     completed:phase === 'selection' ? Object.keys(state.selections) : phase === 'voting' ? Object.keys(state.favorites ?? state.ballots) : state.readiness,
     counts:Object.fromEntries(state.players.map(id => [id, state.hands[id]!.length])),
     scores:scoreValues(state.points), roundResult:state.roundResult, result:state.result, stock:state.deck.length, legal:[],
-    history:(state.result ? state.history : phase === 'results' ? state.history.slice(-1) : []).map(round => ({
+    // Only completed, already revealed rounds are included; current entries stay anonymous.
+    history:(state.result ? state.history : state.history.slice(-1)).map(round => ({
       situation:situation(round.situation),
       entries:round.entries.map(({id,card,owner,units,votes,qualified}) => ({id,meme:meme(card),owner,score:units / unitsPerPoint,votes,qualified})),
     })),

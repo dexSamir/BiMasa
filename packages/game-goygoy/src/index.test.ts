@@ -49,6 +49,20 @@ describe('Goygoy', () => {
     expect(project(state,'observer').entries).toEqual([])
   })
 
+  it('recovers only the last revealed round during play without identifying current submissions', () => {
+    let state = players.reduce(submit, start())
+    state = players.reduce((current, player) => goygoy.apply(current, player, {type:'goygoy.favorite', entry:null}, random), state)
+    const revealed = project(state,'one').history[0]!
+    state = goygoy.next(state)
+    const restored = JSON.parse(JSON.stringify(state)) as typeof state
+    expect(project(restored,'one').history).toEqual([revealed])
+    expect(project(restored,'one').entries).toEqual([])
+    state = players.reduce(submit, restored)
+    expect(project(state,'two').history).toEqual([revealed])
+    expect(project(state,'two').entries.every(entry => !('owner' in entry))).toBe(true)
+    expect(project(state,'two').history[0]!.situation.id).not.toBe(project(state,'two').situation.id)
+  })
+
   it('rejects invalid and duplicate ratings and discloses scores only after voting', () => {
     const state = chooseAll()
     const view = project(state, 'one')

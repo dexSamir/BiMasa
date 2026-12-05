@@ -23,6 +23,8 @@ import type {
   RoomView,
 } from "@bimasa/shared";
 import { Dialog } from "./Dialog";
+import {AnimatePresence, motion, useReducedMotion} from "motion/react";
+import {Avatar} from "./Avatar";
 import { UnoFace } from "./UnoPieces";
 
 const colors: Color[] = ["red", "yellow", "green", "blue"];
@@ -118,6 +120,7 @@ export function RenkBoard({
   clockOffset: number;
 }) {
   const { t } = useTranslation();
+  const reducedMotion = useReducedMotion();
   const [selected, setSelected] = useState<string | null>(null);
   const [wildChoice, setWild] = useState<{ card: Card; version: number } | null>(null);
   const wild = wildChoice?.version === board.version ? wildChoice.card : null;
@@ -149,7 +152,7 @@ export function RenkBoard({
   const moveBusy = busy || notice;
   const turn = board.turn === player;
   const opening = board.legal.includes("chooseColor");
-  const whyUnavailable = board.roundResult ? "round_over" : busy ? "action_sending" : !turn ? "not_your_turn"
+  const whyUnavailable = board.swapPending ? "swap_pending" : board.roundResult ? "round_over" : busy ? "action_sending" : !turn ? "not_your_turn"
     : notice ? "declaration_window" : board.penalty ? "penalty_pending" : opening ? "color_required"
       : board.drawn ? "onlyDrawnCard" : "invalid_card";
   const eligibleDeclare =
@@ -288,6 +291,35 @@ export function RenkBoard({
       </div>
 
       <div className="gameplay-dock">
+      <AnimatePresence mode="wait" initial={false}>
+        {board.move?.handTransfer && <motion.div key={board.move.version} className="uno-transfer-receipt" role="status"
+          initial={reducedMotion ? false : {opacity:0, y:6}} animate={{opacity:1, y:0}} exit={{opacity:0}}
+          transition={{duration:reducedMotion ? 0 : .18}}>
+          <motion.span className="uno-transfer-mark" aria-hidden="true"
+            initial={reducedMotion ? false : {rotate:board.move.handTransfer.kind === 'rotate' ? -60 * board.direction : 0, x:-16}}
+            animate={{rotate:0,x:0}} transition={{duration:reducedMotion ? 0 : .5}}>
+            <span className="uno-back"/>{board.move.handTransfer.kind === 'rotate' ? board.direction === 1 ? '↻' : '↺' : '⇄'}<span className="uno-back"/>
+          </motion.span>
+          <span>{t(board.move.handTransfer.kind === 'swap' ? 'sevenZeroSwap' : 'sevenZeroRotate', {
+            name:room.players.find(seat => seat.id === board.move?.handTransfer?.players[0])?.nickname,
+            target:room.players.find(seat => seat.id === board.move?.handTransfer?.players[1])?.nickname,
+          })}{board.move.handTransfer.players.some(id => board.counts[id] === 1) && <small> UNO · {board.move.handTransfer.players.filter(id => board.counts[id] === 1).map(id => room.players.find(seat => seat.id === id)?.nickname).join(', ')}</small>}</span>
+        </motion.div>}
+      </AnimatePresence>
+      {board.swapPending && <section className="uno-swap-picker" aria-label={t('sevenZeroChoose')}>
+        {board.legal.includes('chooseSwap') ? <>
+          <strong>{t('sevenZeroChoose')}</strong>
+          <small className="muted">{t('sevenZeroTimeout')}</small>
+          <div className="uno-swap-targets">{room.players.filter(seat => board.swapPending?.targets.includes(seat.id)).map(seat =>
+            <motion.button key={seat.id} type="button" className="button secondary" disabled={busy}
+              whileTap={reducedMotion ? undefined : {scale:.97}}
+              aria-label={t('sevenZeroSelect',{name:seat.nickname})}
+              onClick={() => action({type:'chooseSwap',player:seat.id})}>
+              <Avatar animal={seat.avatar} appearance={seat.avatarStyle} size={36}/>
+              <span><strong>{seat.nickname}</strong><small>{t('sevenZeroCount',{count:board.counts[seat.id]})}</small></span>
+            </motion.button>)}</div>
+        </> : <p role="status">{t('sevenZeroWaiting',{name:room.players.find(seat => seat.id === board.swapPending?.actor)?.nickname})}</p>}
+      </section>}
       {notice && <p className="game-receipt" role="status">{t("declarationNotice")}</p>}
       <div className="play-controls uno-controls">
         {board.legal.includes("draw") && <button type="button" className="button secondary thumb-action"

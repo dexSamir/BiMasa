@@ -1,6 +1,6 @@
 import {RuleError, type GameConfig, type GamePlugin, type Random} from '../../game-core/src/index';
 import {defaultKelimeSettings, type GameAction, type GameResult, type KelimeSettings, type KelimeView} from '../../shared/src/index';
-import {activeKelimeQuestions, kelimeQuestions} from './catalog';
+import {activeKelimeQuestions, kelimeQuestions, supportsKelimePlayers} from './catalog';
 
 export function normalizeAnswer(text: string) {
   return text.normalize('NFKC').replace(/[ıİI]/g, 'i').toLowerCase()
@@ -18,11 +18,12 @@ const questions = new Map(kelimeQuestions.map(q => [q.id,q]));
 const answerIndexes = new Map(kelimeQuestions.map(q => [q.id, new Map(q.answers.flatMap(a => [a.text,...a.aliases].map(text => [normalizeAnswer(text), a] as const)))]));
 // Related pools are excluded together, even when their editorial titles differ.
 const relatedQuestions = new Map(kelimeQuestions.map(q=>[q.id,new Set([q.id])]));
+const canonicalPools = new Map(kelimeQuestions.map(q=>[q.id,new Set(q.answers.map(answer=>normalizeAnswer(answer.text)))]));
 for (let i=0;i<kelimeQuestions.length;i++) {
   const a=kelimeQuestions[i]!;
-  const keys=new Set(a.answers.map(answer=>normalizeAnswer(answer.text)));
+  const keys=canonicalPools.get(a.id)!;
   for (const b of kelimeQuestions.slice(i+1)) {
-    const shared=b.answers.filter(answer=>keys.has(normalizeAnswer(answer.text))).length;
+    const shared=[...canonicalPools.get(b.id)!].filter(answer=>keys.has(answer)).length;
     if (shared/Math.min(a.answers.length,b.answers.length) >= .6) {
       relatedQuestions.get(a.id)!.add(b.id); relatedQuestions.get(b.id)!.add(a.id);
     }
@@ -42,7 +43,7 @@ function newQuestion(state:KelimeState, random:Random):KelimeState {
   if (resolve(state)) return state;
   const playedTopics=new Set(state.questionHistory.map(id => questions.get(id)?.category));
   const relatedPlayed=new Set(state.questionHistory.flatMap(id=>[...(relatedQuestions.get(id) ?? [])]));
-  const playable=activeKelimeQuestions.filter(q => q.answers.length >= state.players.length*2 &&
+  const playable=activeKelimeQuestions.filter(q => supportsKelimePlayers(q,state.players.length) &&
     (state.settings.difficulty==='mixed' || q.difficulty===state.settings.difficulty) &&
     !relatedPlayed.has(q.id) && !playedTopics.has(q.category));
   const recentlyRelated=new Set(state.recentQuestions.flatMap(id=>[...(relatedQuestions.get(id) ?? [])]));

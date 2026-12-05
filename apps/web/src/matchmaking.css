@@ -128,3 +128,8 @@
 .room-invitation .room-code strong { font-size: 20px; letter-spacing: .13em; }
 .room-invitation > small { color: var(--accent); font-size: 12px; }
 .room-invitation .field { width: 100%; }
+.waiting-room .lobby-settings-summary { font-size:12px; margin:0; }
+
+.house-rule-option>span { display:grid; gap:3px; text-align:start; }
+.house-rule-option strong { font-size:13px; }
+.house-rule-option small { font-size:11px; line-height:1.5; }

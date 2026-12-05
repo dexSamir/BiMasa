@@ -11,6 +11,8 @@ type Penalty =
 
 export type RenkState = {
   players: string[];
+  sevenZero?: boolean;
+  swapPending?: number | null;
   teams: boolean;
   length: GameConfig['length'];
   round: number;
@@ -122,6 +124,8 @@ function startRound(
 
   const state: RenkState = {
     players: [...config.players],
+    sevenZero: config.sevenZero === true,
+    swapPending: null,
     length: config.length,
     teams: config.teams,
     dealer,
@@ -195,6 +199,18 @@ function next(state: RenkState, random: Random): RenkState {
   return startRound(state, dealer, state.round + 1, [...state.scores], random);
 }
 
+// Transfers use the pre-transfer hand array, so no seat can overwrite another.
+// A transferred one-card hand is publicly announced; penalties never follow ownership.
+function transferHands(state: RenkState, target?: number): RenkState {
+  const actor = state.turn;
+  const hands = target === undefined
+    ? state.hands.map((_, seat) => state.hands[offset(state, seat, state.players.length - 1)])
+    : state.hands.map((hand, seat) => seat === actor ? state.hands[target] : seat === target ? state.hands[actor] : hand);
+  const transferred = {...state, hands, swapPending:null, vulnerable:null, turn:offset(state)};
+  const winner = hands.findIndex(hand => hand.length === 0);
+  return winner === -1 ? transferred : finish(transferred, winner);
+}
+
 function applyCard(
   state: RenkState,
   action: Extract<CardAction, { type: 'play' }>,
@@ -219,6 +235,13 @@ function applyCard(
     lastChallenge: null,
     turn: offset(state),
   };
+
+  if (state.sevenZero && card.kind === 'number' && (card.number === 7 || card.number === 0)) {
+    const transferring = {...nextState, turn:actor, vulnerable:null};
+    if (card.number === 0) return transferHands(transferring);
+    if (state.players.length === 2) return transferHands(transferring, offset(state));
+    return {...transferring, swapPending:actor};
+  }
 
   if (card.kind === 'wild4') {
     const hadMatchingColor = hand.some((other) => other.color !== null && other.color === state.color);
@@ -286,6 +309,13 @@ function apply(state: RenkState, player: string, action: GameAction, random: Ran
   if (seat === -1) throw new RuleError('not_seated');
   if (state.roundResult) throw new RuleError('round_over');
 
+  if (state.swapPending !== undefined && state.swapPending !== null) {
+    if (seat !== state.swapPending || action.type !== 'chooseSwap') throw new RuleError('swap_pending');
+    const target = state.players.indexOf(action.player);
+    if (target === -1 || target === seat) throw new RuleError('invalid_swap_target');
+    return transferHands(state, target);
+  }
+
   if (action.type === 'declare') {
     if (state.vulnerable !== seat) throw new RuleError('nothing_to_declare');
     return { ...state, vulnerable: null };
@@ -335,7 +365,9 @@ function project(state: RenkState, player: string, version: number): RenkView {
     legal.push(state.vulnerable === seat ? 'declare' : 'catch');
   }
   if (active) {
-    if (state.pending) {
+    if (state.swapPending !== undefined && state.swapPending !== null) {
+      legal.push('chooseSwap');
+    } else if (state.pending) {
       legal.push('accept');
       if (state.pending.kind === 'wild4') legal.push('challenge');
     } else if (state.color === null) {
@@ -350,6 +382,9 @@ function project(state: RenkState, player: string, version: number): RenkView {
 
   return {
     kind: 'renk',
+    sevenZero: state.sevenZero === true,
+    swapPending: state.swapPending !== undefined && state.swapPending !== null
+      ? {actor:state.players[state.swapPending], targets:state.players.filter((_,i) => i !== state.swapPending)} : null,
     version,
     rule: state.teams ? partnershipRule : classicRule,
     turn: state.players[state.turn],
@@ -400,6 +435,11 @@ function botPlay(state: RenkState): CardAction | null {
 
 function timeout(state: RenkState): CardAction | null {
   if (state.roundResult) return null;
+  if (state.swapPending !== undefined && state.swapPending !== null) {
+    const targets = state.players.map((player,seat) => ({player,seat})).filter(({seat}) => seat !== state.swapPending);
+    targets.sort((a,b) => state.hands[a.seat].length - state.hands[b.seat].length || a.seat - b.seat);
+    return {type:'chooseSwap', player:targets[0].player};
+  }
   if (state.pending) return { type: 'accept' };
   if (state.color === null) return { type: 'chooseColor', color: preferredColor(state.hands[state.turn]) };
   if (state.drawn) return { type: 'pass' };
@@ -408,7 +448,7 @@ function timeout(state: RenkState): CardAction | null {
 }
 
 function bot(state: RenkState): CardAction | null {
-  if (state.roundResult || state.pending || state.color === null) return timeout(state);
+  if (state.roundResult || state.pending || state.swapPending != null || state.color === null) return timeout(state);
   return botPlay(state) ?? timeout(state);
 }
 

@@ -11,6 +11,8 @@ import { FriendsPanel } from './FriendsPanel'
 import { Dialog } from './Dialog'
 import { clearRoomInvitation, readRoomInvitation, rememberRoomInvitation } from './room-invite'
 import { BrowserMessageSetting, useDirectAlerts } from './DirectNotification'
+import {LiveTablePreference} from './LiveTablePreference'
+const LiveTableNotice=lazy(()=>import('./LiveTableNotice').then(module=>({default:module.LiveTableNotice})))
 import { FollowInbox, FollowToast, FollowingList } from './FollowNotifications'
 import { Landing, type PlayMethod } from './Landing'
 import { GameSetup, JoinForm, Queue, languageNames } from './Lobby'
@@ -100,6 +102,8 @@ export function App() {
   const visited = useRef(false)
   const { session, connected, connection, rtt, expired, transportLoadFailed, direct, directNotice, invite, setInvite, clockOffset, lobby, friendActivity, setFriendActivity } = useConnection(profile)
   const room = session?.room
+  const [discoveryLoaded,setDiscoveryLoaded]=useState(false)
+  useEffect(()=>{if(room?.practice)setDiscoveryLoaded(true)},[room?.practice])
   currentRoomId.current = room?.id
   const activityFriend = session?.friendActivityEnabled && friendActivity
     ? session.friends.find(({ id }) => id === friendActivity.player) : undefined
@@ -479,7 +483,7 @@ export function App() {
 
   async function findNew() {
     if (!room) return
-    const options: QueueOptions = { game: room.game, mode: room.mode, capacity: room.capacity, chat: room.chat, challenges: room.challenges, language: room.language, length: room.length, beginner: room.beginner }
+    const options: QueueOptions = { game: room.game, mode: room.mode, capacity: room.capacity, sevenZero:room.sevenZero, kelime:room.kelime, chat: room.chat, challenges: room.challenges, language: room.language, length: room.length, beginner: room.beginner }
     if (await sendCommand({ type: 'room.leave' }).then(({ ok }) => ok)) {
       await send({ type: 'queue.join', ...options })
     }
@@ -528,6 +532,7 @@ export function App() {
           </div>
         </div>
       </header>
+      {session && discoveryLoaded && <Suspense fallback={null}><LiveTableNotice key={session.profile.id} session={session} connected={connected} suppressed={Boolean(modal || confirmingLeave || gameplayState==='sending' || gameplayState==='synchronizing')} join={roomId=>send({type:'room.public.join',roomId})}/></Suspense>}
       {dmAlert}
       {session && <FollowToast key={session.profile.id} notices={session.followNotifications} enabled={connected && room?.status !== 'playing' && !modal}
         command={send} openProfile={player => show({kind:'contact', player})}/>}
@@ -706,6 +711,7 @@ export function App() {
               </label>
               <p className="muted" id="friend-activity-description">{t('friendActivityDescription')}</p>
             </div>
+            {session && <LiveTablePreference key={session.profile.id} player={session.profile.id}/>}
             <BrowserMessageSetting/>
           </aside>
           <section className="social-thread" aria-label={t('directMessage')} tabIndex={-1} ref={modal.kind === 'direct' ? socialFocus : undefined}>

@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {kelime, normalizeAnswer, forfeitKelime} from './index';
-import {kelimeQuestions} from './catalog';
+import {activeKelimeQuestions,supportsKelimePlayers,kelimeQuestions} from './catalog';
 const config = (count = 4) => ({players:Array.from({length:count}, (_, i) => `p${i}`), teams:false, length:'quick' as const, kelime:{lives:3, turnSeconds:10 as const, difficulty:'mixed' as const}});
 const random = () => 0;
 const answer = (state: ReturnType<typeof kelime.start>, index = 0) => kelimeQuestions.find(q => q.id === state.questionId)!.answers.filter(a => !state.used.some(u => u.id === a.id))[index]!.text;
@@ -108,6 +108,34 @@ describe('Kelime survival', () => {
   const after=forfeitKelime(state,'p0',random);
   expect(after.lives.p0).toBe(0);expect(after.eliminated).toEqual(['p0']);expect(after.turn).not.toBe('p0');
   expect(forfeitKelime(after,'p0',random)).toEqual(after);
+ });
+ it('selects finite pools only for supported seats and keeps two-cycle play',()=>{
+  const finite=activeKelimeQuestions.find(q=>q.id==='party-hayao-filmleri')!;
+  expect(supportsKelimePlayers(finite,2)).toBe(true);
+  expect(supportsKelimePlayers(finite,10)).toBe(false);
+  for(const count of [2,4,6,10]) {
+   const eligible=activeKelimeQuestions.filter(q=>supportsKelimePlayers(q,count));
+   for(let choice=0;choice<eligible.length;choice++) {
+    let draws=0;
+    const state=kelime.start(config(count),limit=>draws++===0?0:Math.min(choice,limit-1));
+    expect(supportsKelimePlayers(kelimeQuestions.find(q=>q.id===state.questionId)!,count)).toBe(true);
+   }
+  }
+  const eligible=activeKelimeQuestions.filter(q=>supportsKelimePlayers(q,2));
+  let draws=0;
+  let state=kelime.start(config(2),limit=>draws++===0?0:Math.min(eligible.indexOf(finite),limit-1));
+  expect(state.questionId).toBe(finite.id);
+  for(let i=0;i<4;i++) state=kelime.apply(state,state.turn,{type:'kelime.answer',text:answer(state)},random);
+  expect(state.questionId).not.toBe(finite.id);
+ });
+ it('accepts franchise alternate names once per canonical answer',()=>{
+  let state=kelime.start(config(2),random);
+  state={...state,questionId:'party-titan-kadrosu',questionHistory:['party-titan-kadrosu']};
+  state=kelime.apply(state,state.turn,{type:'kelime.answer',text:'Eren Jaeger'},random);
+  expect(state.used.at(-1)?.text).toBe('Eren Yeager');
+  expect(()=>kelime.apply(state,state.turn,{type:'kelime.answer',text:'eren'},random)).toThrow('kelime_duplicate');
+  expect(normalizeAnswer('aşkım')).toBe('askim');
+  expect(normalizeAnswer('çiçeğim')).toBe('cicegim');
  });
  it('does not reveal the catalog through player projection', () => {
   const state=kelime.start(config(),random);

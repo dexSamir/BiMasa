@@ -657,7 +657,7 @@ export default function Table({ room, player, friends, requests, language, comma
   </Dialog>
 
   if (!active) return <main id="main" className="site-main table-main">
-    {wrap(<div><WaitingRoom room={room} profile={player} command={(value) => { void command(value) }} busy={busy} transition={lobbyTransition} openPlayer={openPlayer} clockOffset={clockOffset} embedded/>
+    {wrap(<div><WaitingRoom room={room} profile={player} command={command} busy={busy} transition={lobbyTransition} openPlayer={openPlayer} clockOffset={clockOffset} embedded/>
       {room.socialMoments && <Prompts room={room} player={player.id} kind="icebreaker" language={language} command={command} chat={openChat} isHost={room.host === player.id}/>}
     </div>)}
     {playerMenu}{authorProfile}

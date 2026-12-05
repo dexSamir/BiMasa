@@ -1,7 +1,7 @@
 import type { GameAction, GameView, MatchLength, KelimeSettings } from '@bimasa/shared';
 
 export type Random = (upperExclusive: number) => number;
-export type GameConfig = { players: string[]; length: MatchLength; teams: boolean; kelime?: KelimeSettings; recentQuestions?: readonly string[]; recentSituations?: readonly string[]; recentMemes?: readonly string[] };
+export type GameConfig = { sevenZero?: boolean; players: string[]; length: MatchLength; teams: boolean; kelime?: KelimeSettings; recentQuestions?: readonly string[]; recentSituations?: readonly string[]; recentMemes?: readonly string[] };
 
 export interface GamePlugin<State, View extends GameView> {
   readonly ruleVersion: string;

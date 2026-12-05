@@ -265,3 +265,14 @@
 .uno-color-dialog { width: min(360px, calc(100% - 24px)); }
 .uno-color-dialog .color-option { min-height: 56px; border-radius: 12px; font-size: 15px; font-weight: 800; }
 .uno-color-dialog .dialog-header h2 { font-size: 22px; }
+
+.uno-swap-picker { display:grid; gap:8px; padding:12px; border-radius:14px; background:var(--surface); }
+.uno-swap-targets { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:8px; }
+.uno-swap-targets .button { justify-content:flex-start; min-height:56px; text-align:left; }
+.uno-swap-targets .button > span { min-width:0; display:grid; gap:2px; }
+.uno-swap-targets strong { overflow:hidden; text-overflow:ellipsis; }
+.uno-swap-targets small { font-weight:500; }
+.uno-transfer-receipt { display:flex; align-items:center; gap:10px; padding:8px 12px; font-size:13px; border-radius:12px; background:var(--surface); }
+.uno-transfer-receipt small { display:block; }
+.uno-transfer-mark { display:flex; align-items:center; gap:6px; font-size:24px; }
+.uno-transfer-mark .uno-back { display:block; width:18px; height:26px; border-radius:4px; }

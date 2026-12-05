@@ -203,11 +203,13 @@ export async function createServer(options: ServerOptions) {
   let lobby = rooms.publicTables();
   let lobbyStamp = JSON.stringify(lobby);
   let practiceOffers = new Set<string>();
+  const discoveryStamps=new Map<string,string>();
   let sessionSequence = 0;
   const publish = (audience: Iterable<string> = clients.keys()) => {
     const nextLobby = rooms.publicTables();
     const nextStamp = JSON.stringify(nextLobby);
-    if (nextStamp !== lobbyStamp) {
+    const lobbyChanged=nextStamp !== lobbyStamp;
+    if (lobbyChanged) {
       lobby = nextLobby;
       lobbyStamp = nextStamp;
       for (const [id, sockets] of clients) {
@@ -222,6 +224,14 @@ export async function createServer(options: ServerOptions) {
     }
     const offers = new Set([...rooms.practiceSearches.keys()].filter(id => rooms.practiceMatchAvailable(id)));
     const recipients = new Set(audience);
+    // Compare filtered discovery independently of the homepage's capped lobby.
+    // This also catches a same-game room outside that list and block changes.
+    for (const id of clients.keys()) {
+      if (!rooms.roomFor(id)?.practice) {discoveryStamps.delete(id);continue;}
+      const stamp=JSON.stringify(rooms.liveTables(id));
+      if (discoveryStamps.get(id)!==stamp) {discoveryStamps.set(id,stamp);recipients.add(id);}
+    }
+    for (const id of discoveryStamps.keys()) if (!clients.has(id)) discoveryStamps.delete(id);
     for (const id of offers) if (!practiceOffers.has(id)) recipients.add(id);
     for (const id of practiceOffers) if (!offers.has(id)) recipients.add(id);
     practiceOffers = offers;

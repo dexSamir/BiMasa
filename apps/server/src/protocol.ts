@@ -13,6 +13,7 @@ const promptId = z.number().int().min(0).max(prompts.length - 1);
 const color = z.enum(['red', 'yellow', 'green', 'blue']);
 const challengeAnswer = {type: z.literal('challenge.answer'), matchId: sid, challengeId: sid};
 const options = {
+  sevenZero: z.boolean().optional(),
   game: z.enum(gameIds),
   mode: z.enum(['duel', 'trio', 'classic', 'teams']),
   capacity: z.number().int().min(2).max(10).optional(),
@@ -28,6 +29,7 @@ const gameAction = z.union([
   z.object({type:z.literal('kelime.skip')}),
   z.object({type: z.literal('play'), id: z.string().min(1).max(64), color: color.optional(), declare: z.boolean().optional()}),
   z.object({type: z.literal('chooseColor'), color}),
+  z.object({type: z.literal('chooseSwap'), player: sid}),
   z.object({type: z.enum(['draw', 'pass', 'declare', 'catch', 'accept', 'challenge', 'take', 'indicator'])}),
   z.object({type: z.enum(['discard', 'finish']), id: z.string().min(1).max(64)}),
   z.object({type: z.literal('goygoy.submit'), card: z.string().min(1).max(64)}),
@@ -44,6 +46,7 @@ export const commandSchema = z.union([
   z.object({type: z.literal('queue.practice'), keepSearching: z.boolean()}),
   z.object({type: z.enum(['queue.resume', 'queue.standard'])}),
   z.object({type: z.literal('room.public.join'), roomId: sid}),
+  z.object({type: z.literal('room.settings'), roomId: sid, revision:z.number().int().nonnegative(), options:z.strictObject(options)}),
   z.object({type: z.enum(['queue.cancel', 'room.leave', 'room.ready', 'room.start', 'room.bot.add', 'room.bot.fill', 'room.rematch', 'room.next', 'chat.typing', 'prompt.dismiss', 'prompt.clear', 'room.continue', 'room.requeue', 'room.stay'])}),
   z.object({type: z.literal('room.switch'), game: z.enum(gameIds), stay: z.boolean().optional(), poll: z.number().int().positive().optional()}),
   z.object({type: z.literal('goygoy.report'), card: z.string().regex(/^[a-z0-9-]{1,64}$/)}),

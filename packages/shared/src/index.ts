@@ -40,6 +40,7 @@ export type MatchLength = 'quick' | 'standard' | 'extended';
 export type KelimeSettings = {lives: number; turnSeconds: 5 | 10 | 15 | 20 | 30; difficulty: 'easy' | 'medium' | 'hard' | 'mixed'};
 export const defaultKelimeSettings: KelimeSettings = {lives:3, turnSeconds:20, difficulty:'mixed'};
 export type QueueOptions = {
+  sevenZero?: boolean;
   kelime?: KelimeSettings;
   game: GameId;
   mode: ModeId;
@@ -182,6 +183,7 @@ export type CompletedTableResult = { game: GameId; version: number; result: Game
 export type CardAction =
   | {type:'play'; id:string; color?:Color; declare?:boolean}
   | {type:'chooseColor'; color:Color}
+  | {type:'chooseSwap'; player:string}
   | {type:'draw'|'pass'|'declare'|'catch'|'accept'|'challenge'};
 export type TileAction = {type:'draw'|'take'} | {type:'discard'|'finish'; id:string} | {type:'indicator'};
 export type GoygoyRating = {entry: string; rating: number | null};
@@ -206,6 +208,7 @@ export type TableMove = {
   direction?: 1 | -1;
   card?: Pick<Card, 'kind' | 'color' | 'number'>;
   declared?: boolean;
+  handTransfer?: {kind: 'swap' | 'rotate'; players: string[]; direction: 1 | -1};
   kelimeTimeout?: true;
   completed?: boolean;
 };
@@ -225,6 +228,8 @@ type GameBase = {
 };
 export type RenkView = GameBase & {
   kind: 'renk';
+  sevenZero?: boolean;
+  swapPending?: {actor:string; targets:string[]} | null;
   moves?: TableMove[];
   hand: Card[];
   top: Card;
@@ -296,6 +301,7 @@ export type SpectatorView = {
     {question:string; cycle:1|2; lives:Record<string,number>; used:string[]};
 };
 export type RoomView = QueueOptions & {
+  settingsRevision?: number;
   directChallenge?: boolean;
   id: string;
   code: string | null;
@@ -349,6 +355,7 @@ export type SessionView = {
   online: number;
   queue: (QueueOptions & { since: number }) | null;
   practiceSearch?: { available: boolean };
+  liveTables?: PublicTable[];
   friendActivityEnabled?: boolean;
   room: RoomView | null;
   friends: Friend[];
@@ -364,6 +371,7 @@ export type Command =
   | { type: 'queue.practice'; keepSearching: boolean }
   | { type: 'queue.resume' | 'queue.standard' }
   | { type: 'room.public.join'; roomId: string }
+  | { type: 'room.settings'; roomId: string; revision: number; options: QueueOptions }
   | { type: 'room.bot.remove'; bot: string }
   | { type: 'room.challenges' | 'friend.activity'; enabled: boolean }
   | { type: 'room.spectators'; roomId: string; enabled: boolean }

@@ -1,4 +1,8 @@
 export const goygoyCopy = {
+  goygoyLastRound: ['Beklerken · Önceki tur', 'Gözləyərkən · Öncəki tur', 'While you wait · Last round'],
+  goygoyCopyMoment: ['Anı kopyala', 'Anı kopyala', 'Copy moment'],
+  goygoyMomentCopied: ['An kopyalandı', 'An kopyalandı', 'Moment copied'],
+  goygoyCopyManually: ['Bu anı kopyala', 'Bu anı kopyala', 'Copy this moment'],
   goygoyCanVote: ['Oy verebilirsin', 'Səs verə bilərsən', 'Eligible for your vote'],
   goygoyVoteLocked: ['Oyun kilitli', 'Səsin kilidlənib', 'Vote locked'],
   goygoyNewSituation: ['Yeni durum', 'Yeni vəziyyət', 'New situation'],

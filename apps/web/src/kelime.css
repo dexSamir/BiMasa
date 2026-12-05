@@ -94,3 +94,18 @@
  .kelime-game * { scroll-behavior:auto; }
  .kelime-center,.kelime-round .turn-time::after { transition:none; }
 }
+
+.kelime-match-context { display:flex; justify-content:space-between; gap:12px; color:var(--muted); font-size:11px; margin:0 0 10px; }
+.kelime-match-context>span:first-child { display:inline-flex; align-items:center; gap:4px; color:var(--text); }
+.kelime-answer>span { min-width:0; overflow-wrap:anywhere; }
+.kelime-answer small { display:block; color:var(--muted); font-size:9px; line-height:1.4; }
+.kelime-answer[data-latest] { border-color:var(--accent); }
+.kelime-answer.is-mine small { color:var(--accent); }
+.kelime-accepted { min-height:24px; margin:2px 0; color:var(--accent); font-size:11px; overflow-wrap:anywhere; }
+.kelime-accepted>span { display:flex; align-items:center; gap:5px; }
+.kelime-accepted svg { flex-shrink:0; }
+.kelime-draft-hint { min-height:44px; display:flex; align-items:center; margin:4px 0; color:var(--muted); font-size:11px; line-height:1.5; }
+@media(max-height:540px) and (orientation:landscape) and (min-width:600px) {
+ .kelime-match-context,.kelime-accepted { grid-column:1; }
+ .kelime-composer,.kelime-wait { grid-row:2/8; }
+}

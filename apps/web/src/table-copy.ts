@@ -1,4 +1,15 @@
 export const tableCopy = {
+  watchMove_chooseSwap: ['eller değişti', 'əllər dəyişdi', 'swapped hands'],
+  sevenZeroChoose: ['Elini değiştireceğin oyuncuyu seç', 'Əlini dəyişəcəyin oyunçunu seç', 'Choose a player to swap hands with'],
+  sevenZeroWaiting: ['{{name}} el değiştireceği oyuncuyu seçiyor.', '{{name}} əl dəyişəcəyi oyunçunu seçir.', '{{name}} is choosing a player to swap with.'],
+  sevenZeroTimeout: ['10 saniye içinde seçmezsen en az kartlı oyuncu seçilir.', '10 saniyə ərzində seçməsən, ən az kartlı oyunçu seçilir.', 'After 10 seconds, the player with the fewest cards is selected.'],
+  sevenZeroSwap: ['{{name}} ve {{target}} ellerini değiştirdi.', '{{name}} və {{target}} əllərini dəyişdi.', '{{name}} and {{target}} swapped hands.'],
+  sevenZeroRotate: ['Tüm eller oyun yönünde değişti.', 'Bütün əllər oyun istiqamətində dəyişdi.', 'All hands moved in the direction of play.'],
+  sevenZeroCount: ['{{count}} kart', '{{count}} kart', '{{count}} cards'],
+  sevenZeroSelect: ['{{name}} ile el değiştir', '{{name}} ilə əl dəyiş', 'Swap hands with {{name}}'],
+  swap_pending: ['Önce el değiştireceğin oyuncuyu seç.', 'Əvvəlcə əl dəyişəcəyin oyunçunu seç.', 'Choose your swap target first.'],
+  invalid_swap_target: ['Başka bir oyuncu seç.', 'Başqa oyunçu seç.', 'Choose another player.'],
+
   momentTitle: ['Sohbet başlat', 'Söhbət başlat', 'Start a conversation'],
   momentQuickAnswers: ['Hazır cevaplar', 'Hazır cavablar', 'Quick answers'],
   momentAnswerEmoji: ['Cevaba emoji ekle', 'Cavaba emoji əlavə et', 'Add emoji to answer'],

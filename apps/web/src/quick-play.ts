@@ -21,7 +21,8 @@ export function quickOptions(game?: GameId, setupLanguage?: Language): QueueOpti
         (selected !== 'okey' || saved.mode === 'classic' || saved.mode === 'teams') &&
         languages.includes(saved.language) && typeof saved.chat === 'boolean' &&
         (saved.length === 'quick' || saved.length === 'standard' || selected === 'goygoy' && saved.length === 'extended') &&
-        (saved.beginner === undefined || typeof saved.beginner === 'boolean')) {
+        (saved.beginner === undefined || typeof saved.beginner === 'boolean') &&
+        (saved.sevenZero === undefined || typeof saved.sevenZero === 'boolean' && (selected === 'renk' || !saved.sevenZero))) {
       const capacity = saved.capacity ?? seatCount[saved.mode]
       if (Number.isInteger(capacity) && capacity >= 2 && capacity <= 10 &&
           (selected !== 'goygoy' || capacity >= goygoyMinPlayers && capacity <= goygoyMaxPlayers &&
