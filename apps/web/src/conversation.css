@@ -120,40 +120,38 @@
 .block-confirmation .actions { justify-content: flex-end; }
 .block-confirmation .button.danger { background: #a52d3d; border-color: #a52d3d; color: white; }
 
-/* Controls stay inside each bubble so neither transcript edges nor narrow screens clip them. */
-.modern-conversation .chat-message { overflow: visible; }
+/* Reserve a small lane next to bubbles for quick actions. No floating toolbar box. */
+.modern-conversation .chat-log .chat-message { overflow:visible; max-width:calc(100% - 108px); }
+.modern-conversation .chat-log .chat-message.mine { max-width:calc(100% - 78px); }
 .modern-conversation .message-hover-tools {
-  position: absolute; z-index: 3; inset-block-start: -34px; inset-inline-end: 0;
-  display: flex; align-items: center; gap: 1px; padding: 2px;
-  border: 1px solid var(--border); border-radius: 12px; background: var(--panel);
-  box-shadow: 0 3px 12px #0002; opacity: 0; pointer-events: none;
+  position:absolute; z-index:3; top:0; left:100%;
+  display:flex; align-items:center; gap:0; padding:0 4px;
+  border:0; background:transparent; box-shadow:none; opacity:0; pointer-events:none;
 }
-.modern-conversation .message-hover-tools .icon-button { width: 32px; min-width: 32px; height: 32px; min-height: 32px; color: var(--text); border-radius: 9px; }
-.modern-conversation .chat-message:is(:hover, :focus-within, [data-actions-open]) .message-hover-tools { opacity: 1; pointer-events: auto; }
-.modern-conversation .chat-message[data-actions-open] .message-hover-tools { visibility: hidden; }
-.modern-conversation .chat-message[data-actions-open] { outline: 2px solid var(--chat-accent, var(--accent)); outline-offset: 2px; }
+.modern-conversation .chat-message.mine .message-hover-tools { left:auto; right:100%; }
+.modern-conversation .message-hover-tools .icon-button { width:32px; min-width:32px; height:36px; min-height:36px; padding:0; color:color-mix(in srgb,var(--chat-text,var(--text)) 65%,var(--chat-bg,var(--bg))); background:transparent; border:0; border-radius:6px; }
+.modern-conversation .message-hover-tools .icon-button:hover { color:var(--chat-text,var(--text)); background:color-mix(in srgb,var(--chat-text,var(--text)) 6%,transparent); }
+.modern-conversation .chat-message:is(:hover,:focus-within,[data-actions-open]) .message-hover-tools { opacity:1; pointer-events:auto; }
+.modern-conversation .chat-message[data-actions-open] { outline:1px solid color-mix(in srgb,var(--chat-text,var(--text)) 35%,transparent); outline-offset:2px; }
 .message-reaction-popover {
-  position: fixed; z-index: 100; display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
-  width: max-content; max-width: calc(100dvw - 16px); padding: 5px; border: 1px solid var(--border); border-radius: 17px;
-  color: var(--text); background: var(--panel); box-shadow: 0 8px 30px #0003;
-  transform-origin: bottom center;
+  position:fixed; z-index:100; display:flex; flex-wrap:wrap; align-items:center; gap:4px;
+  width:max-content; max-width:calc(100dvw - 16px); padding:5px; border:1px solid var(--border); border-radius:12px;
+  color:var(--text); background:var(--surface); box-shadow:0 8px 30px #0002; transform-origin:bottom center;
 }
-.message-reaction-options { display: flex; }
-.message-reaction-options button { width: 44px; height: 44px; border-radius: 12px; font-size: 23px; }
-.message-reaction-options button[aria-pressed=true] { background: var(--surface); box-shadow: inset 0 0 0 1px var(--accent); }
-.message-popover-reply { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; padding: 0 10px; border-radius: 12px; }
-.message-reaction-popover button:hover { background: var(--surface); }
-.message-reaction-popover button:focus-visible, .message-hover-tools button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-@media (hover: none), (pointer: coarse) {
-  .modern-conversation .message-hover-tools { position: static; opacity: 1; pointer-events: auto; justify-content: flex-end; width: fit-content; margin-inline-start: auto; padding: 0 3px; border: 0; background: transparent; box-shadow: none; }
-  .modern-conversation .message-hover-tools .icon-button { width: 44px; min-width: 44px; height: 44px; }
+.message-reaction-options { display:flex; }
+.message-reaction-options button { width:44px; height:44px; border-radius:8px; font-size:23px; }
+.message-reaction-options button[aria-pressed=true] { background:var(--panel); box-shadow:inset 0 0 0 1px var(--muted); }
+.message-popover-reply { display:flex; align-items:center; justify-content:center; gap:5px; min-height:44px; padding:0 10px; border-radius:8px; color:var(--muted); }
+.message-reaction-popover button:hover { background:var(--panel); }
+.message-reaction-popover button:focus-visible,.message-hover-tools button:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+@media (hover:none), (pointer:coarse) {
+ .modern-conversation .chat-log .chat-message { max-width:calc(100% - 128px); }
+ .modern-conversation .chat-log .chat-message.mine { max-width:calc(100% - 98px); }
+ .modern-conversation .message-hover-tools { opacity:1; pointer-events:auto; }
+ .modern-conversation .message-hover-tools .icon-button { width:44px; min-width:44px; height:44px; min-height:44px; }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .modern-conversation .message-hover-tools { transition: opacity 100ms ease-out; }
-}
-@media (hover: hover) and (pointer: fine) {
-  .modern-conversation .chat-log:has(.chat-message) { padding-block-start: 42px; }
-  .modern-conversation .chat-message:not(.mine) .message-hover-tools { inset-inline-start: 0; inset-inline-end: auto; }
+@media (prefers-reduced-motion:no-preference) {
+ .modern-conversation .message-hover-tools { transition:opacity 100ms ease-out; }
 }
 @media (pointer: fine) {
   .modern-conversation .reaction-row button { width: auto; min-width: 32px; height: 28px; min-height: 28px; padding: 2px 7px; }

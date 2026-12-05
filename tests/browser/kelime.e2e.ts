@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import {confirmAge,english,fitsViewport,WireSession} from './helpers';
+import {addRenkPlayer,confirmAge,english,fitsViewport,WireSession} from './helpers';
 import {kelimeQuestions} from '../../packages/game-kelime/src/catalog';
 import type {KelimeView} from '@bimasa/shared';
 
@@ -33,6 +33,26 @@ test('independent guests share a two-cycle category, reconnect, and use the mobi
    const active=pages[index]!;
    await expect(active.getByRole('textbox',{name:'Your answer',exact:true})).toBeVisible();
    await expect(pages[1-index]!.getByRole('textbox',{name:'Your answer',exact:true})).toHaveCount(0);
+   if(i<2){
+    const field=active.getByRole('textbox',{name:'Your answer',exact:true});
+    const deadline=wires[index]!.view.room!.deadline;
+    await field.fill(i===0?'a deliberately unrelated answer':current.used[0]!.text);
+    await field.press('Enter');
+    await expect(active.locator('#kelime-error')).toHaveText(i===0?'That answer was not accepted. Try again.':'That answer has already been used.');
+    await expect(field).toHaveAttribute('aria-invalid','true');
+    await expect(field).toBeFocused();
+    expect(wires[index]!.view.room!.deadline).toBe(deadline);
+    expect((wires[index]!.view.room!.board as KelimeView).lives).toEqual(current.lives);
+    if(i===0) {
+     await active.screenshot({path:'/tmp/bimasa-kelime-rejected.png',fullPage:true});
+     // The same rejection must work repeatedly, keeping the field editable.
+     await active.waitForTimeout(450); // Server permits a retry every 400ms.
+     await field.press('Enter');
+     await expect(field).toBeEnabled();
+     await expect(active.locator('#kelime-error')).toBeVisible();
+    }
+    await active.waitForTimeout(450); // Respect the authoritative retry interval.
+   }
    const answer=kelimeQuestions.find(q=>q.id===question)!.answers.find(a=>!current.used.some(u=>u.id===a.id))!;
    if(i===0) await active.setViewportSize({width:390,height:500});
    await active.getByRole('textbox',{name:'Your answer',exact:true}).fill(answer.text);
@@ -53,6 +73,48 @@ test('independent guests share a two-cycle category, reconnect, and use the mobi
   await pages[0]!.setViewportSize({width:844,height:390});await fitsViewport(pages[0]!);
   await pages[0]!.screenshot({path:'/tmp/bimasa-kelime-landscape.png',fullPage:true});
  }finally{wires.forEach(w=>w.close());await Promise.all(contexts.map(c=>c.close()));}
+});
+
+test('timeout, category exclusion and elimination remain distinct on the board',async({browser,baseURL})=>{
+ const players:Awaited<ReturnType<typeof addRenkPlayer>>[]=[];
+ try{
+  for(const name of ['Life One','Life Two','Life Three']) players.push(await addRenkPlayer(browser,baseURL!,name));
+  for(const {page} of players) await page.getByRole('dialog',{name:'Take a seat'}).getByRole('button',{name:'Close'}).click();
+  const host=players[0]!;
+  expect(await host.wire.command({type:'room.create',game:'kelime',mode:'classic',capacity:3,chat:true,language:'en',kelime:{lives:2,turnSeconds:5,difficulty:'mixed'}})).toEqual({ok:true});
+  for(const p of players.slice(1)) expect(await p.wire.command({type:'room.join',code:host.wire.view.room!.code!})).toEqual({ok:true});
+  expect(await host.wire.command({type:'room.start'})).toEqual({ok:true});
+  for(const p of players) expect(await p.wire.command({type:'room.ready'})).toEqual({ok:true});
+  await Promise.all(players.map(p=>p.wire.wait(s=>s.room?.board?.kind==='kelime')));
+  const board=()=>host.wire.view.room!.board as KelimeView;
+  const first=board().turn;
+  const timedOut=players.find(p=>p.wire.view.profile.id===first)!;
+  await timedOut.wire.wait(s=>(s.room?.board as KelimeView)?.lives[first]===1);
+  await expect(timedOut.page.locator('.kelime-life-loss')).toContainText('ran out of time and lost one life');
+  await expect(timedOut.page.locator('.kelime-wait')).toContainText('You return next question');
+  await expect(timedOut.page.locator(`[data-seat-id="${first}"]`)).toHaveClass(/seat-excluded/);
+  const skip=async()=>{
+   const current=board();
+   const p=players.find(p=>p.wire.view.profile.id===current.turn)!;
+   expect(await p.wire.command({type:'game.action',roomId:p.wire.view.room!.id,version:current.version,actionId:crypto.randomUUID(),action:{type:'kelime.skip'}})).toEqual({ok:true});
+   await Promise.all(players.map(p=>p.wire.wait(s=>(s.room?.board?.version??0)>current.version)));
+  };
+  await host.wire.wait(s=>(s.room?.board as KelimeView)?.lives[first]===1);
+  const question=board().question.id;
+  await skip();
+  expect(board().question.id).not.toBe(question);
+  await expect(host.page.locator('.kelime-question')).toContainText('New category');
+  await expect(host.page.locator('.kelime-life-loss')).toContainText('Back in play for the new category');
+  // The rotating starter is the second player who lost a life above.
+  const second=board().turn;
+  expect(board().lives[second]).toBe(1);
+  await skip();
+  const eliminated=players.find(p=>p.wire.view.profile.id===second)!;
+  await expect(eliminated.page.locator('.kelime-wait')).toContainText('You are out of lives');
+  await expect(eliminated.page.locator(`[data-seat-id="${second}"]`)).toHaveClass(/seat-eliminated/);
+  await expect(host.page.locator('.kelime-life-loss')).toContainText('Eliminated');
+  await host.page.screenshot({path:'/tmp/bimasa-kelime-life-loss.png',fullPage:true});
+ }finally{for(const p of players){p.wire.close();await p.context.close();}}
 });
 
 test('ten-player practice renders every seat, life state and reduced motion without overflow',async({page})=>{

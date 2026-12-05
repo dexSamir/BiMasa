@@ -691,12 +691,10 @@ export function App() {
               <button className="quiet-button" onClick={()=>setInvite(null)}>{t('surveySkip')}</button>
             </section>}
             <FriendsPanel session={session} selected={modal.kind === 'direct' ? modal.player.id : undefined} command={send} openDirect={(player) => show({ kind: 'direct', player })} openProfile={(player) => show({ kind: 'contact', player })}/>
-            <details className="social-following"><summary>{t('followingTitle')}</summary>
             <FollowInbox notices={session?.followNotifications} command={send} openProfile={player => show({kind:'contact', player})}/>
             {session && <FollowingList viewer={session.profile.id}
               revision={session.followNotifications?.filter(notice => notice.following).map(notice => notice.id).join(',') ?? ''}
               openProfile={player => show({kind:'contact', player})}/>}
-            </details>
             <div className="browser-message-setting">
               <label className="checkbox-row">
                 <input type="checkbox" checked={session?.friendActivityEnabled === true} disabled={busy || !connected}

@@ -38,7 +38,7 @@ export function goygoyCardsNeeded(players: number, length: MatchLength) {
 export type ModeId = 'duel' | 'trio' | 'classic' | 'teams';
 export type MatchLength = 'quick' | 'standard' | 'extended';
 export type KelimeSettings = {lives: number; turnSeconds: 5 | 10 | 15 | 20 | 30; difficulty: 'easy' | 'medium' | 'hard' | 'mixed'};
-export const defaultKelimeSettings: KelimeSettings = {lives:3, turnSeconds:10, difficulty:'mixed'};
+export const defaultKelimeSettings: KelimeSettings = {lives:3, turnSeconds:20, difficulty:'mixed'};
 export type QueueOptions = {
   kelime?: KelimeSettings;
   game: GameId;

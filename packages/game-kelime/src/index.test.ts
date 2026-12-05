@@ -5,6 +5,14 @@ const config = (count = 4) => ({players:Array.from({length:count}, (_, i) => `p$
 const random = () => 0;
 const answer = (state: ReturnType<typeof kelime.start>, index = 0) => kelimeQuestions.find(q => q.id === state.questionId)!.answers.filter(a => !state.used.some(u => u.id === a.id))[index]!.text;
 describe('Kelime survival', () => {
+ it('uses a relaxed default and can resume a retired category', () => {
+  const state = kelime.start({players:['a','b'],teams:false,length:'quick'}, random);
+  expect(state.settings.turnSeconds).toBe(20);
+  const legacy = {...state, questionId:'kimyasal-elementler', questionHistory:['kimyasal-elementler']};
+  expect(kelime.project(legacy, legacy.turn, 1).question.id).toBe('kimyasal-elementler');
+  const next = kelime.apply(legacy, legacy.turn, {type:'kelime.answer',text:'Hidrojen'}, random);
+  expect(next.used.at(-1)?.text).toBe('Hidrojen');
+ });
  it('normalizes Turkish independently of keyboard and Unicode', () => {
   expect(normalizeAnswer('  İĞDE  çİçeĞİ  ')).toBe('igde cicegi');
   expect(normalizeAnswer('GÖZLÜK')).toBe('gozluk');

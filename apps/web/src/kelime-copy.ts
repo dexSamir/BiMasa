@@ -1,4 +1,10 @@
 export const kelimeCopy = {
+ kelimeBackInPlay:['Yeni kategoride tekrar oyunda','Yeni kateqoriyada yenidən oyunda','Back in play for the new category'],
+ kelimeOutSelf:['Bu kategoriyi kaçırıyorsun','Bu kateqoriyanı buraxırsan','You are out for this category'],
+ kelimeNewCategory:['Yeni kategori','Yeni kateqoriya','New category'],
+ kelimeOneCycleLeft:['Bu turdan sonra bir tur daha','Bu dövrdən sonra bir dövr də','One more cycle after this one'],
+ kelimeFinalCycle:['Son tur · ardından yeni kategori','Son dövr · sonra yeni kateqoriya','Final cycle · next category follows'],
+ kelimeOutThisCategory:['Bu kategoriyi kaçırıyor','Bu kateqoriyanı buraxır','Out for this category'],
  kelime:['Kelime Savaşı','Söz savaşı','Word Battle'],
  kelimePlayers:['2–10 oyuncu','2–10 oyunçu','2–10 players'],
  kelimeDesc:['Bir kategori, onlarca cevap. Sıran gelince yeni bir cevap bul, canlarını koru!','Bir kateqoriya, onlarla cavab. Yeni cavab tap, canlarını qoru!','One category, many answers. Take turns finding a new answer and protect your lives!'],
@@ -19,7 +25,7 @@ export const kelimeCopy = {
  kelimeExcludedHint:['Bir can kaybettin. Sonraki soruda yeniden katılacaksın.','Bir can itirdin. Növbəti sualda qayıdacaqsan.','You lost one life. You return next question.'],
  kelimeEliminatedHint:['Canların bitti. Masada kalıp sohbete devam edebilirsin.','Canların bitdi. Masada qalıb söhbət edə bilərsən.','You are out of lives. Stay at the table and keep chatting.'],
  kelimeLivesCount:['{{count}} can','{{count}} can','{{count}} lives'],kelimeRuleHint:['Her cevap farklı olmalı · Yanlış cevap süreyi yenilemez','Hər cavab fərqli olmalıdır · Yanlış cavab vaxtı yeniləmir','Each answer must be different · Wrong answers do not reset the timer'],
- kelime_wrong:['Bu cevap kategoriye uygun değil. Tekrar dene.','Bu cavab kateqoriyaya uyğun deyil. Yenidən sına.','That answer is not in this category. Try again.'],
+ kelime_wrong:['Bu cevap kabul edilmedi. Tekrar dene.','Bu cavab qəbul edilmədi. Yenidən sına.','That answer was not accepted. Try again.'],
  kelime_duplicate:['Bu cevap daha önce kullanıldı.','Bu cavab artıq işlənib.','That answer has already been used.'],
  'watchMove_kelime.answer':['cevap verdi','cavab verdi','answered'], 'watchMove_kelime.skip':['pas geçti','buraxdı','skipped'],
 };

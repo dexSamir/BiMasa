@@ -48,7 +48,7 @@ function freshMoves(board: GameView, previous: TableMotionFrame | null, firstDea
     .map(move => [move.version, move])).values()].sort((a, b) => a.version - b.version)
 }
 
-function Timer({ deadline, clockOffset = 0 }: { deadline: number | null; clockOffset?: number }) {
+function Timer({ deadline, clockOffset = 0, duration }: { deadline: number | null; clockOffset?: number; duration?: number }) {
   const { t } = useTranslation()
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -57,8 +57,8 @@ function Timer({ deadline, clockOffset = 0 }: { deadline: number | null; clockOf
     return () => window.clearInterval(interval)
   }, [deadline])
   if (!deadline) return null
-  const time = Math.max(0, Math.ceil((deadline - now - clockOffset) / 1000))
-  return <span className={`turn-time ${time <= 5 ? 'urgent' : ''}`} title={t('timeLeft', { count: time })} aria-label={t('timeLeft', { count: time })}><Clock3 size={16}/>{time}s</span>
+  const time = Math.min(duration ? duration / 1000 : Infinity, Math.max(0, Math.ceil((deadline - now - clockOffset) / 1000)))
+  return <span className={`turn-time ${time <= 5 ? 'urgent' : ''}`} style={duration ? {'--turn-progress':`${Math.min(100,Math.max(0,(deadline-now-clockOffset)/duration*100))}%`} as CSSProperties : undefined} title={t('timeLeft', { count: time })} aria-label={t('timeLeft', { count: time })}><Clock3 size={16}/>{time}s</span>
 }
 
 function roomTitle(result: GameResult | null | undefined, room: RoomView, t: TFunction) {
@@ -717,7 +717,7 @@ export default function Table({ room, player, friends, requests, language, comma
             aria-haspopup="dialog" onClick={event => openPlayer(seat, event.currentTarget)}><strong title={seat.nickname}>{seat.nickname}</strong></button>
             : <strong title={seat.nickname}>{seat.nickname}</strong>}
           {seatLabel && <small>{seatLabel}</small>}
-          {board?.kind === 'kelime' && <motion.small key={`${seat.id}:${board.lives[seat.id]}`} initial={false} animate={reduceMotion ? {opacity:1} : {opacity:[.5,1],scale:[.92,1]}} transition={{duration:.18}} className="kelime-lives" aria-label={t('kelimeLivesCount', {count:board.lives[seat.id] ?? 0})}>{'♥'.repeat(board.lives[seat.id] ?? 0) || t('kelimeEliminated')}{board.excluded.includes(seat.id) && !board.eliminated.includes(seat.id) && <span>{t('kelimeExcluded')}</span>}</motion.small>}
+          {board?.kind === 'kelime' && <motion.small key={`${seat.id}:${board.lives[seat.id]}`} initial={false} animate={reduceMotion ? {opacity:1} : {opacity:[.5,1],scale:[.92,1]}} transition={{duration:.18}} className="kelime-lives" aria-label={t('kelimeLivesCount', {count:board.lives[seat.id] ?? 0})}><span className="kelime-heart-row" aria-hidden="true">{'♥'.repeat(board.lives[seat.id] ?? 0)}<i>{'♡'.repeat(Math.max(0,(room.kelime?.lives ?? 3)-(board.lives[seat.id] ?? 0)))}</i></span><span>{t(board.eliminated.includes(seat.id) ? 'kelimeEliminated' : 'kelimeLivesCount',{count:board.lives[seat.id] ?? 0})}</span>{board.excluded.includes(seat.id) && !board.eliminated.includes(seat.id) && <span>{t('kelimeExcluded')}</span>}</motion.small>}
           {board?.kind === 'goygoy' && <small className="goygoy-seat-score">{t('goygoyPoints', {count:board.scores[seat.id] ?? 0})}</small>}
           {specialCues.some(cue => cue.effect === 'declare' && cue.target === seat.id) &&
             <span className="seat-effect" aria-label={t('motionDeclared')} title={t('motionDeclared')}><Flag size={14}/></span>}
@@ -790,7 +790,7 @@ export default function Table({ room, player, friends, requests, language, comma
         : board?.kind === 'goygoy' ? <GoygoyBoard key={room.id} board={board}
           room={room} player={player.id} action={gameAction} command={command} busy={gameplayBusy} seats={seats}
           timer={<Timer deadline={timerDeadline} clockOffset={clockOffset}/>}/>
-        : board?.kind === 'kelime' ? <KelimeBoard board={board} room={room} player={player.id} action={gameAction} busy={gameplayBusy} seats={seats} timer={<Timer deadline={timerDeadline} clockOffset={clockOffset}/>}/>
+        : board?.kind === 'kelime' ? <KelimeBoard board={board} room={room} player={player.id} action={gameAction} busy={gameplayBusy} error={gameplayState === 'rejected' ? gameplayError : ''} seats={seats} timer={<Timer deadline={timerDeadline} clockOffset={clockOffset} duration={room.turnDurationMs ?? 20_000}/>}/>
         : board && <>
           {board.kind === 'renk' ? <RenkBoard clockOffset={clockOffset} board={board} room={room} player={player.id} action={gameAction} busy={gameplayBusy || Boolean(presentingResult)} seats={seats} effect={effect}/>
             : <OkeyBoard key={room.rackKey ?? board.round} board={board} room={room} player={player.id} action={gameAction} busy={gameplayBusy} seats={seats}/>}

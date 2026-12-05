@@ -1,11 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { kelimeQuestions } from './catalog.js';
+import { kelimeQuestions, activeKelimeQuestions } from './catalog.js';
 
 // Deliberately independent of the game matcher: malformed catalog entries must
 // never depend on a permissive validator to appear unique.
 const key = (value: string): string => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').toLowerCase().trim().replace(/\s+/g, ' ');
 
 describe('Kelime Savaşı editorial catalog', () => {
+  it('selects everyday party topics while retaining legacy questions for snapshots', () => {
+    expect(activeKelimeQuestions.length).toBeGreaterThanOrEqual(75);
+    expect(activeKelimeQuestions.some(q => q.id === 'kimyasal-elementler')).toBe(false);
+    expect(kelimeQuestions.some(q => q.id === 'kimyasal-elementler')).toBe(true);
+    for (const id of ['ev-elektronigi', 'kafe-siparisleri', 'telefon-rehberi', 'okul-mekanlari', 'araba-parcalari', 'market-atistirmaliklari']) {
+      expect(activeKelimeQuestions.some(q => q.id === id), id).toBe(true);
+    }
+    for (const difficulty of ['easy', 'medium', 'hard']) {
+      expect(activeKelimeQuestions.filter(q => q.difficulty === difficulty).length).toBeGreaterThanOrEqual(25);
+    }
+  });
   it('has stable unique questions and real, distinct topics', () => {
     expect(kelimeQuestions.length).toBeGreaterThanOrEqual(75);
     expect(new Set(kelimeQuestions.map(({ id }) => id)).size).toBe(kelimeQuestions.length);

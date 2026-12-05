@@ -4,7 +4,7 @@ import './chat-theme.css'
 
 type Colors = readonly [background: string, incoming: string, outgoing: string, accent: string]
 const palettes: Record<ChatTheme['preset'], {dark: Colors; light: Colors}> = {
-  bimasa: {dark:['#151f18', '#23342b', '#344b35', '#c0e999'], light:['#f5f2e8', '#ffffff', '#dbebcb', '#416536']},
+  bimasa: {dark:['#191d1c', '#262c29', '#343c37', '#bdcbb9'], light:['#f2f2ee', '#ffffff', '#e3e7df', '#4c6049']},
   night: {dark:['#141b2b', '#232e46', '#30466f', '#9fc1ff'], light:['#edf1fa', '#ffffff', '#dce7ff', '#385ca0']},
   lavender: {dark:['#211b2c', '#332942', '#503a64', '#dbc0f3'], light:['#f5effb', '#fffcff', '#eadcfa', '#71458c']},
   sunset: {dark:['#281d1a', '#3b2c29', '#654139', '#ffc297'], light:['#fff1e7', '#fffcf8', '#ffded0', '#994e3b']},

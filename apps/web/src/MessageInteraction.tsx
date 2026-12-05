@@ -71,7 +71,7 @@ export function MessageInteraction({ children, onReply, onReact, onReport, conne
       const width = view?.width ?? window.innerWidth
       const height = view?.height ?? window.innerHeight
       setPosition({
-        left: Math.max(left + 8, Math.min(anchor.right - menu.width, left + width - menu.width - 8)),
+        left: Math.max(left + 8, Math.min(root.current?.classList.contains('mine') ? anchor.left : anchor.right - menu.width, left + width - menu.width - 8)),
         top: Math.max(top + 8, Math.min(anchor.top - menu.height - 6, top + height - menu.height - 8)),
       })
     }
@@ -130,7 +130,6 @@ export function MessageInteraction({ children, onReply, onReact, onReport, conne
     <div className="message-hover-tools" role="group" aria-label={t('messageActions')}>
       <button type="button" className="icon-button" title={t('reply')} aria-label={t('reply')} onClick={onReply}><Reply size={16}/></button>
       <button ref={reactButton} type="button" className="icon-button" title={t('react')} aria-label={t('react')} aria-expanded={open} aria-controls={open ? pickerId : undefined} aria-haspopup="dialog" onClick={show}><Smile size={16}/></button>
-      {onReport && <button type="button" className="icon-button message-report" title={t('reportMessage')} aria-label={t('reportMessage')} onClick={onReport}><Flag size={15}/></button>}
     </div>
     {createPortal(<AnimatePresence>{open && <motion.div ref={picker} id={pickerId} className="message-reaction-popover" role="dialog" aria-label={t('messageActions')}
       style={position} initial={{ opacity: 0, scale: reduceMotion ? 1 : .96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: reduceMotion ? 1 : .96 }} transition={{ type: 'spring', bounce: 0, duration: .18 }}
@@ -146,6 +145,7 @@ export function MessageInteraction({ children, onReply, onReact, onReport, conne
           }}>{reaction}</motion.button>)}
       </div>
       <button type="button" className="message-popover-reply" onClick={() => { close(); onReply() }}><Reply size={17}/>{t('reply')}</button>
+      {onReport && <button type="button" className="message-popover-reply message-report" onClick={() => { close(); onReport() }}><Flag size={15}/>{t('reportMessage')}</button>}
     </motion.div>}</AnimatePresence>, root.current?.closest('dialog') ?? document.body)}
   </article>
 }

@@ -1,6 +1,6 @@
 import {RuleError, type GameConfig, type GamePlugin, type Random} from '../../game-core/src/index';
 import {defaultKelimeSettings, type GameAction, type GameResult, type KelimeSettings, type KelimeView} from '../../shared/src/index';
-import {kelimeQuestions} from './catalog';
+import {activeKelimeQuestions, kelimeQuestions} from './catalog';
 
 export function normalizeAnswer(text: string) {
   return text.normalize('NFKC').replace(/[ıİI]/g, 'i').toLowerCase()
@@ -42,7 +42,7 @@ function newQuestion(state:KelimeState, random:Random):KelimeState {
   if (resolve(state)) return state;
   const playedTopics=new Set(state.questionHistory.map(id => questions.get(id)?.category));
   const relatedPlayed=new Set(state.questionHistory.flatMap(id=>[...(relatedQuestions.get(id) ?? [])]));
-  const playable=kelimeQuestions.filter(q => q.answers.length >= state.players.length*2 &&
+  const playable=activeKelimeQuestions.filter(q => q.answers.length >= state.players.length*2 &&
     (state.settings.difficulty==='mixed' || q.difficulty===state.settings.difficulty) &&
     !relatedPlayed.has(q.id) && !playedTopics.has(q.category));
   const recentlyRelated=new Set(state.recentQuestions.flatMap(id=>[...(relatedQuestions.get(id) ?? [])]));

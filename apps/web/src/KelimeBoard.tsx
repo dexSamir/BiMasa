@@ -1,43 +1,59 @@
-import {useRef, useState, type ReactNode} from 'react';
+import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {AnimatePresence, motion, useReducedMotion} from 'motion/react';
-import {ArrowRight, CornerDownRight, Heart, SkipForward} from 'lucide-react';
+import {ArrowRight, Check, CornerDownRight, Heart, ShieldAlert, SkipForward} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import type {GameAction, KelimeView, RoomView} from '@bimasa/shared';
 import './kelime.css';
 
-export default function KelimeBoard({board,room,player,action,busy,seats,timer}:{board:KelimeView; room:RoomView; player:string; action:(action:GameAction)=>Promise<boolean>; busy:boolean; seats:ReactNode; timer:ReactNode}) {
+export default function KelimeBoard({board,room,player,action,busy,seats,timer,error=''}:{board:KelimeView; room:RoomView; player:string; action:(action:GameAction)=>Promise<boolean>; busy:boolean; seats:ReactNode; timer:ReactNode; error?:string}) {
   const {t}=useTranslation();
   const reduce=useReducedMotion();
   const [text,setText]=useState('');
+  const [rejection,setRejection]=useState<{turn:string;round:number;attempt:number}|null>(null);
   const input=useRef<HTMLInputElement>(null);
   const active=board.legal.includes('kelime.answer');
   const eliminated=board.eliminated.includes(player);
   const excluded=board.excluded.includes(player);
   const who=room.players.find(seat=>seat.id===board.turn)?.nickname ?? '';
+  const rejected=active && !busy && rejection?.turn===board.turn && rejection.round===board.round;
+  const lostLife=board.move?.action==='kelime.skip';
+  const actor=room.players.find(seat=>seat.id===board.move?.actor)?.nickname ?? '';
+  const actorEliminated=board.eliminated.includes(board.move?.actor ?? '');
+  const actorExcluded=board.excluded.includes(board.move?.actor ?? '');
+  // Return keyboard focus after the server acknowledges a rejection or a new turn.
+  useEffect(()=>{if(active && !busy) input.current?.focus({preventScroll:true});},[active,busy,board.round,board.cycle]);
   const submit=async()=> {
     if(!active || !text.trim() || busy) return;
-    if(await action({type:'kelime.answer',text:text.trim()})) setText('');
-    else input.current?.focus();
+    if(await action({type:'kelime.answer',text:text.trim()})) {setText('');setRejection(null);}
+    else setRejection(previous=>({turn:board.turn,round:board.round,attempt:(previous?.attempt ?? 0)+1}));
   };
-  return <div className="kelime-table" data-cycle={board.cycle}>
+  return <div className="kelime-table" data-cycle={board.cycle} data-your-turn={active || undefined} data-rejected={rejected || undefined}>
     {seats}
     <section className="kelime-center" aria-label={t('kelime')}>
-      <div className="kelime-round"><span>{t('kelimeQuestion', {count:board.round})}</span><motion.strong key={`${board.round}:${board.cycle}`} initial={reduce?false:{opacity:0}} animate={{opacity:1}}>{t('kelimeCycle',{count:board.cycle})}</motion.strong>{timer}</div>
-      <AnimatePresence mode="wait" initial={false}><motion.div className="kelime-question" key={board.question.id} initial={reduce?false:{opacity:0,y:10}} animate={{opacity:1,y:0}} exit={reduce?{}:{opacity:0}} transition={{duration:.16}}>
+      <div className="kelime-round"><span>{t('kelimeQuestion', {count:board.round})}</span><div className="kelime-cycles" aria-label={t('kelimeCycle',{count:board.cycle})}><span data-current={board.cycle===1}>1</span><span data-current={board.cycle===2}>2</span><strong>{t('kelimeCycle',{count:board.cycle})}</strong></div>{timer}</div>
+      <motion.div className="kelime-question" key={board.question.id} initial={reduce?false:{opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{duration:.2}}>
         <span className="kelime-eyebrow">{t('kelimeCategory')}</span>
+        {board.round>1 && <motion.span className="kelime-category-transition" role="status" initial={{opacity:1}} animate={{opacity:[1,1,0]}} transition={{duration:2.5,times:[0,.8,1]}}>{t('kelimeNewCategory')}</motion.span>}
         <h2>{board.question.text}</h2>
-      </motion.div></AnimatePresence>
-      <motion.p className="kelime-turn" key={board.turn} initial={reduce?false:{opacity:.5}} animate={{opacity:1}}><CornerDownRight size={16}/>{t(active?'yourTurn':'otherTurn', {name:who})}</motion.p>
+        <span className="kelime-cycle-hint">{t(board.cycle===1?'kelimeOneCycleLeft':'kelimeFinalCycle')}</span>
+      </motion.div>
+      <motion.p className={`kelime-turn ${active?'is-yours':''}`} key={`${board.turn}:${board.cycle}`} initial={reduce?false:{opacity:.5}} animate={{opacity:1}} role="status"><CornerDownRight size={18}/>{t(active?'yourTurn':'otherTurn', {name:who})}</motion.p>
+      <div className="kelime-answer-heading"><span>{t('kelimeUsed')}</span><strong>{board.used.length}</strong></div>
       <div className="kelime-answers" aria-label={t('kelimeUsed')} aria-live="polite" aria-relevant="additions">
         {!board.used.length && <span className="kelime-empty">{t('kelimeFirstAnswer')}</span>}
-        <AnimatePresence initial={false}>{board.used.map(answer=><motion.span className="kelime-answer" key={`${board.question.id}:${answer.id}`} initial={reduce?false:{opacity:0,scale:.92}} animate={{opacity:1,scale:1}} transition={{duration:.15}} title={room.players.find(p=>p.id===answer.player)?.nickname}>{answer.text}</motion.span>)}</AnimatePresence>
+        <AnimatePresence initial={false}>{board.used.map(answer=><motion.span className="kelime-answer" key={`${board.question.id}:${answer.id}`} initial={reduce?false:{opacity:0,scale:.95}} animate={{opacity:1,scale:1}} transition={{duration:.15}} title={room.players.find(p=>p.id===answer.player)?.nickname}><Check size={12} aria-hidden="true"/>{answer.text}</motion.span>)}</AnimatePresence>
       </div>
+      {lostLife && <motion.div key={board.move?.version} className="kelime-life-loss" initial={reduce?false:{opacity:.5}} animate={{opacity:1}} role="status"><Heart size={16} aria-hidden="true"/><span>{t(board.move?.kelimeTimeout?'kelimeTimedOut':'kelimeLostLife',{name:actor})} <strong>{t(actorEliminated?'kelimeEliminated':actorExcluded?'kelimeOutThisCategory':'kelimeBackInPlay')}</strong></span></motion.div>}
       {active?<form className="kelime-composer" onSubmit={event=>{event.preventDefault();void submit();}}>
         <label htmlFor="kelime-answer">{t('kelimeAnswer')}</label>
-        <div><input id="kelime-answer" ref={input} value={text} onChange={event=>setText(event.currentTarget.value)} maxLength={120} autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="send" disabled={busy} placeholder={t('kelimeAnswerHint')}/><button className="button primary" type="submit" disabled={busy||!text.trim()} aria-label={t('kelimeSubmit')}><ArrowRight size={20}/></button></div>
+        <motion.div className="kelime-input-row" animate={rejected && !reduce?{x:[0,-4-(rejection?.attempt ?? 0)%2,4,-2,0]}:{x:0}} transition={{duration:.24}}>
+          <input id="kelime-answer" ref={input} value={text} onChange={event=>{setText(event.currentTarget.value);setRejection(null);}} maxLength={120} autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="send" disabled={busy} aria-invalid={rejected || undefined} aria-describedby={rejected?'kelime-error':'kelime-rule'} placeholder={t('kelimeAnswerHint')}/>
+          <button className="button primary" type="submit" disabled={busy||!text.trim()} aria-label={t('kelimeSubmit')}><ArrowRight size={20}/></button>
+        </motion.div>
+        {rejected && <p id="kelime-error" className="kelime-error" role="alert"><ShieldAlert size={16} aria-hidden="true"/>{t(error || 'action_rejected',{defaultValue:t('action_rejected')})}</p>}
         <button className="quiet-button kelime-skip" disabled={busy} type="button" onClick={()=>{void action({type:'kelime.skip'});}}><SkipForward size={15}/>{t('kelimeSkip')}</button>
-      </form>:<motion.p className="kelime-wait" key={`${board.round}:${excluded}:${eliminated}`} initial={reduce?false:{opacity:0}} animate={{opacity:1}} role="status"><Heart size={16}/>{board.move?.kelimeTimeout && board.move.actor === player && t('kelimeTimedOutSelf') + ' '}{t(eliminated?'kelimeEliminatedHint':excluded?'kelimeExcludedHint':'kelimeWaiting')}</motion.p>}
-      <small className="kelime-rule">{t('kelimeRuleHint')}</small>
+      </form>:<p className={`kelime-wait ${excluded || eliminated?'is-out':''}`} role="status"><Heart size={18} aria-hidden="true"/><span>{(excluded || eliminated) && <strong>{t(eliminated?'kelimeEliminated':'kelimeOutSelf')}</strong>}{t(eliminated?'kelimeEliminatedHint':excluded?'kelimeExcludedHint':'kelimeWaiting')}</span></p>}
+      <small id="kelime-rule" className="kelime-rule">{t('kelimeRuleHint')}</small>
     </section>
   </div>;
 }
