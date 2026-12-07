@@ -108,7 +108,7 @@ function renderReport(report, operator) {
   controls.className = 'controls'
   const actions = ['assign','escalate']
   if (operator.role !== 'triage') actions.push('resolve')
-  if (operator.role !== 'triage' && !report.contentId) {
+  if (operator.role !== 'triage' && report.actionablePlayer) {
     actions.push('suspend')
     if (operator.role === 'admin') actions.push('ban','restore')
   }

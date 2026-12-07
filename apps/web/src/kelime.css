@@ -1,4 +1,24 @@
 .kelime-game { overflow:clip; }
+.card-tower { display:flex; justify-content:center; align-items:end; gap:4px; height:30px; font-variant-numeric:tabular-nums; }
+.card-tower strong { font-size:12px; color:var(--text); flex-shrink:0; overflow:visible; }
+.tower-foundation { position:relative; display:block; width:24px; height:26px; flex-shrink:0; }
+.tower-foundation i { position:absolute; left:0; width:24px; height:8px; background:var(--surface); border:1px solid var(--accent); border-radius:2px; transform:rotate(-4deg); }
+.tower-foundation i:nth-child(even) { transform:rotate(4deg); }
+.tower-stability { position:absolute; top:-5px; left:0; color:var(--accent); font-size:23px; line-height:1; }
+.kelime-table[data-party] { padding-top:136px; padding-bottom:140px; }
+.rarity-reveal { display:grid; grid-template-columns:1fr auto; gap:6px 12px; margin:8px 0; padding:12px 14px; border:1px solid var(--border); border-radius:12px; background:var(--bg); }
+.rarity-reveal>span { overflow-wrap:anywhere; font-weight:700; }
+.rarity-reveal>strong { font-size:12px; align-self:center; }
+.rarity-reveal>small { grid-column:1/-1; color:var(--muted); }
+.rarity-reveal[data-tier=uncommon] { border-color:var(--accent); }
+.rarity-reveal[data-tier=rare] { border:2px double #8a78bb; }
+.rarity-reveal[data-tier=legendary] { border:2px solid #b48c35; background:color-mix(in srgb,#bf9c46 10%,var(--surface)); }
+.kelime-jury { padding:14px; border:1px solid var(--accent); border-radius:12px; margin:12px 0; }
+.kelime-jury p { overflow-wrap:anywhere; font-size:20px; }
+.kelime-jury small { display:block; margin-bottom:12px; color:var(--muted); }
+.kelime-prediction { border:0; margin:12px 0; padding:0; font-size:12px; }
+.kelime-prediction .segmented { display:flex; flex-wrap:wrap; }
+.kelime-bonus,.kelime-round-result { color:var(--accent); font-weight:700; }
 .kelime-table { position:relative; min-height:560px; padding:98px 64px 100px; isolation:isolate; background:radial-gradient(ellipse at 50% 42%,color-mix(in srgb,var(--accent) 7%,transparent),transparent 65%); }
 .kelime-center { max-width:620px; margin:auto; border:1px solid var(--border); background:var(--surface); border-radius:24px; padding:18px; box-shadow:0 16px 48px #00000012; transition:border-color .18s; }
 .kelime-table[data-your-turn] .kelime-center { border-color:color-mix(in srgb,var(--accent) 48%,var(--border)); }
@@ -92,6 +112,7 @@
 }
 @media(prefers-reduced-motion:reduce) {
  .kelime-game * { scroll-behavior:auto; }
+ .kelime-game :is(.kelime-question,.kelime-turn,.rarity-reveal,.kelime-answer,.kelime-accepted>span,.kelime-life-loss) { opacity:1!important; transform:none!important; }
  .kelime-center,.kelime-round .turn-time::after { transition:none; }
 }
 
@@ -109,3 +130,5 @@
  .kelime-match-context,.kelime-accepted { grid-column:1; }
  .kelime-composer,.kelime-wait { grid-row:2/8; }
 }
+
+.late-join-notice { position:relative; z-index:1; padding:12px; margin:8px 0; border:1px solid var(--accent); border-radius:12px; background:var(--surface); color:var(--text); font-size:13px; line-height:1.5; }

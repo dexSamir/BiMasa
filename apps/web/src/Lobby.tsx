@@ -107,12 +107,13 @@ export function GameSetup({
   const [chatLanguage, setChatLanguage] = useState(defaults?.language ?? language);
   const [beginner, setBeginner] = useState(defaults?.beginner === true);
   const goygoy = game === "goygoy";
+  const [goygoyMode,setGoygoyMode]=useState<'cards'|'writing'>(defaults?.goygoyMode??'cards');
   const kelime = game === "kelime";
   const [wordSettings,setWordSettings] = useState<KelimeSettings>(defaults?.kelime ?? defaultKelimeSettings);
   const [length, setLength] = useState<NonNullable<QueueOptions["length"]>>(defaults?.length ?? (goygoy ? "standard" : "quick"));
   const lengths = goygoy ? ["quick", "standard", "extended"] as const : ["quick", "standard"] as const;
 
-  const fits = (seats: number, rounds: typeof length) => !goygoy || goygoyDeckSize == null || goygoyDeckSize >= goygoyCardsNeeded(seats, rounds);
+  const fits = (seats: number, rounds: typeof length) => !goygoy || goygoyMode==='writing' || goygoyDeckSize == null || goygoyDeckSize >= goygoyCardsNeeded(seats, rounds);
   const unavailable = !fits(capacity, length);
 
   return (
@@ -122,7 +123,7 @@ export function GameSetup({
       onSubmit={(event) => {
         event.preventDefault();
         if (busy || unavailable) return;
-        onStart({ game, mode, chat, ...(game==='renk' && {sevenZero}), language: chatLanguage, length, beginner:!goygoy && !kelime && beginner, ...(kelime && {kelime:wordSettings}),
+        onStart({ game, mode, chat, ...(goygoy&&{goygoyMode}), ...(game==='renk' && {sevenZero}), language: chatLanguage, length, beginner:!goygoy && !kelime && beginner, ...(kelime && {kelime:wordSettings}),
           ...((goygoy || kelime || game === "renk" && mode !== "teams") && { capacity }) });
       }}
     >
@@ -147,8 +148,8 @@ export function GameSetup({
           ))}
         </div>}
         {(goygoy || kelime) && <div className="segmented seat-options" aria-label={t("maxSeats")}>
-          {Array.from({length:kelime ? 9 : goygoyMaxPlayers - goygoyMinPlayers + 1}, (_, index) => {
-            const count = index + (kelime ? 2 : goygoyMinPlayers);
+          {Array.from({length:kelime ? (wordSettings.mode==='party'?8:9) : goygoyMaxPlayers - goygoyMinPlayers + 1}, (_, index) => {
+            const count = index + (kelime ? wordSettings.mode==='party'?3:2 : goygoyMinPlayers);
             return <label key={count}><input type="radio" name="goygoy-seats" value={count} checked={capacity === count}
               disabled={!fits(count, 'quick')} onChange={() => {
                 setCapacity(count);
@@ -168,6 +169,7 @@ export function GameSetup({
           <ChevronDown size={15} aria-hidden="true"/>
         </label>}
         </fieldset>
+      {goygoy&&<fieldset><legend>{t('kelimeMode')}</legend><div className="segmented">{(['cards','writing'] as const).map(value=><label key={value}><input type="radio" name="goygoy-mode" checked={goygoyMode===value} onChange={()=>setGoygoyMode(value)}/><span>{t(`goygoyMode_${value}`)}</span></label>)}</div></fieldset>}
       {!kelime && <fieldset>
         <legend>{t("length")}</legend>
         <div className="segmented">
@@ -187,8 +189,8 @@ export function GameSetup({
         </div>
       </fieldset>
       }
-      {kelime && <><fieldset><legend>{t("kelimeLives")}</legend><div className="segmented seat-options">{[1,2,3,4,5].map(lives => <label key={lives}><input type="radio" name="kelime-lives" checked={wordSettings.lives === lives} onChange={() => setWordSettings({...wordSettings,lives})}/><span>{lives} ♥</span></label>)}</div></fieldset>
-        <fieldset><legend>{t("kelimeTime")}</legend><div className="segmented seat-options">{([5,10,15,20,30] as const).map(turnSeconds => <label key={turnSeconds}><input type="radio" name="kelime-time" checked={wordSettings.turnSeconds === turnSeconds} onChange={() => setWordSettings({...wordSettings,turnSeconds})}/><span>{turnSeconds} s</span></label>)}</div></fieldset>
+      {kelime && <><fieldset><legend>{t('kelimeMode')}</legend><div className="segmented">{(['classic','party'] as const).map(wordMode=><label key={wordMode}><input type="radio" name="kelime-mode" checked={(wordSettings.mode??'classic')===wordMode} onChange={()=>{setWordSettings({...wordSettings,mode:wordMode,...(wordMode==='party'?{lives:2}:{})});if(wordMode==='party' && capacity<3){setCapacity(3);setMode('trio');}}}/><span>{t(`kelimeMode_${wordMode}`)}</span></label>)}</div>{wordSettings.mode==='party' && <p className="muted">{t('kelimePartyRules')}</p>}</fieldset><fieldset><legend>{t("kelimeLives")}</legend><div className="segmented seat-options">{[1,2,3,4,5].map(lives => <label key={lives}><input type="radio" name="kelime-lives" checked={wordSettings.lives === lives} onChange={() => setWordSettings({...wordSettings,lives})}/><span>{lives} ♥</span></label>)}</div></fieldset>
+        {wordSettings.mode!=='party' && <fieldset><legend>{t("kelimeTime")}</legend><div className="segmented seat-options">{([5,10,15,20,30] as const).map(turnSeconds => <label key={turnSeconds}><input type="radio" name="kelime-time" checked={wordSettings.turnSeconds === turnSeconds} onChange={() => setWordSettings({...wordSettings,turnSeconds})}/><span>{turnSeconds} s</span></label>)}</div></fieldset>}
         <fieldset><legend>{t("kelimeDifficulty")}</legend><div className="segmented">{(["easy","medium","hard","mixed"] as const).map(difficulty => <label key={difficulty}><input type="radio" name="kelime-difficulty" checked={wordSettings.difficulty === difficulty} onChange={() => setWordSettings({...wordSettings,difficulty})}/><span>{t(`kelime_${difficulty}`)}</span></label>)}</div></fieldset></>}
       {!goygoy && !kelime && <label className="checkbox-row beginner-option">
         <input type="checkbox" checked={beginner} onChange={event => setBeginner(event.currentTarget.checked)}/>

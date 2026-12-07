@@ -1,7 +1,7 @@
-import type { GameAction, GameView, MatchLength, KelimeSettings } from '@bimasa/shared';
+import type { GameAction, GameView, MatchLength, KelimeSettings, RarityTier } from '@bimasa/shared';
 
 export type Random = (upperExclusive: number) => number;
-export type GameConfig = { sevenZero?: boolean; players: string[]; length: MatchLength; teams: boolean; kelime?: KelimeSettings; recentQuestions?: readonly string[]; recentSituations?: readonly string[]; recentMemes?: readonly string[] };
+export type GameConfig = { kelimeRarity?:Record<string,RarityTier>; goygoyMode?:'cards'|'writing'; capacity?:number; humans?:string[]; sevenZero?: boolean; players: string[]; length: MatchLength; teams: boolean; kelime?: KelimeSettings; recentQuestions?: readonly string[]; recentSituations?: readonly string[]; recentMemes?: readonly string[] };
 
 export interface GamePlugin<State, View extends GameView> {
   readonly ruleVersion: string;
@@ -12,6 +12,7 @@ export interface GamePlugin<State, View extends GameView> {
   bot(state: State): GameAction | null;
   timeout(state: State): GameAction | null;
   expireDeclaration?(state: State, random: Random): State;
+  joinRound?(state:State,players:string[],humans:string[]):State;
 }
 
 export class RuleError extends Error {

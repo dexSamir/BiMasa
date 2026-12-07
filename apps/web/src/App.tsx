@@ -28,6 +28,8 @@ import './social-workspace.css'
 import type { RunCommand } from './Conversation'
 import type { ProfileSave } from './PlayerProfile'
 
+const PublicProfile = lazy(() => import('./PublicProfile'))
+const DailyKelime = lazy(() => import('./DailyKelime'))
 const DirectConversation = lazy(() => import('./DirectConversation'))
 const ProfilePreferences = lazy(() => import('./PlayerProfile').then(module => ({ default: module.ProfilePreferences })))
 const ContactProfile = lazy(() => import('./PlayerProfile').then(module => ({ default: module.ContactProfile })))
@@ -38,7 +40,7 @@ type ActionDialog =
   | { kind: 'chooser'; method: PlayMethod; beginner?: boolean }
   | { kind: 'setup'; method: PlayMethod; game: GameId; beginner?: boolean }
   | { kind: 'instant'; options: InstantAction }
-  | { kind: 'profile' | 'friends' }
+  | { kind: 'profile' | 'friends' | 'daily' }
   | { kind: 'join'; code?: string; viaLink?: boolean; inviteRoom?: string; directChallenge?: boolean }
   | { kind: 'direct' | 'contact'; player: Friend }
 type Modal = ActionDialog | { kind: 'rules' | 'guidelines' | 'feedback' | 'privacy' | 'survey' | 'tableSettings' } | { kind: 'age'; next: ActionDialog }
@@ -265,8 +267,15 @@ export function App() {
 
   function show(next: Modal | null) {
     setError('')
+    if(next?.kind==='daily'){setModal(null);void navigate('/gunun-7si');return}
     setModal(next)
   }
+
+  useEffect(()=>{
+    if(current && new URLSearchParams(location.search).get('social')==='1') {
+      show({kind:'friends'});void navigate(location.pathname,{replace:true});
+    }
+  },[current,location.search,location.pathname,navigate])
 
   function withGuest(next: ActionDialog) {
     if (loading) return
@@ -483,7 +492,7 @@ export function App() {
 
   async function findNew() {
     if (!room) return
-    const options: QueueOptions = { game: room.game, mode: room.mode, capacity: room.capacity, sevenZero:room.sevenZero, kelime:room.kelime, chat: room.chat, challenges: room.challenges, language: room.language, length: room.length, beginner: room.beginner }
+    const options: QueueOptions = { game: room.game, mode: room.mode, capacity: room.capacity, goygoyMode:room.goygoyMode, sevenZero:room.sevenZero, kelime:room.kelime, chat: room.chat, challenges: room.challenges, language: room.language, length: room.length, beginner: room.beginner }
     if (await sendCommand({ type: 'room.leave' }).then(({ ok }) => ok)) {
       await send({ type: 'queue.join', ...options })
     }
@@ -589,6 +598,8 @@ export function App() {
                 show({ kind: 'setup', method, game: options.game })
               })()
             }}/>
+          : location.pathname.startsWith('/@') ? <Suspense fallback={<p role="status">{t('loading')}</p>}><PublicProfile username={location.pathname.slice(2)}/></Suspense>
+          : location.pathname === '/gunun-7si' ? <Suspense fallback={<p role="status">{t('loading')}</p>}><DailyKelime profile={current} signIn={()=>withGuest({kind:'daily'})}/></Suspense>
           : <Landing goygoyAvailable={goygoyAvailable} profile={profile} play={(game) => setup(game, 'quick')} instant={playNow} instantPending={Boolean(instant) || busy || loading} tables={connected ? lobby : publicTables} watchPlayers={session?.publicWatches} joinPublic={roomId => {
               if (loading || instant || busy) return
               const game = (connected ? lobby : publicTables)?.find(table => table.id === roomId)?.game

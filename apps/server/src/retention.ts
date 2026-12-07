@@ -31,7 +31,8 @@ export function recordMatchProgress(data: SocialData, room: Room, result: GameRe
   for (const seat of room.players) {
     const id = seat.id;
     const won = result.winners.includes(id);
-    const outcome = result.winners.length === 0 ? 'draw' : won ? 'win' : 'loss';
+    const partyDraw=room.game==='kelime'&&room.kelime?.mode==='party'&&result.reason==='draw';
+    const outcome = partyDraw || result.winners.length === 0 ? 'draw' : won ? 'win' : 'loss';
     const hasFriend = room.players.some(other => other.id !== id && mutualFriend(data, id, other.id));
     const lifetime = statistics[id] ??= {};
     const previousMatches = totals(lifetime).played;

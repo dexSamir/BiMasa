@@ -36,6 +36,29 @@ async function fixture() {
 }
 
 describe('named moderation access', () => {
+  it('permits sanctions on caption authors, including old reports, while keeping editorial image reports separate',async()=>{
+    const {app,store,reports}=await fixture();
+    const caption=reports[0]!;Object.assign(caption,{contentId:'r1-1'});
+    const editorial={...reports[1]!,id:randomUUID(),contentId:'editorial-card',player:'goygoy:editorial-card'};
+    store.data.reports.push(editorial);
+    const login=await app.inject({method:'POST',url:'/api/mod/login',payload:{id:'review',password}});
+    const cookie=login.headers['set-cookie'] as string;
+    const list=await app.inject({url:'/api/mod/reports',headers:{cookie}});
+    expect(list.json().reports.find((r:{id:string})=>r.id===caption.id).actionablePlayer).toBe(true);
+    expect(list.json().reports.find((r:{id:string})=>r.id===editorial.id).actionablePlayer).toBe(false);
+    const sanction=await app.inject({method:'POST',url:'/api/mod/action',headers:{cookie},payload:{report:caption.id,action:'suspend',hours:1,note:'Verified synthetic caption report'}});
+    expect(sanction.statusCode).toBe(200);expect(store.data.suspensions[caption.player]).toBeDefined();
+    const blocked=await app.inject({method:'POST',url:'/api/mod/action',headers:{cookie},payload:{report:editorial.id,action:'suspend',hours:1,note:'Editorial content review'}});
+    expect(blocked.statusCode).toBe(400);expect(store.data.suspensions[editorial.player]).toBeUndefined();
+  });
+  it('makes public-profile evidence actionable in the existing console',async()=>{
+    const {app,store,reports}=await fixture();const report=reports[0]!;
+    Object.assign(report,{contentId:`profile:${report.player}:fixture`,evidence:{id:'profile-fixture',time:100,text:'{"username":"fixture","bio":"Synthetic public evidence"}'}});
+    const login=await app.inject({method:'POST',url:'/api/mod/login',payload:{id:'review',password}}),cookie=login.headers['set-cookie'] as string;
+    const evidence=await app.inject({url:'/api/mod/reports/'+report.id,headers:{cookie}});expect(evidence.statusCode).toBe(200);expect(evidence.body).toContain('Synthetic public evidence');
+    const sanction=await app.inject({method:'POST',url:'/api/mod/action',headers:{cookie},payload:{report:report.id,action:'suspend',hours:1,note:'Reviewed public profile fixture'}});
+    expect(sanction.statusCode).toBe(200);expect(store.data.suspensions[report.player]).toBeDefined();
+  });
   it('orders unresolved reports first, pages them and restricts evidence to designated roles', async () => {
     const {app, reports} = await fixture();
     const login = await app.inject({method:'POST', url:'/api/mod/login', payload:{id:'desk', password}});

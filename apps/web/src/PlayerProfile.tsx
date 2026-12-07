@@ -13,6 +13,8 @@ import { languageNames } from './Lobby'
 import { SpectatorPreview } from './Spectator'
 import {bestVerifiedGame} from './profile-statistics'
 import './profile.css'
+import {PublicProfileSettings} from './PublicProfile'
+import PushSettings from './PushSettings'
 
 const emptyDetails: ProfileDetails = {
   bio: '', interests: [], preferredLanguages: [], favorites: [], tone: 'forest', share: false,
@@ -206,6 +208,8 @@ export function ProfilePreferences({ profile, busy, onSave, children }: {
       {details?.bio && <p className="profile-bio">{details.bio}</p>}
       {result.followCounts && <FollowProfile player={result}/>}
       <Statistics statistics={result.statistics} recent={result.recentStats}/>
+      <PublicProfileSettings badges={earnedProfileBadges(result.statistics)}/>
+      <PushSettings/>
       {editing && <Dialog title={t('profileEditAvatar')} className="avatar-edit-dialog" animated onClose={() => { if (!busy) setEditing(false) }}>
         <ProfileEditor profile={profile} current={{...result, details}} busy={busy} onCancel={() => setEditing(false)}
           onSave={fields => {

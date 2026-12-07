@@ -18,11 +18,12 @@ const quickMessages = ['hello', 'niceMove', 'goodGame', 'surprise', 'almost', 'r
 const aftergameQuickMessages = ['aftergameGoodGame', 'aftergameRematch', 'oneMore'] as const
 const moreAftergameMessages = ['aftergameWellPlayed', 'aftergameAlmost', 'thankYou'] as const
 
-export function ReportDialog({ onClose, onReport }: { onClose: () => void; onReport: (reason: string) => Promise<boolean> }) {
+export function ReportDialog({ onClose, onReport, error, hint }: { onClose: () => void; onReport: (reason: string) => Promise<boolean>; error?:string; hint?:string }) {
   const { t } = useTranslation()
   const [reason, setReason] = useState('harassment')
   const [pending, setPending] = useState(false)
   return <Dialog title={t('report')} onClose={onClose}>
+    {hint&&<p className="muted">{hint}</p>}{error&&<p role="alert">{error}</p>}
     <form className="form-stack" onSubmit={(event) => {
       event.preventDefault()
       setPending(true)

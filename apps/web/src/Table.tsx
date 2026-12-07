@@ -9,6 +9,7 @@ import { prompts } from '@bimasa/i18n'
 import { Avatar, AvatarClock } from './Avatar'
 import { SpectatorConsent } from './Spectator'
 import { ResultShare } from './ResultShare'
+import { CardTower } from './CardTower'
 import { BlockButton, ReportDialog, RoomChat, type RunCommand } from './Conversation'
 import { Dialog } from './Dialog'
 import { ProfileOverview } from './PlayerProfile'
@@ -63,6 +64,7 @@ function Timer({ deadline, clockOffset = 0, duration }: { deadline: number | nul
 
 function roomTitle(result: GameResult | null | undefined, room: RoomView, t: TFunction) {
   if (result?.reason === 'abandoned') return t('abandoned')
+  if (room.game==='kelime'&&room.kelime?.mode==='party'&&result?.reason==='draw') return t('roundDraw')
   if (!result?.winners.length) return t('roundDraw')
   const roster = roomResultPlayers(room)
   const names = result.winners.map(id => roster.find(player => player.id === id)?.nickname).filter(Boolean)
@@ -74,7 +76,7 @@ function ScoreList({ board, room }: { board: GameView; room: RoomView }) {
   const { t, i18n } = useTranslation()
   const number = new Intl.NumberFormat(i18n.language, {maximumFractionDigits:2})
   const winners = (board.result ?? board.roundResult)?.winners ?? []
-  return <ul className="score-list" aria-label={t(board.kind === "kelime" ? "kelimeRanking" : "scores")}>
+  return <ul className="score-list" aria-label={t(board.kind === "kelime" && !board.party ? "kelimeRanking" : "scores")}>
     {[...roomResultPlayers(room)].sort((a,b) => board.kind === 'kelime' ? board.ranking.indexOf(a.id)-board.ranking.indexOf(b.id) : 0).map((player,index) => <li key={player.id}>
       {board.kind === 'kelime' && <small>{index + 1}.</small>}
       <Avatar animal={player.avatar} appearance={player.avatarStyle} size={30}/><span>{player.nickname}</span>{winners.includes(player.id) && <Trophy size={15}/>}<strong>{number.format(board.scores[player.id] ?? 0)}</strong>
@@ -716,9 +718,10 @@ export default function Table({ room, player, friends, requests, language, comma
           {opponent ? <button type="button" className="seat-name-trigger" title={t('playerProfileOpen', { name:seat.nickname })}
             aria-haspopup="dialog" onClick={event => openPlayer(seat, event.currentTarget)}><strong title={seat.nickname}>{seat.nickname}</strong></button>
             : <strong title={seat.nickname}>{seat.nickname}</strong>}
-          {seatLabel && <small>{seatLabel}</small>}
+          {seat.pending ? <small>{t('lateJoinSeat')}</small> : seatLabel && <small>{seatLabel}</small>}
           {board?.kind === 'kelime' && <motion.small key={`${seat.id}:${board.lives[seat.id]}`} initial={false} animate={reduceMotion ? {opacity:1} : {opacity:[.5,1],scale:[.92,1]}} transition={{duration:.18}} className="kelime-lives" aria-label={t('kelimeLivesCount', {count:board.lives[seat.id] ?? 0})}><span className="kelime-heart-row" aria-hidden="true">{'♥'.repeat(board.lives[seat.id] ?? 0)}<i>{'♡'.repeat(Math.max(0,(room.kelime?.lives ?? 3)-(board.lives[seat.id] ?? 0)))}</i></span><span>{t(board.eliminated.includes(seat.id) ? 'kelimeEliminated' : 'kelimeLivesCount',{count:board.lives[seat.id] ?? 0})}</span>{board.excluded.includes(seat.id) && !board.eliminated.includes(seat.id) && <span>{t('kelimeExcluded')}</span>}</motion.small>}
           {board?.kind === 'goygoy' && <small className="goygoy-seat-score">{t('goygoyPoints', {count:board.scores[seat.id] ?? 0})}</small>}
+          {board?.kind === 'kelime' && board.party && <CardTower score={board.scores[seat.id] ?? 0} lives={board.lives[seat.id] ?? 0}/>}
           {specialCues.some(cue => cue.effect === 'declare' && cue.target === seat.id) &&
             <span className="seat-effect" aria-label={t('motionDeclared')} title={t('motionDeclared')}><Flag size={14}/></span>}
           {specialCues.some(cue => cue.effect === 'skip' && cue.target === seat.id) && <span className="seat-effect" aria-label={t('motionSkipped')} title={t('motionSkipped')}><Ban size={14}/></span>}
@@ -754,7 +757,7 @@ export default function Table({ room, player, friends, requests, language, comma
           {room.game === 'goygoy' && <img className="goygoy-label-icon" src="/art/goygoy-icon.svg" width="18" height="18" alt=""/>}
           {t(room.game)} · {(uno || room.game === 'goygoy' || room.game === 'kelime') && room.mode !== 'teams' ? t('lobbyCapacity', { count: room.players.length }) : t(room.mode)}
           {room.practice || room.casualRestart || room.game === 'goygoy' && room.players.some(seat => seat.bot) ? ' · ' + t('practice') : room.beginner ? ' · ' + t('beginnerTable') : ''}</span>
-          <h1 aria-live="polite" aria-atomic="true">{board?.kind === 'goygoy' ? t(board.rule === 'goygoy-2' && board.phase === 'voting' ? 'goygoyFavoritePhase' : `goygoyPhase_${board.phase}`) : presentingResult ? roomTitle(board?.result ?? board?.roundResult, room, t) : board
+          <h1 aria-live="polite" aria-atomic="true">{board?.kind === 'goygoy' ? t(board.rule === 'goygoy-3' && board.phase === 'selection' ? 'goygoyCaptionSelection' : board.rule === 'goygoy-3' && board.phase === 'voting' ? 'goygoyCaptionVoting' : board.rule === 'goygoy-2' && board.phase === 'voting' ? 'goygoyFavoritePhase' : `goygoyPhase_${board.phase}`) : presentingResult ? roomTitle(board?.result ?? board?.roundResult, room, t) : board
             ? t(board.roundResult ? 'gameOver' : board.turn === player.id ? 'yourTurn' : 'otherTurn', { name: currentTurn?.nickname ?? '' })
             : t('gameStarting')}</h1>
         </div>
@@ -789,7 +792,7 @@ export default function Table({ room, player, friends, requests, language, comma
       </Aftergame>
         : board?.kind === 'goygoy' ? <GoygoyBoard key={room.id} board={board}
           room={room} player={player.id} action={gameAction} command={command} busy={gameplayBusy} seats={seats}
-          timer={<Timer deadline={timerDeadline} clockOffset={clockOffset}/>}/>
+          clockOffset={clockOffset} timer={<Timer deadline={timerDeadline} clockOffset={clockOffset}/>}/>
         : board?.kind === 'kelime' ? <KelimeBoard board={board} room={room} player={player.id} action={gameAction} busy={gameplayBusy} error={gameplayState === 'rejected' ? gameplayError : ''} seats={seats} timer={<Timer deadline={timerDeadline} clockOffset={clockOffset} duration={room.turnDurationMs ?? 20_000}/>}/>
         : board && <>
           {board.kind === 'renk' ? <RenkBoard clockOffset={clockOffset} board={board} room={room} player={player.id} action={gameAction} busy={gameplayBusy || Boolean(presentingResult)} seats={seats} effect={effect}/>

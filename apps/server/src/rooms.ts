@@ -1,3 +1,4 @@
+import {enabledReleaseFeatures,requireReleasedMode,type ReleaseFeatures} from './release-features';
 import {randomInt, randomUUID} from 'node:crypto';
 import {defaultKelimeSettings, goygoyMaxPlayers, goygoyMinPlayers, lobbyCanStart, seatCount, type Command, type ChallengePreview, type QueueOptions, type PublicTable, type RoomView, type Seat, type SessionView} from '../../../packages/shared/src/index';
 import {RuleError} from '../../../packages/game-core/src/index';
@@ -32,6 +33,7 @@ export type Room = Omit<RoomView, 'board' | 'liked' | 'socialMoments' | 'afterga
   challengeBy?: string;
   searchSince?: number;
   match?: ActiveGame;
+  partialParticipation?:true;
   matchId?: string;
   recentGoygoySituations?: string[];
   recentGoygoyMemes?: string[];
@@ -60,13 +62,14 @@ const botAvatars = ['panda', 'owl', 'cat', 'fox', 'bear', 'rabbit'] as const;
 const seatsFor = (options: QueueOptions) => options.capacity ?? seatCount[options.mode];
 const sameKelimeSettings = (first:QueueOptions, second:QueueOptions) => {
   const a=first.kelime ?? defaultKelimeSettings, b=second.kelime ?? defaultKelimeSettings;
-  return a.lives===b.lives && a.turnSeconds===b.turnSeconds && a.difficulty===b.difficulty;
+  return (a.mode??'classic')===(b.mode??'classic') && a.lives===b.lives && a.turnSeconds===b.turnSeconds && a.difficulty===b.difficulty;
 };
 const lengthFor = (options: QueueOptions) => options.game === 'kelime' ? 'quick' : options.length ?? (options.game === 'goygoy' ? 'standard' : 'quick');
 
 export class Rooms {
   readonly queue = new Map<string, QueueEntry>();
   readonly practiceSearches = new Map<string, QueueEntry>();
+  releaseFeatures:ReleaseFeatures={...enabledReleaseFeatures};
   readonly rooms = new Map<string, Room>();
   readonly membership = new Map<string, string>();
   readonly connected = new Map<string, number>();
@@ -170,7 +173,7 @@ export class Rooms {
       settingsRevision:room.settingsRevision ?? 0, sevenZero:room.sevenZero, id: room.id, code: room.code, capacity: room.capacity, matchmaking: room.searchSince !== undefined, host: room.host, practice: room.practice, searchSince: room.searchSince,
       beginner: room.beginner === true || undefined,
       directChallenge: room.challengeBy ? true : undefined,
-      kelime: room.kelime, game: room.game, mode: room.mode, chat: room.chat, challenges: room.challenges === true, language: room.language, length: room.length,
+      goygoyMode:room.goygoyMode,kelime: room.kelime, game: room.game, mode: room.mode, chat: room.chat, challenges: room.challenges === true, language: room.language, length: room.length,
       status: room.status, players: room.players.map(player => ({
         ...player,
         reconnectUntil: room.disconnected[player.id] === undefined ? undefined : room.disconnected[player.id]! + this.grace,
@@ -227,11 +230,13 @@ export class Rooms {
   }
 
   protected checkOptions(options: QueueOptions) {
+    requireReleasedMode(this.releaseFeatures,options);
     const capacity = seatsFor(options);
     if (options.game === 'kelime') {
       const config = options.kelime ?? defaultKelimeSettings;
-      if (!Number.isInteger(config.lives) || config.lives < 1 || config.lives > 5 || ![5,10,15,20,30].includes(config.turnSeconds) || !['easy','medium','hard','mixed'].includes(config.difficulty) || options.mode === 'teams') throw new RuleError('game_mode');
+      if ((config.mode==='party' && capacity<3) || (config.mode!==undefined && !['classic','party'].includes(config.mode)) || !Number.isInteger(config.lives) || config.lives < 1 || config.lives > 5 || ![5,10,15,20,30].includes(config.turnSeconds) || !['easy','medium','hard','mixed'].includes(config.difficulty) || options.mode === 'teams') throw new RuleError('game_mode');
     }
+    if (options.goygoyMode && (options.game!=='goygoy' || !['cards','writing'].includes(options.goygoyMode))) throw new RuleError('game_mode');
     if (options.sevenZero && options.game !== 'renk') throw new RuleError('game_mode');
     if (!Number.isInteger(capacity) || capacity < 2 || capacity > 10 ||
         (options.game !== 'goygoy' && options.length === 'extended') ||
@@ -249,7 +254,7 @@ export class Rooms {
   private makeRoom(id: string, options: QueueOptions, practice: boolean, code: string | null): Room {
     const { game, mode, chat, challenges = chat, language } = options;
     const room: Room = {
-      id: randomUUID(), matchId: randomUUID(), settingsRevision:0, sevenZero:game === 'renk' && options.sevenZero === true || undefined, kelime:game === 'kelime' ? {...defaultKelimeSettings,...options.kelime} : undefined, game, mode, chat: chat && !practice, language, length: lengthFor(options), code, capacity: seatsFor(options),
+      id: randomUUID(), matchId: randomUUID(), settingsRevision:0, goygoyMode:options.goygoyMode, sevenZero:game === 'renk' && options.sevenZero === true || undefined, kelime:game === 'kelime' ? {...defaultKelimeSettings,...options.kelime} : undefined, game, mode, chat: chat && !practice, language, length: lengthFor(options), code, capacity: seatsFor(options),
       challenges: challenges && chat && !practice, beginner: options.beginner === true || undefined,
       host: id, practice, status: 'waiting', players: [this.seat(id)], messages: [], typing: [],
       deadline: null, rematch: [], prompt: null, promptKind: null, awards: {},
@@ -292,7 +297,7 @@ export class Rooms {
     const unavailable = inviteRoom || directChallenge ? 'invite_unavailable' : 'room_not_found';
     if (!room || room.code !== code || (directChallenge && !room.challengeBy) ||
         room.players.some(player => this.blocked(id, player.id))) throw new RuleError(unavailable);
-    if (room.status !== 'waiting') throw new RuleError(inviteRoom ? 'invite_started' : 'room_not_found');
+    if (room.status !== 'waiting' && !this.lateJoinable(room)) throw new RuleError(inviteRoom ? 'invite_started' : 'room_not_found');
     if (this.now() - room.updated >= roomIdleMs ||
         (room.challengeBy && (!inviteRoom || !this.members(room, room.challengeBy)))) throw new RuleError(unavailable);
     if (room.challengeBy && !this.members(room, room.challengeBy)?.connected) throw new RuleError('challengeHostAway');
@@ -311,6 +316,7 @@ export class Rooms {
         (!directChallenge || (inviteRoom && current.challengeBy))) return;
     this.ensureNoRoom(id);
     const room = this.invitationTarget(id, code, inviteRoom, directChallenge);
+    if(this.lateJoinable(room)) this.validateLateJoin(room,id);
     this.addSeat(room, id);
     if (viaLink || inviteRoom) this.store.track('voluntary_referral_redeemed', this.now(), room.matchId);
   }
@@ -331,7 +337,7 @@ export class Rooms {
     const suspended=(player:string)=>{const sanction=this.store.data.suspensions[player];return sanction && (sanction.until===null || sanction.until>this.now());};
     return !suspended(id) && !room.code && !room.practice && !room.casualRestart && this.now()-room.updated<roomIdleMs &&
       room.players.length>0 && room.players.every(seat=>!seat.bot && !suspended(seat.id)) &&
-      this.matches(room,{...room,since:this.now()},[id]);
+      (this.matches(room,{...room,since:this.now()},[id]) || this.lateJoinable(room) && room.players.length<room.capacity && room.players.every(seat=>!this.blocked(id,seat.id)));
   }
 
   liveTables(id:string):PublicTable[] {
@@ -349,6 +355,7 @@ export class Rooms {
     if (!room || !this.publicJoinable(room,id)) throw new RuleError('match_unavailable');
     // Validation and handoff run synchronously in the serialized command queue.
     // A failed destination check must leave the practice match entirely intact.
+    if(this.lateJoinable(room)) this.validateLateJoin(room,id);
     if (current) this.leave(id);
     this.store.track('matchmaking_started', this.now());
     this.addSeat(room, id);
@@ -366,7 +373,7 @@ export class Rooms {
     const capacity=seatsFor(options);
     const humans=room.players.filter(seat=>!seat.bot);
     if (capacity<humans.length) throw new RuleError('room_full');
-    Object.assign(room,{mode:options.mode,capacity,length:lengthFor(options),language:options.language,
+    Object.assign(room,{goygoyMode:options.goygoyMode,mode:options.mode,capacity,length:lengthFor(options),language:options.language,
       chat:options.chat,challenges:options.chat && (options.challenges??room.challenges),beginner:options.beginner===true || undefined,
       sevenZero:room.game==='renk' && options.sevenZero===true || undefined,
       kelime:room.game==='kelime'?{...defaultKelimeSettings,...options.kelime}:undefined});
@@ -388,7 +395,7 @@ export class Rooms {
       throw new RuleError('match_unavailable');
     }
     const options = queued ?? {
-      game: room!.game, mode: room!.mode, capacity: room!.capacity, sevenZero:room!.sevenZero, kelime:room!.kelime, chat: room!.chat,
+      game: room!.game, mode: room!.mode, capacity: room!.capacity, goygoyMode:room!.goygoyMode, sevenZero:room!.sevenZero, kelime:room!.kelime, chat: room!.chat,
       language: room!.language, length: room!.length, challenges: room!.challenges, beginner: room!.beginner, since: since!,
     };
     this.leave(id);
@@ -440,11 +447,19 @@ export class Rooms {
   private addSeat(room: Room, id: string) {
     this.queue.delete(id);
     this.membership.set(id, room.id);
-    room.players.push(this.seat(id));
+    room.players.push({...this.seat(id),...(this.lateJoinable(room)&&{pending:true as const})});
     room.settingsRevision=(room.settingsRevision??0)+1;
     delete room.spectatorConsent;
     room.updated = this.now();
   }
+
+  protected lateJoinable(room:Room) {
+    return room.status==='playing' && !room.interrupted && !room.practice && (room.game==='goygoy' || room.game==='kelime' && room.kelime?.mode==='party') && !this.matchFinished(room);
+  }
+
+  protected validateLateJoin(_room:Room,_id:string) {}
+
+  protected matchFinished(_room:Room) {return false;}
 
   private addBot(room: Room) {
     const index = botNames.findIndex(name => !room.players.some(seat => seat.bot && seat.nickname === name));
@@ -470,7 +485,7 @@ export class Rooms {
   }
 
   private sameSearch(first: QueueEntry, second: QueueEntry) {
-    return Boolean(first.sevenZero)===Boolean(second.sevenZero) && (first.game !== 'kelime' || sameKelimeSettings(first,second)) && first.game === second.game && seatsFor(first) === seatsFor(second) &&
+    return (first.goygoyMode??'cards')===(second.goygoyMode??'cards') && Boolean(first.sevenZero)===Boolean(second.sevenZero) && (first.game !== 'kelime' || sameKelimeSettings(first,second)) && first.game === second.game && seatsFor(first) === seatsFor(second) &&
       Boolean(first.beginner) === Boolean(second.beginner) &&
       (first.mode === 'teams') === (second.mode === 'teams') && first.chat === second.chat &&
       lengthFor(first) === lengthFor(second) &&
@@ -486,7 +501,7 @@ export class Rooms {
   }
 
   private checkSearchReady(room: Room) {
-    if (room.players.length === room.capacity && room.players.every(seat => !seat.bot)) {
+    if (room.status==='waiting' && room.players.length === room.capacity && room.players.every(seat => !seat.bot)) {
       this.readyLobby(room);
       this.store.track('match_found', this.now(), room.matchId);
     }
@@ -508,7 +523,7 @@ export class Rooms {
     this.checkOptions(options);
     const existing = this.roomFor(id);
     if (existing?.searchSince !== undefined &&
-        existing.game === options.game && existing.mode === options.mode && existing.capacity === seatsFor(options) &&
+        existing.game === options.game && (existing.goygoyMode??'cards')===(options.goygoyMode??'cards') && existing.mode === options.mode && existing.capacity === seatsFor(options) &&
         existing.chat === options.chat && existing.language === options.language && existing.length === lengthFor(options) &&
         Boolean(existing.beginner) === Boolean(options.beginner) && Boolean(existing.sevenZero)===Boolean(options.sevenZero) && (options.game !== 'kelime' || sameKelimeSettings(existing,options))) return;
     this.ensureNoRoom(id);
@@ -597,9 +612,12 @@ export class Rooms {
     if (room.players.every(player => player.ready && player.connected)) this.begin(room);
   }
 
-  protected startUnavailable(_room: Room): string | undefined { return undefined; }
+  protected startUnavailable(room: Room): string | undefined {
+    return room.game==='kelime'&&room.kelime?.mode==='party'&&!this.releaseFeatures.kelimeParty || room.game==='goygoy'&&room.goygoyMode==='writing'&&!this.releaseFeatures.goygoyWriting ? 'feature_disabled' : undefined;
+  }
 
   protected begin(room: Room) {
+    requireReleasedMode(this.releaseFeatures,room);
     room.status = 'playing';
     room.updated = this.now();
     room.deadline = null;
@@ -610,7 +628,7 @@ export class Rooms {
     this.practiceSearches.delete(id);
     const room = this.roomFor(id);
     if (!room) return;
-    const wasPlaying = room.status === 'playing';
+    const wasPlaying = room.status === 'playing' && !this.members(room,id)?.pending;
     this.membership.delete(id);
     delete room.disconnected[id];
     room.players = room.players.filter(player => player.id !== id);
@@ -647,7 +665,7 @@ export class Rooms {
     this.deleteRoom(room);
     for (const player of room.players) {
       if (player.ready && player.connected) this.queue.set(player.id, {
-        game: room.game, mode: room.mode, capacity: room.capacity, sevenZero:room.sevenZero, kelime:room.kelime, language: room.language, chat: room.chat, challenges: room.challenges, length: room.length, beginner: room.beginner, since: this.now(),
+        game: room.game, mode: room.mode, capacity: room.capacity, goygoyMode:room.goygoyMode, sevenZero:room.sevenZero, kelime:room.kelime, language: room.language, chat: room.chat, challenges: room.challenges, length: room.length, beginner: room.beginner, since: this.now(),
       });
     }
   }

@@ -116,3 +116,8 @@
 .goygoy-recap summary { padding-block: 14px; cursor: pointer; font-size: .85rem; font-weight: 650; }
 .goygoy-copy-fallback { display: grid; gap: 6px; font-size: .8rem; }
 .goygoy-copy-fallback textarea { width: 100%; min-height: 120px; resize: vertical; }
+.goygoy-writing-card { display:flex; align-items:center; justify-content:center; min-height:160px; padding:24px; font-size:clamp(18px,2vw,26px); font-weight:700; line-height:1.5; text-align:center; color:var(--text); background:var(--surface); overflow-wrap:anywhere; }
+.goygoy-writing-form { max-width:620px; margin:20px auto; padding:20px; background:var(--surface); border:1px solid var(--border); border-radius:16px; }
+.goygoy-writing-form label { display:block; margin-bottom:10px; font-weight:700; }
+.goygoy-writing-form textarea { width:100%; min-height:120px; resize:vertical; }
+.goygoy-writing-form .actions { justify-content:space-between; margin-top:12px; }

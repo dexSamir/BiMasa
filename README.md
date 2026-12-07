@@ -1,6 +1,6 @@
 # BiMasa
 
-**Bir masa, bin hikâye.** BiMasa is a Turkish-first social game table for Renk and classic Turkish Okey. Play with people or choose a clearly labeled practice table, then keep chatting or play another hand together.
+**Oyun bahane, sohbet şahane.** BiMasa is a Turkish-first social game table for Goygoy, Kelime Savaşı, Renk and classic Turkish Okey. Play with friends or choose a clearly labeled practice table, then keep chatting or play another hand together.
 
 ## Run locally
 
@@ -31,6 +31,17 @@ Install the matching headless Chromium browser with `npx playwright install chro
 - [Database and roles](docs/database.md), [deployment](docs/deployment.md) and [.env configuration](.env.example)
 - [Public deployment on Render Free and Supabase Free](docs/v2.1/RENDER_FREE_DEPLOYMENT.md)
 - [Implementation plan](docs/IMPLEMENTATION_PLAN.md) and [current progress and limits](docs/PROGRESS.md)
+- [Product update: features, verification and deployment requirements](docs/PRODUCT_UPDATE.md)
+
+## Safe source archives
+
+Run `npm run archive:source -- /tmp/bimasa-source.tar.gz` to snapshot current source,
+including uncommitted source changes. The destination must not already exist.
+Only approved source paths are included; runtime state, secrets, dependencies,
+reports, logs and caches are excluded even if tracked. Symbolic links are rejected.
+The archive is verified automatically. Verify a received archive with
+`npm run archive:verify -- /tmp/bimasa-source.tar.gz` and check guide links with
+`npm run check:docs`. Inspect source changes for embedded credentials before sharing.
 
 ### Goygoy meme decks
 

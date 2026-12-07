@@ -6,6 +6,11 @@ import type {Report, Store} from './store';
 
 const derive = promisify(scrypt);
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+function reportTargetsPlayer(report:Pick<Report,'player'|'contentId'>) {
+  // Editorial image reports use a synthetic target; captions target real authors.
+  // This also recognizes caption reports saved before match-scoped content IDs.
+  return !report.contentId || !report.player.startsWith('goygoy:');
+}
 const moderatorId = z.string().regex(/^[a-z0-9][a-z0-9_-]{1,39}$/);
 const credentialFormat = /^[a-f0-9]{32}:[a-f0-9]{64}$/;
 const accountSchema = z.object({
@@ -168,8 +173,9 @@ export function registerModeration(app: FastifyInstance, options: {
         ageMs:Math.max(0,now()-report.created), assigned:report.assigned,
         status:report.resolved ? 'resolved' : report.escalated ? 'escalated' : 'open',
         severity:report.severity ?? 'standard',
-        nickname:report.contentId ? `Goygoy · ${report.contentId}` : profiles[report.player]?.nickname ?? '—',
+        nickname:!reportTargetsPlayer(report) ? `Goygoy · ${report.contentId}` : profiles[report.player]?.nickname ?? '—',
         contentId:report.contentId,
+        actionablePlayer:reportTargetsPlayer(report),
         suspension:suspensions[report.player] ?? null,
       })),
     };
@@ -207,7 +213,7 @@ export function registerModeration(app: FastifyInstance, options: {
       if (!authenticate(request)) return false;
       const report = store.data.reports.find(item => item.id === reportId);
       if (!report) return false;
-      if (report.contentId && ['suspend','ban','restore'].includes(action)) return 'content_report' as const;
+      if (!reportTargetsPlayer(report) && ['suspend','ban','restore'].includes(action)) return 'content_report' as const;
       const time = now();
       const prior = store.data.suspensions[report.player];
       const temporaryUntil = time + (hours ?? 24) * 3600_000;

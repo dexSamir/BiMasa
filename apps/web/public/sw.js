@@ -1,4 +1,29 @@
 const cacheName = 'bimasa-static-v2'
+// Payloads carry no messages or private invitation credentials.
+self.addEventListener('push', event => {
+  event.waitUntil((async () => {
+    let payload
+    try { payload = event.data?.json() } catch { return }
+    if (payload?.title !== 'BiMasa' || typeof payload.tag !== 'string' || payload.tag.length > 160) return
+    const existing = await self.registration.getNotifications({tag:payload.tag})
+    if (existing.length) return
+    await self.registration.showNotification('BiMasa', {
+      body:payload.body === 'Yeni bir takip bildirimin var.' ? payload.body : 'Arkadaşlarından masaya bir davet var.',
+      tag:payload.tag, icon:'/icons/bimasa-192.png', badge:'/icons/bimasa-192.png',
+      data:{url:'/?social=1'},
+    })
+  })())
+})
+self.addEventListener('notificationclick', event => {
+  event.notification.close()
+  event.waitUntil((async () => {
+    const url = new URL('/?social=1',self.location.origin).href
+    const windows = await self.clients.matchAll({type:'window',includeUncontrolled:true})
+    const client = windows.find(client => new URL(client.url).origin === self.location.origin)
+    if (client) { await client.navigate(url); await client.focus() }
+    else await self.clients.openWindow(url)
+  })())
+})
 const offlinePage = '/offline.html'
 const maxStaticEntries = 65
 const versionedAsset = /^\/assets\/[\w-]+-[\w-]{8,}\.(?:js|css|woff2)$/

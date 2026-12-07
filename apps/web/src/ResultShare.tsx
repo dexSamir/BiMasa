@@ -18,7 +18,7 @@ export function ResultShare({ room, title }: { room: RoomView; title: string }) 
   const winner = roster.find(seat => result.winners.includes(seat.id))
   const scores = result.winners.flatMap(id => result.scores[id] === undefined ? [] : [result.scores[id]])
   const formatted = new Intl.NumberFormat(i18n.language, {maximumFractionDigits:2})
-  const detail = (room.length === 'standard' || room.game === 'goygoy') && scores.length
+  const detail = (room.length === 'standard' || room.game === 'goygoy' || room.board.kind==='kelime'&&room.board.party) && scores.length
     ? t('shareWinningScore', { score: scores.map(score => formatted.format(score)).join(' · ') }) : t('lobbyCapacity', { count: roster.length })
   const practice = room.practice || room.casualRestart || room.game === 'goygoy' && room.players.some(seat => seat.bot)
   const game = practice ? `${t(room.game)} · ${t('practice')}` : t(room.game)

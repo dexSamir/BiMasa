@@ -7,7 +7,7 @@ import {
 } from "../../../packages/game-core/src/index";
 import { prompts } from "../../../packages/i18n/src/prompts";
 import { advanceGoygoy, goygoyBot, goygoyPhaseDuration, type GoygoyState, type GoygoyTiming } from "../../../packages/game-goygoy/src/index";
-import { defaultKelimeSettings, gameIds, goygoyCardsNeeded, goygoyMaxPlayers, goygoyMinPlayers, lobbyCanStart, seatCount } from "../../../packages/shared/src/index";
+import { defaultKelimeSettings, kelimePartyRules, gameIds, goygoyCardsNeeded, goygoyMaxPlayers, goygoyMinPlayers, lobbyCanStart, seatCount } from "../../../packages/shared/src/index";
 import type {
   Command,
   GameAction,
@@ -21,6 +21,8 @@ import type {
 import { Rooms, type Room } from "./rooms";
 import type { Store } from "./store";
 import { recordMatchProgress } from "./retention";
+import {liveRarity} from '../../../packages/game-kelime/src/rarity';
+import {KelimeTelemetry} from './kelime-telemetry';
 
 export type ActiveGame = {
   state: unknown;
@@ -34,6 +36,9 @@ export type ActiveGame = {
   rematch?: boolean;
   kelimeRoster?: Room["players"];
   answerAttempts?: Record<string,{turn:number; count:number; last:number}>;
+  juryResumeDeadline?:number;
+  goygoyReadyAt?:number;
+  joinedRound?:Record<string,number>;
 };
 
 export function gameDriver<State>(plugin: GamePlugin<State, GameView> & {deckSize?: number}) {
@@ -49,6 +54,7 @@ export function gameDriver<State>(plugin: GamePlugin<State, GameView> & {deckSiz
     bot: (state: unknown) => plugin.bot(state as State),
     timeout: (state: unknown) => plugin.timeout(state as State),
     expireDeclaration: expireDeclaration && ((state: unknown) => expireDeclaration(state as State, randomInt)),
+    joinRound: plugin.joinRound && ((state:unknown,players:string[],humans:string[])=>plugin.joinRound!(state as State,players,humans)),
   };
 }
 
@@ -67,6 +73,8 @@ type GameDrivers = Partial<Record<GameId, ReturnType<typeof gameDriver>>>;
 type RoomGameAction = GameAction | { type: "unoPenalty" };
 
 export class GameRooms extends Rooms {
+  private readonly kelimeTelemetry=new KelimeTelemetry();
+  private telemetryFlushAt=0;
   constructor(
     store: Store,
     now: () => number,
@@ -88,16 +96,24 @@ export class GameRooms extends Rooms {
 
   protected override checkOptions(options: QueueOptions) {
     super.checkOptions(options);
-    if (options.game === "goygoy" && !this.goygoyAvailable(options.capacity ?? seatCount[options.mode], options.length)) {
+    if (options.game === "goygoy" && options.goygoyMode!=='writing' && !this.goygoyAvailable(options.capacity ?? seatCount[options.mode], options.length)) {
       throw new RuleError("goygoy_deck");
     }
   }
 
   protected override startUnavailable(room: Room) {
-    return room.game === "goygoy" && !this.goygoyAvailable(room.capacity, room.length) ? "goygoy_deck" : undefined;
+    return super.startUnavailable(room) ?? (room.game === "goygoy" && room.goygoyMode!=='writing' && !this.goygoyAvailable(room.capacity, room.length) ? "goygoy_deck" : undefined);
   }
 
+  protected override matchFinished(room:Room) {const board=room.match&&this.board(room,room.host);return Boolean(board&&(board.result || board.kind==='goygoy'&&board.round>=board.rounds || board.kind==='kelime'&&board.party&&board.round>=board.party.rounds));}
+
+  protected override validateLateJoin(room:Room,id:string) {this.games[room.game]?.joinRound?.(room.match!.state,[id],[id]);}
+
   private turnDuration(room: Room) {
+    if (room.game === "kelime" && (room.match?.state as KelimeState | undefined)?.party) {
+      const state = room.match!.state as KelimeState;
+      return state.party!.jury ? kelimePartyRules.jurySeconds*1000 : kelimePartyRules.turnSeconds[state.cycle-1]!*1000;
+    }
     if (room.game === "kelime") return (room.kelime?.turnSeconds ?? (room.match?.state as KelimeState | undefined)?.settings.turnSeconds ?? defaultKelimeSettings.turnSeconds)*1000;
     return this.turnMs + (room.beginner ? 30_000 : 0);
   }
@@ -119,6 +135,7 @@ export class GameRooms extends Rooms {
     const paused = room.game !== "kelime" && !pendingSwap && room.status === "playing" && !board?.roundResult && board?.turn && !this.members(room, board.turn)?.connected;
     const turnDurationMs = pendingSwap ? 10_000 : board?.kind === "goygoy" ? this.goygoyTiming[board.phase] : this.turnDuration(room);
     return { ...super.view(room, id), deadline: paused ? null : room.deadline, turnDurationMs, turnVersion: room.match?.turnVersion ?? (board ? 0 : undefined),
+      ...(board?.kind === 'goygoy' && board.phase === 'results' && {resultReadyAt:this.goygoyReadyAt(room)}),
       ...(this.startUnavailable(room) && {goygoyUnavailable:true}),
       ...(room.status === "aftergame" && {switchGames: this.switchOptions(room)}),
       ...(board?.kind === "okey" && {rackKey: `${room.matchId}:${board.round}`}), board };
@@ -182,16 +199,22 @@ export class GameRooms extends Rooms {
     if (!game) throw new RuleError("unavailable");
     const state = game.start({
       players: room.players.map((player) => player.id),
+      goygoyMode:room.goygoyMode,
+      capacity: room.capacity,
+      humans: room.players.filter(player=>!player.bot).map(player=>player.id),
       teams: room.mode === "teams",
       sevenZero: room.game === "renk" && room.sevenZero === true,
       length: room.length ?? (room.game === "goygoy" ? "standard" : "quick"),
       recentSituations: room.recentGoygoySituations,
       recentMemes: room.recentGoygoyMemes,
       kelime:room.kelime, recentQuestions:room.recentKelimeQuestions,
+      kelimeRarity:room.game==='kelime'?liveRarity(this.store.data.kelimeRarityStatistics??{}):undefined,
     });
     super.begin(room);
     room.interrupted = false;
     delete room.kelimeForfeited;
+    delete room.partialParticipation;
+    for(const seat of room.players)delete seat.pending;
     if (room.match || !room.matchId) room.matchId = randomUUID();
     room.match = {
       state,
@@ -243,22 +266,30 @@ export class GameRooms extends Rooms {
     if (room.id !== command.roomId) throw new RuleError("stale_state");
     const match = room.match;
     if (!match) throw new RuleError("no_game");
+    if(this.members(room,id)?.pending) throw new RuleError('round_in_progress');
     const actions = match.actionIds[id] ?? [];
     if (actions.includes(command.actionId)) return false;
     if (room.status !== "playing" || room.interrupted)
       throw new RuleError("no_game");
     if (command.version > match.version ||
-        command.version < (room.game === "goygoy" ? match.turnVersion ?? match.version : match.version)) {
+        command.version < (room.game === "goygoy" || room.game === 'kelime' && (match.state as KelimeState).party ? match.turnVersion ?? match.version : match.version)) {
       throw new RuleError("stale_state");
     }
     if (match.declarationUntil === undefined && room.deadline !== null && room.deadline <= this.now()) throw new RuleError("turn_expired");
-    if (room.game === "kelime") {
+    if (room.game === "kelime" && (command.action.type === 'kelime.answer' || command.action.type === 'kelime.skip')) {
+      const state = match.state as KelimeState;
+      if (command.action.type === 'kelime.answer' && state.party) {
+        // Apply the same moderation at the transport boundary as table chat.
+        command = {...command,action:{...command.action,text:this.moderateAnswer(command.action.text)}};
+      }
       const turn = match.turnVersion ?? match.version;
       const attempts = match.answerAttempts ??= {};
       const entry = attempts[id];
       if (entry?.turn === turn && (entry.count >= 12 || this.now() - entry.last < 400)) throw new RuleError("rate_limit");
       attempts[id] = {turn, count:entry?.turn === turn ? entry.count + 1 : 1,last:this.now()};
     }
+    if(command.action.type==='goygoy.caption') command={...command,action:{...command.action,text:this.moderateAnswer(command.action.text)}};
+    if (room.game === 'goygoy' && command.action.type === 'goygoy.ready' && this.now() < this.goygoyReadyAt(room)) throw new RuleError('goygoy_phase');
     if (room.game === "goygoy") this.applyGoygoy(room, this.games.goygoy!.apply(match.state, id, command.action) as GoygoyState);
     else this.apply(room, id, command.action, command.actionId);
     match.actionIds[id] = [...actions.slice(-63), command.actionId];
@@ -282,7 +313,7 @@ export class GameRooms extends Rooms {
     }
     match.version++;
     const after = this.board(room, id)!;
-    if (before.turn !== after.turn || action.type === 'play' || after.kind === 'kelime') match.turnVersion = match.version;
+    if (before.turn !== after.turn || action.type === 'play' || after.kind === 'kelime' && action.type !== 'kelime.predict' && !(action.type === 'kelime.jury' && after.party?.jury)) match.turnVersion = match.version;
     const transfer = after.kind === "renk" && before.kind === "renk" &&
       (action.type === "chooseSwap" || (action.type === "play" && after.sevenZero && after.top.kind === "number" &&
         (after.top.number === 0 || after.top.number === 7 && !after.swapPending)))
@@ -336,6 +367,7 @@ export class GameRooms extends Rooms {
       room.recentKelimeQuestions = [...(room.recentKelimeQuestions ?? []), after.question.id].slice(-160);
     }
     room.updated = this.now();
+    if(before.kind==='kelime'&&after.kind==='kelime'&& !this.members(room,before.turn)?.bot && this.members(room,before.turn)?.connected) this.kelimeTelemetry.record(before,{...after,move:match.move});
     if (after.result) {
       this.finish(room, after.result, now);
       if (after.kind === "okey") {
@@ -345,11 +377,17 @@ export class GameRooms extends Rooms {
       }
       return;
     }
-    if (after.roundResult) {
+    if (after.kind === 'kelime' && before.kind === 'kelime' && after.party?.jury && !before.party?.jury) {
+      match.juryResumeDeadline = room.deadline ?? now;
+      room.deadline = now + kelimePartyRules.jurySeconds*1000;
+    } else if (after.kind === 'kelime' && before.kind === 'kelime' && before.party?.jury && !after.party?.jury && after.turn === before.turn && after.used.length === before.used.length) {
+      room.deadline = Math.max(now, match.juryResumeDeadline ?? now);
+      delete match.juryResumeDeadline;
+    } else if (after.roundResult) {
       this.suggestPrompt(room);
       room.deadline = this.now() + (after.kind === "okey" ? okeyResultDurationMs : 12_000);
     } else if (
-      after.kind === "kelime" ||
+      after.kind === "kelime" && action.type !== 'kelime.predict' && !(action.type === 'kelime.jury' && after.party?.jury) ||
       after.turn !== before.turn ||
       action.type === "play" ||
       action.type === "draw" ||
@@ -368,6 +406,8 @@ export class GameRooms extends Rooms {
     match.botAt = this.now() + (room.game === "renk" ? unoBotDelay(match.move) : 550);
   }
 
+  protected moderateAnswer(text:string) { return text; }
+
   private finish(room: Room, result: GameResult, now: number) {
     room.status = "aftergame";
     room.deadline = null;
@@ -385,7 +425,7 @@ export class GameRooms extends Rooms {
       const stagingTest = room.game === "goygoy" && ((room.match?.state as GoygoyState).contentReview ||
         (room.match?.state as GoygoyState).situations !== undefined &&
         Object.values((room.match!.state as GoygoyState).hands).flat().some(card => card.startsWith('staging-test-')));
-      if (!stagingTest && !room.kelimeForfeited && result.reason !== "abandoned" && participants.every(seat => !seat.bot)) {
+      if (!stagingTest && !room.kelimeForfeited && !room.partialParticipation && result.reason !== "abandoned" && participants.every(seat => !seat.bot)) {
         recordMatchProgress(this.store.data, {...room,players:participants}, result, now);
       }
       this.recordRecent(room);
@@ -394,6 +434,7 @@ export class GameRooms extends Rooms {
 
   private openGoygoyPhase(room: Room, state: GoygoyState) {
     room.deadline = this.now() + this.goygoyTiming[state.phase];
+    if (state.phase === 'results') room.match!.goygoyReadyAt = this.now() + Math.min(this.goygoyTiming.resultsMinimum ?? 5_000, this.goygoyTiming.results);
     if (state.phase === "selection") {
       const visible = Object.values(state.hands).flat();
       room.recentGoygoyMemes = [...(room.recentGoygoyMemes ?? []).filter(id => !visible.includes(id)), ...visible].slice(-208);
@@ -405,6 +446,7 @@ export class GameRooms extends Rooms {
   private applyGoygoy(room: Room, state: GoygoyState) {
     const match = room.match!;
     const before = match.state as GoygoyState;
+    if(state.phase==='selection' && before.phase==='results') state=this.admitPending(room,state) as GoygoyState;
     match.state = state;
     match.version++;
     room.updated = this.now();
@@ -419,6 +461,14 @@ export class GameRooms extends Rooms {
   private tickGoygoy(room: Room, now: number) {
     const match = room.match!;
     const state = match.state as GoygoyState;
+    if (state.phase === 'results') {
+      if (now < this.goygoyReadyAt(room)) return false;
+      const humans=room.players.filter(seat=>!seat.bot && !seat.pending && seat.connected);
+      if (!state.result && humans.every(seat=>state.readiness.includes(seat.id))) {
+        this.applyGoygoy(room, advanceGoygoy(state, randomInt));
+        return true;
+      }
+    }
     if (room.deadline !== null && room.deadline <= now) {
       this.applyGoygoy(room, advanceGoygoy(state, randomInt));
       return true;
@@ -434,6 +484,10 @@ export class GameRooms extends Rooms {
     return false;
   }
 
+  private goygoyReadyAt(room:Room) {
+    return room.match?.goygoyReadyAt ?? (room.deadline ?? this.now()) - this.goygoyTiming.results + Math.min(this.goygoyTiming.resultsMinimum ?? 5_000,this.goygoyTiming.results);
+  }
+
   private reportMeme(id: string, card: string) {
     const room = this.requireRoom(id);
     const board = this.board(room, id);
@@ -442,11 +496,14 @@ export class GameRooms extends Rooms {
       throw new RuleError("card_not_owned");
     }
     const {reports} = this.store.data;
+    const state=room.match!.state as GoygoyState;
+    const caption=state.rule==='goygoy-3'?[...state.entries,...state.history.flatMap(round=>round.entries)].find(entry=>entry.id===card):undefined;
+    const contentId=caption?`${room.matchId??room.id}:${card}`:card;
     const now = this.now();
     const recent = reports.filter(report => report.reporter === id && report.created > now - 86_400_000);
-    if (recent.some(report => report.contentId === card)) return false;
+    if (recent.some(report => report.contentId === contentId)) return false;
     if (recent.length >= 12) throw new RuleError("rate_limit");
-    reports.push({id:randomUUID(), reporter:id, player:`goygoy:${card}`, contentId:card, reason:"goygoy_content", created:now, evidence:null});
+    reports.push({id:randomUUID(), reporter:id, player:caption?.owner??`goygoy:${card}`, contentId, reason:"goygoy_content", created:now, evidence:caption?.caption?{id:contentId,text:caption.caption,time:now}:null});
     return true;
   }
 
@@ -489,7 +546,7 @@ export class GameRooms extends Rooms {
       room.updated = this.now();
       return;
     }
-    match.state = this.games[room.game]!.next(match.state);
+    match.state = this.games[room.game]!.next(this.admitPending(room,match.state));
     match.version++;
     match.turnVersion = match.version;
     match.move = {version: match.version, action: "deal"};
@@ -499,6 +556,18 @@ export class GameRooms extends Rooms {
     delete room.promptResponses;
     room.prompt = null;
     room.promptKind = null;
+  }
+
+  private admitPending(room:Room,state:unknown) {
+    const pending=room.players.filter(seat=>seat.pending&&seat.connected);
+    const join=this.games[room.game]?.joinRound;
+    if(!pending.length||!join) return state;
+    const next=join(state,pending.map(seat=>seat.id),pending.filter(seat=>!seat.bot).map(seat=>seat.id));
+    const round=this.games[room.game]!.project(next,room.host,room.match!.version).round;
+    for(const seat of pending) {delete seat.pending;(room.match!.joinedRound??={})[seat.id]=round;}
+    if(room.game==='kelime') room.match!.kelimeRoster=[...(room.match!.kelimeRoster??[]),...structuredClone(pending)];
+    room.partialParticipation=true;
+    return next;
   }
 
   private switchOptions(room: Room): GameId[] {
@@ -532,6 +601,7 @@ export class GameRooms extends Rooms {
     if (room.interrupted) room.previousInterruption = {game: room.game, scores: this.board(room, id)?.scores ?? {}};
     room.game = game;
     if (game !== "renk") delete room.sevenZero;
+    if (game !== "goygoy") delete room.goygoyMode;
     room.capacity = game === "okey" ? 4 : Math.max(humans.length, game === "goygoy" ? goygoyMinPlayers : 2);
     if (game === "kelime") { room.kelime ??= {...defaultKelimeSettings}; room.length="quick"; }
     if (game === "goygoy") {
@@ -613,7 +683,7 @@ export class GameRooms extends Rooms {
 
   override leave(id: string) {
     const room = this.roomFor(id);
-    if (room?.game === "kelime" && room.status === "playing" && room.match && (room.match.state as KelimeState).lives[id]! > 0) {
+    if (room?.game === "kelime" && room.status === "playing" && room.match && ((room.match.state as KelimeState).lives[id]! > 0 || (room.match.state as KelimeState).party && (room.match.state as KelimeState).players.includes(id))) {
       const before = this.board(room,id)!;
       room.kelimeForfeited = true;
       room.match.state = forfeitKelime(room.match.state as KelimeState,id,randomInt);
@@ -674,6 +744,10 @@ export class GameRooms extends Rooms {
   override tick(onlyUnoActions = false) {
     let changed = !onlyUnoActions && super.tick();
     const now = this.now();
+    if(!onlyUnoActions&&now>=this.telemetryFlushAt) {
+      if(this.kelimeTelemetry.flush(this.store.data.kelimeRarityStatistics??={}))changed=true;
+      this.telemetryFlushAt=now+30_000;
+    }
     for (const room of this.rooms.values()) {
       if (room.status !== "playing" || !room.match) continue;
       if (room.game === "goygoy") {
@@ -682,6 +756,13 @@ export class GameRooms extends Rooms {
       }
       const { botAt, declarationUntil } = room.match;
       const board = this.board(room, room.host)!;
+      if (board.kind === 'kelime' && board.party?.jury) {
+        if (room.deadline !== null && room.deadline <= now) {
+          this.apply(room, board.party.jury.submitter, {type:'kelime.jury.timeout'});
+          changed = true;
+        }
+        continue;
+      }
       const swapExpired = board.kind === "renk" && board.swapPending && room.deadline !== null && room.deadline <= now;
       if (onlyUnoActions && (room.game !== "renk" || (declarationUntil === undefined
         ? !swapExpired && (botAt > now || !this.members(room, board.turn)?.bot)

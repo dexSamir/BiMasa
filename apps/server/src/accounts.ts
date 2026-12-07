@@ -119,6 +119,10 @@ export function registerAccounts(app: FastifyInstance, options: {
 function deleteProfile(store:Store, player:string) {
   const data = store.data;
   delete data.profiles[player];
+  if (data.dailyKelime) delete data.dailyKelime.attempts[player];
+  if (data.publicProfiles) delete data.publicProfiles[player];
+  if(data.push){delete data.push.subscriptions[player];delete data.push.preferences[player];delete data.push.receipts[player];}
+  for (const [name,owner] of Object.entries(data.usernameClaims??{})) if(owner===player) data.usernameClaims![name]=null;
   if (data.friendActivity) delete data.friendActivity[player];
   if (data.profileDetails) delete data.profileDetails[player];
   if (data.statistics) delete data.statistics[player];

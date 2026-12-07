@@ -16,3 +16,9 @@ dist/
 playwright-report/
 test-results/
 .DS_Store
+__MACOSX/
+._*
+*.log
+*.tar.gz
+coverage/
+__pycache__/

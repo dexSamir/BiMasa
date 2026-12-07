@@ -1,5 +1,8 @@
 # BiMasa mobile gameplay and activation engineering report
 
+Historical report: local test artifacts referenced below were not retained. Their paths record the original verification locations; they are not current evidence.
+
+
 Scope covers Sections 1–21 of the mobile-native specification. The starting point was the local Section 22 implementation and its 167 unit and integration passes and 46 Chromium passes. The compact gameplay header, footer behavior, Okey rack and original screenshot gallery remain the baseline.
 
 ## Executive summary
@@ -81,7 +84,7 @@ The chunk rows show named files. A route also retrieves its shared conversation,
 - **UNO, cold simulated mobile.** Median table JS request started 170 → 2 ms after the quick-play click. Median homepage first contentful paint was 1178 → 1314 ms.
 - **Okey, cold simulated mobile.** Median table JS request started 147 → 2 ms after the quick-play click. Median homepage first contentful paint was 1176 → 1348 ms.
 
-**What improved and what regressed.** The selected table download began 145–168 ms earlier under mobile shaping. Loopback interactive medians improved in all four cells. Under mobile shaping, warm UNO improved by 158 ms. Cold UNO was 312 ms slower, and cold Okey was 13 ms faster at the median with a wider tail. The initial gzip JS budget rose by 10.5 kB and cold first paint rose by 136–172 ms in the shaped runs. A separate cold UNO recheck ran after the regression suite, with four matches and eight observations per build under the same network profile. Median table readiness was 859 → 869 ms, first interactive was 1416 → 1427 ms, and homepage first paint was 1102 → 1188 ms. The isolated run still showed a cold UNO slowdown at the median, with a smaller difference. These results support earlier asset loading and leave end-to-end cold performance open for staged and physical-device validation. [Isolated cold UNO probe](../test-results/mobile-native/benchmark-cold-uno-recheck.jsonl)
+**What improved and what regressed.** The selected table download began 145–168 ms earlier under mobile shaping. Loopback interactive medians improved in all four cells. Under mobile shaping, warm UNO improved by 158 ms. Cold UNO was 312 ms slower, and cold Okey was 13 ms faster at the median with a wider tail. The initial gzip JS budget rose by 10.5 kB and cold first paint rose by 136–172 ms in the shaped runs. A separate cold UNO recheck ran after the regression suite, with four matches and eight observations per build under the same network profile. Median table readiness was 859 → 869 ms, first interactive was 1416 → 1427 ms, and homepage first paint was 1102 → 1188 ms. The isolated run still showed a cold UNO slowdown at the median, with a smaller difference. These results support earlier asset loading and leave end-to-end cold performance open for staged and physical-device validation. Isolated cold UNO probe (`test-results/mobile-native/benchmark-cold-uno-recheck.jsonl`)
 
 The landing preview animates transforms and opacity in CSS, pauses outside the viewport or in a hidden document, and renders a static state with reduced motion. There is no per-frame React update or preview traffic. No hand or rack operation introduced a database write. Orientation and screen wake changes are browser-local.
 
@@ -93,14 +96,14 @@ The primary remaining bottlenecks are the first request to a sleeping host, the 
 - **Unit and integration.** Ran `npm test`. 169 passed, including the 167 baseline tests and two added integration cases. The opt-in database case is skipped in the default run.
 - **Separate PostgreSQL 17 run.** Initialized disposable PostgreSQL 17.12 on loopback, applied both existing migrations in order, ran `supabase/tests/private_runtime_snapshot.sql`, and ran `BIMASA_TEST_DATABASE_URL=… npm test -- supabase/tests/private-runtime.test.ts` with a restricted login. One test passed. It verified restart recovery and stale-writer rejection. The local transport does not validate hosted TLS.
 - **Production build and dependencies.** Ran `npm run build` and `npm audit --omit=dev`. The build emitted the split assets and the runtime audit returned zero vulnerabilities.
-- **Browser regression.** Ran `BIMASA_LARGE_E2E=1 npm run test:browser -- --retries=1` without the benchmarks running. All 60 tests passed on their first attempt in 4.7 minutes, including all 46 baseline tests and 14 additions. [Playwright HTML report](../test-results/mobile-native/verification-report/index.html) · [Run log](../test-results/mobile-native/verification-browser.log)
+- **Browser regression.** Ran `BIMASA_LARGE_E2E=1 npm run test:browser -- --retries=1` without the benchmarks running. All 60 tests passed on their first attempt in 4.7 minutes, including all 46 baseline tests and 14 additions. Playwright HTML report (`test-results/mobile-native/verification-report/index.html`) · Run log (`test-results/mobile-native/verification-browser.log`)
 - **New browser scenarios.** Wake lock and preference, Back and refresh, direct challenge onboarding, both demos and reduced motion, selected preload and fallback, beginner waiting and consent, real actions in both orientations, two viewport matrices, unsupported wake lock with seat recovery, landscape chat keyboard/safe areas, Safari and native install behavior, and offline/reopen cache policy.
 - **Earlier failures investigated.** The new matrix found a clipped 320 px UNO hand and a desktop hand near the fold. The landscape keyboard simulation found a clipped composer. CSS was corrected and focused reruns passed. A beginner test had advanced its browser clock before table hydration. It now follows the server deadline and passed the focused rerun. The concurrent diagnostic runs also recorded a Chromium screenshot stream error and an existing randomized UNO bot case that passed on retry.
 
-- [Screenshot gallery](../test-results/mobile-native/gallery.html)
-- [Section 22 Turkish/English comparisons](../test-results/mobile-gameplay/comparison.html)
-- [Production load benchmark](../test-results/mobile-native/benchmark-complete.jsonl)
-- [PostgreSQL 17 environment and output](../test-results/mobile-native/postgres.log)
+- Screenshot gallery (`test-results/mobile-native/gallery.html`)
+- Section 22 Turkish/English comparisons (`test-results/mobile-gameplay/comparison.html`)
+- Production load benchmark (`test-results/mobile-native/benchmark-complete.jsonl`)
+- PostgreSQL 17 environment and output (`test-results/mobile-native/postgres.log`)
 
 Physical checks remain for iOS Safari and Android Chrome with normal browser controls and installed mode. Exercise OS low-power and sleep settings, swipe-back and pull-to-refresh, actual virtual keyboards in both orientations, VoiceOver/TalkBack, rotation during drag, link capture and native sharing, network changes, and an installed worker update with a different version open.
 

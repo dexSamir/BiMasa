@@ -21,7 +21,7 @@ export const avatarStyleOptions = {
 } as const;
 export type AvatarStyle = {[Field in keyof typeof avatarStyleOptions]?: typeof avatarStyleOptions[Field][number]};
 export const profileBanners = ['none', 'linen', 'sunset', 'coast', 'night'] as const;
-export const profileBadges = ['firstMatch', 'firstWin'] as const;
+export const profileBadges = ['firstMatch', 'firstWin', 'regular', 'goygoyStar', 'wordsmith'] as const;
 export const gameIds = ['renk', 'okey', 'goygoy', 'kelime'] as const;
 export type GameId = typeof gameIds[number];
 export const goygoyMinPlayers = 3;
@@ -37,9 +37,15 @@ export function goygoyCardsNeeded(players: number, length: MatchLength) {
 }
 export type ModeId = 'duel' | 'trio' | 'classic' | 'teams';
 export type MatchLength = 'quick' | 'standard' | 'extended';
-export type KelimeSettings = {lives: number; turnSeconds: 5 | 10 | 15 | 20 | 30; difficulty: 'easy' | 'medium' | 'hard' | 'mixed'};
+export type KelimeSettings = {mode?:'classic'|'party'; lives: number; turnSeconds: 5 | 10 | 15 | 20 | 30; difficulty: 'easy' | 'medium' | 'hard' | 'mixed'};
+export const rarityTiers = ['common','uncommon','rare','legendary'] as const;
+export type RarityTier = typeof rarityTiers[number];
+export const kelimePartyRules = {rounds:5, points:{common:10,uncommon:25,rare:50,legendary:100}, survivorBonus:50, predictionBonus:5, turnSeconds:[12,8], jurySeconds:5, juryQuorum:2} as const;
+export type KelimeAnswer = {id:string; text:string; player:string; tier?:RarityTier; points?:number; total?:number; jury?:true};
+export type DailyKelimeView = {date:string; serverNow:number; resetAt:number; started:boolean; complete:boolean; index:number; total:number; deadline:number|null; question?:{text:string}; results:Array<{tier:RarityTier|null;points:number}>};
 export const defaultKelimeSettings: KelimeSettings = {lives:3, turnSeconds:20, difficulty:'mixed'};
 export type QueueOptions = {
+  goygoyMode?:'cards'|'writing';
   sevenZero?: boolean;
   kelime?: KelimeSettings;
   game: GameId;
@@ -85,6 +91,9 @@ export function earnedProfileBadges(stats?: PlayerStatistics): typeof profileBad
   return [
     ...(rows.some(game => game.played > 0) ? ['firstMatch'] as const : []),
     ...(rows.some(game => game.wins > 0) ? ['firstWin'] as const : []),
+    ...(rows.reduce((total,game)=>total+game.played,0)>=10 ? ['regular'] as const : []),
+    ...((stats?.goygoy?.wins??0)>=3 ? ['goygoyStar'] as const : []),
+    ...((stats?.kelime?.wins??0)>=3 ? ['wordsmith'] as const : []),
   ];
 }
 export type RecentMatchStats = {
@@ -112,10 +121,13 @@ export type SocialProfile = PlayerIdentity & {
   relationship?: {following: boolean; canFollow: boolean; canRequestFriend: boolean};
   followCounts?: {followers: number; following: number};
 };
+export type PublicProfileSettings={username:string;visible:boolean;title?:typeof profileBadges[number]};
+export type PushPreferences={enabled:boolean;follows:boolean;invites:boolean;activity:boolean;quietStart:number;quietEnd:number;timeZone:string};
+export type PublicPlayerProfile=Pick<Profile,'nickname'|'avatar'|'avatarStyle'> & {canBlock?:boolean;username:string;bio:string;interests:string[];favorites:GameId[];badges:typeof profileBadges[number][];title?:typeof profileBadges[number];banner?:typeof profileBanners[number]};
 export type Profile = { id: string; nickname: string; avatar: Avatar; avatarStyle?: AvatarStyle; language: Language; recentAllowed?: boolean; chatTheme?: ChatTheme };
 export type PlayerIdentity = Pick<Profile, 'id' | 'nickname' | 'avatar' | 'avatarStyle'>;
 export type SessionResponse = {profile: Profile | null; authMode: 'local' | 'supabase'; googleLinked?: boolean};
-export type Seat = PlayerIdentity & { bot: boolean; connected: boolean; ready: boolean; reconnectUntil?: number };
+export type Seat = PlayerIdentity & { bot: boolean; connected: boolean; ready: boolean; reconnectUntil?: number; pending?:true };
 export type Message = {
   id: string;
   author: PlayerIdentity;
@@ -188,11 +200,12 @@ export type CardAction =
 export type TileAction = {type:'draw'|'take'} | {type:'discard'|'finish'; id:string} | {type:'indicator'};
 export type GoygoyRating = {entry: string; rating: number | null};
 export type GoygoyAction =
+  | {type:'goygoy.caption';text:string}
   | {type: 'goygoy.submit'; card: string}
   | {type: 'goygoy.favorite'; entry: string | null}
   | {type: 'goygoy.vote'; ratings: GoygoyRating[]}
   | {type: 'goygoy.ready'};
-export type KelimeAction = {type:'kelime.answer'; text:string} | {type:'kelime.skip'};
+export type KelimeAction = {type:'kelime.answer'; text:string} | {type:'kelime.skip'} | {type:'kelime.jury'; approve:boolean} | {type:'kelime.predict'; tier:RarityTier} | {type:'kelime.jury.timeout'};
 export type GameAction = CardAction | TileAction | GoygoyAction | KelimeAction;
 export type TableMove = {
   version: number;
@@ -268,7 +281,7 @@ export type OkeyView = GameBase & {
   drawCause?: 'empty_stock' | 'no_stock_progress';
 };
 export type GoygoyText = {tr: string; en: string; az?: string};
-export type GoygoyMeme = {id: string; asset: string; caption: GoygoyText; credit?: {text: string; url: string}};
+export type GoygoyMeme = {id: string; asset: string; caption: GoygoyText; originalCaption?:true; credit?: {text: string; url: string}};
 export type GoygoyEntry = {id: string; meme: GoygoyMeme};
 export type GoygoyScoredEntry = GoygoyEntry & {owner: string; score: number; votes: number; qualified: boolean};
 export type GoygoyView = GameBase & {
@@ -285,7 +298,8 @@ export type GoygoyView = GameBase & {
 export type KelimeView = GameBase & {
   kind:'kelime'; hand:never[]; question:{id:string; text:string; category:string}; cycle:1|2;
   lives:Record<string,number>; excluded:string[]; eliminated:string[];
-  used:Array<{id:string; text:string; player:string}>; ranking:string[];
+  used:KelimeAnswer[]; ranking:string[];
+  party?: {rounds:number; lastAnswer?:KelimeAnswer; jury?:{text:string; submitter:string; eligible:string[]; voted:string[]; ownVote?:boolean}; prediction?:RarityTier; bonus?:{player:string;points:number;round:number}};
 };
 export type GameView = RenkView | OkeyView | GoygoyView | KelimeView;
 export type SpectatorView = {
@@ -335,6 +349,7 @@ export type RoomView = QueueOptions & {
   turnDurationMs?: number;
   turnVersion?: number;
   rackKey?: string;
+  resultReadyAt?:number;
   rematch: string[];
   prompt: number | null;
   promptKind: 'icebreaker' | 'winner' | 'revenge' | null;
@@ -410,9 +425,9 @@ export function roomResultPlayers(room: Pick<RoomView, 'board' | 'completedResul
   return board && completedResult?.game === board.kind && completedResult.version === board.version ? completedResult.players : room.players;
 }
 
-export function lobbyCanStart(room: Pick<RoomView, 'game' | 'mode' | 'capacity' | 'players'>) {
+export function lobbyCanStart(room: Pick<RoomView, 'game' | 'mode' | 'capacity' | 'players' | 'kelime'>) {
   const fixed = room.game === 'okey' || room.mode === 'teams'
-  const minimum = fixed ? room.capacity : room.game === 'goygoy' ? goygoyMinPlayers : 2
+  const minimum = fixed ? room.capacity : room.game === 'goygoy' ? goygoyMinPlayers : room.game === 'kelime' && room.kelime?.mode === 'party' ? 3 : 2
   return room.players.length >= minimum && room.players.length <= room.capacity &&
     room.players.every(player => player.connected)
 }

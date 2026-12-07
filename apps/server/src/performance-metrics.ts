@@ -1,7 +1,7 @@
 import {monitorEventLoopDelay} from 'node:perf_hooks';
 
 export type PerformanceSample = {
-  kind: 'queue' | 'action.queue' | 'validation' | 'engine' | 'mutation' | 'snapshot' | 'serialize' | 'database' | 'persist' | 'broadcast' | 'ack';
+  kind: 'queue' | 'action.queue' | 'validation' | 'engine' | 'mutation' | 'snapshot' | 'serialize' | 'database' | 'persist' | 'lobby' | 'broadcast' | 'ack';
   ms: number;
   depth?: number;
   rooms?: number;
@@ -31,7 +31,7 @@ class Samples {
   summary() {
     const samples = this.values.slice(0, Math.min(this.count, sampleLimit)).sort();
     const percentile = (p: number) => Number(samples[Math.ceil(samples.length * p) - 1]!.toFixed(3));
-    return {count: this.count, samples: samples.length, p50: percentile(.50), p95: percentile(.95), max: Number(this.max.toFixed(3))};
+    return {count: this.count, samples: samples.length, p50: percentile(.50), p95: percentile(.95), p99: percentile(.99), max: Number(this.max.toFixed(3))};
   }
 }
 

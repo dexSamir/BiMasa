@@ -64,15 +64,52 @@ left join continued using (match_id);
 
 ## Verify on a disposable database
 
-Apply the migrations to a fresh test database. For plain PostgreSQL, create the fixture roles `anon`, `authenticated`, `authenticator`, and `service_role` in that test cluster before running the migration and policy test. Supabase creates those roles itself.
+Local verification status (**2026-12-07**): all three migrations, the SQL security policy suite and the account-free real adapter test passed on a disposable Homebrew PostgreSQL **17.12** cluster using the restricted runtime login. The instance and synthetic data were removed. Docker remains unavailable but is not required. See [verification evidence and remaining gates](POSTGRESQL_VERIFICATION.md).
+
+The PostgreSQL tests are opt-in: `BIMASA_TEST_DATABASE_URL` is intentionally unset in ordinary local runs. Never copy `DATABASE_URL` into it. The existing `private-runtime.test.ts` starts the account service and submits its 18+ confirmation; that flow was not run in the quality audit. Its coverage is legacy guest/profile/card-game recovery and stale-writer rejection, not complete coverage of the product update.
+
+Use a new, disposable local PostgreSQL cluster with **no production mount, credentials, dump, or external network connection**. Native PostgreSQL 15+ server tools are also supported: create a private temporary directory outside the repository with `mktemp -d`, initialize a new data subdirectory with `initdb`, and start it with `pg_ctl -D "$temporary_data_directory" -o "-h 127.0.0.1 -p $unused_port -k ''" -w start`. Use fixture-only SCRAM credentials, a sanitized environment without inherited database URLs/PG connection settings, and the exact database name `bimasa_quality_test` in this unique cluster. Never start or reuse a Homebrew service or an existing data directory. Create the fixture roles below through explicit `psql -X -h 127.0.0.1 -p "$unused_port" -U postgres -d bimasa_quality_test` arguments, apply migrations with the procedure above, then run the same SQL and restricted-login adapter tests below. Stop only that data directory with `pg_ctl -D "$temporary_data_directory" -m fast -w stop` before removing its enclosing temporary directory. Confirm the disposable port is closed.
+
+The following alternative is for a developer with Docker and `psql` already installed. It creates no persistent volume and binds only to loopback. The password below is a disposable local fixture value.
 
 ```bash
-psql "$BIMASA_MIGRATION_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
-  -f supabase/tests/private_runtime_snapshot.sql
-BIMASA_TEST_DATABASE_URL="$DATABASE_URL" npm test -- supabase/tests/private-runtime.test.ts
+docker run --rm --name bimasa-quality-pg \
+  -e POSTGRES_DB=bimasa_quality_test -e POSTGRES_PASSWORD=local-fixture-only \
+  -p 127.0.0.1:55439:5432 postgres:15
 ```
 
-Use the runtime login for the application test and leave the snapshot table empty before the test. The SQL assertions roll back their test data. The restart test writes a real guest profile, so run it only in an isolated database.
+In a separate shell, wait until `docker exec bimasa-quality-pg pg_isready -U postgres -d bimasa_quality_test` succeeds. Keep all database commands inside that named container so inherited production URLs cannot select a target:
+
+```bash
+docker exec -i bimasa-quality-pg psql -X -U postgres -d bimasa_quality_test -v ON_ERROR_STOP=1 <<'SQL'
+create role anon nologin;
+create role authenticated nologin;
+create role authenticator nologin;
+create role service_role nologin;
+SQL
+for migration in supabase/migrations/*.sql; do
+  docker exec -i bimasa-quality-pg psql -X -U postgres -d bimasa_quality_test \
+    -v ON_ERROR_STOP=1 --single-transaction < "$migration" || exit 1
+done
+docker exec -i bimasa-quality-pg psql -X -U postgres -d bimasa_quality_test -v ON_ERROR_STOP=1 <<'SQL'
+create role bimasa_quality_app login password 'local-runtime-fixture-only' in role bimasa_runtime;
+SQL
+docker exec -i bimasa-quality-pg psql -X -U postgres -d bimasa_quality_test \
+  -v ON_ERROR_STOP=1 < supabase/tests/private_runtime_snapshot.sql
+```
+
+The SQL policy test rolls back its rows. Run the account-free adapter test with the restricted runtime login, never the migration owner:
+
+```bash
+env -u DATABASE_URL -u BIMASA_MIGRATION_DATABASE_URL \
+  BIMASA_TEST_DATABASE_DISPOSABLE=yes \
+  BIMASA_TEST_DATABASE_URL=postgresql://bimasa_quality_app:local-runtime-fixture-only@127.0.0.1:55439/bimasa_quality_test \
+  npx vitest run supabase/tests/quality-runtime.test.ts
+```
+
+This test refuses non-loopback URLs, a different database name, missing disposable acknowledgement, or populated snapshot/profile tables. It also asserts that the runtime login has no superuser, BYPASSRLS, role/database creation, private-schema creation or destructive snapshot permissions. It tests synthetic Parti jury votes/frozen rarity/deadline/pending joins, caption state, daily deadlines, private public-profile claims, rarity telemetry, push receipts, normalized profiles and stale writers. It opens no account or HTTP service. It **passed against PostgreSQL 17.12 on 2026-12-07**; an unset URL still skips it. The legacy service integration remains a separate, age-gated verification gap.
+
+Stop the container with `docker stop bimasa-quality-pg`; `--rm` removes it. Start a fresh container before another run because the adapter test deliberately leaves committed synthetic state behind. Do not delete rows or reset schemas in an existing database to make a test pass. Do not load production backups into this fixture. A separate hosted project would need independently verified project identity, credentials and isolation; the local-only test intentionally rejects it.
 
 ## Closed beta engagement funnel
 

@@ -9,6 +9,7 @@ import {
   SlidersHorizontal,
   UsersRound,
 } from "lucide-react";
+import {Link} from 'react-router-dom';
 import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { gameIds, type GameId, type Profile, type PublicTable } from "@bimasa/shared";
@@ -72,6 +73,7 @@ export function Landing({
         </div>
         <GameplayPreview/>
       </section>
+      <p className="daily-challenge-link"><Link className="quiet-button" to="/gunun-7si">{t('dailyKelime')} · {t('dailyIntro')} <ArrowRight size={16}/></Link></p>
 
       {count !== null && (
         <span className="presence mobile-presence" role="status">
@@ -121,7 +123,7 @@ export function Landing({
           </button>
         </div>
         <div className="game-grid">
-          {gameIds.map((game) => (
+          {(['goygoy','kelime','okey','renk'] as const).map((game) => (
             <article className={`game-card ${game}`} key={game}>
               <div className="game-media">
                 <img src={`/art/${game}.svg`} alt="" width="500" height="225" />

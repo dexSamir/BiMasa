@@ -949,6 +949,8 @@ describe('public Goygoy rooms', () => {
       for (const client of clients) await expect.poll(() => read(client).phase).toBe('results');
       if (round < 3) {
         const resultVersion = read(clients[0]!).version;
+        expect(await send(clients[0]!,resultVersion,{type:'goygoy.ready'})).toEqual({ok:false,error:'goygoy_phase'});
+        now += 5_000;
         const ready = await Promise.all(clients.map(client => send(client,resultVersion,{type:'goygoy.ready'})));
         expect(ready).toEqual([{ok:true},{ok:true},{ok:true}]);
       }
@@ -991,7 +993,7 @@ describe('public Goygoy rooms', () => {
     now += 30_001;
     await expect.poll(() => player.view().room?.board).toMatchObject({phase:'results',scores:{[player.view().profile.id]:0}});
     expect(player.view().room?.board).toMatchObject({history:[{entries:[]}]});
-    now += 10_001;
+    now += 45_001;
     await expect.poll(() => player.view().room?.board).toMatchObject({phase:'selection',round:2});
   });
 });

@@ -1,4 +1,10 @@
 export const profileCopy = {
+  publicProfileActions: ['Profil seçenekleri','Profil seçimləri','Profile options'],
+  publicReportProfile: ['Profili bildir','Profili şikayət et','Report profile'],
+  publicProfileBlocked: ['Kullanıcı engellendi.','İstifadəçi əngəlləndi.','Player blocked.'],
+  publicReportEvidence: ['Görünen profil adı ve içeriği, inceleme için 90 güne kadar saklanabilir. İletişim bilgisi paylaşmana gerek yok.','Görünən profil adı və məzmunu yoxlama üçün 90 günədək saxlanıla bilər. Əlaqə məlumatı tələb olunmur.','The visible profile name and content may be kept for up to 90 days for review. No contact details are needed.'],
+  publicVisibilityNotice: ['Yayımlanan profiller herkese açıktır. Engellemek, profilin çıkış yapmış ziyaretçilerden gizleneceği anlamına gelmez.','Yayımlanan profillər hamıya açıqdır. Əngəlləmə profilin hesabdan çıxmış ziyarətçilərdən gizlənməsi demək deyil.','Published profiles are public. Blocking does not hide them from signed-out visitors.'],
+  feature_disabled: ['Bu özellik henüz kullanıma açık değil.','Bu funksiya hələ açıq deyil.','This feature is not available yet.'],
   blockConfirmTitle: ['Kullanıcıyı engelle?', 'İstifadəçini əngəllə?', 'Block this player?'],
   blockConfirmDescription: ['{{name}} adlı kullanıcıyı engellemek istediğinden emin misin?', '{{name}} adlı istifadəçini əngəlləmək istədiyinə əminsən?', 'Are you sure you want to block {{name}}?'],
   blockConfirmError: ['Kullanıcı engellenemedi. Yeniden dene.', 'İstifadəçi əngəllənmədi. Yenidən yoxla.', 'Couldn’t block this player. Try again.'],

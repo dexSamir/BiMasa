@@ -32,6 +32,8 @@ export const goygoyCopy = {
   goygoyLength_quick: ['3 tur', '3 tur', '3 rounds'],
   goygoyLength_standard: ['5 tur', '5 tur', '5 rounds'],
   goygoyLength_extended: ['7 tur', '7 tur', '7 rounds'],
+  goygoyCaptionSelection: ['Cevabını yaz', 'Cavabını yaz', 'Write your caption'],
+  goygoyCaptionVoting: ['Cevapları oylayın', 'Cavablara səs verin', 'Vote for a caption'],
   goygoyPhase_selection: ['Memeni seç', 'Memini seç', 'Pick your meme'],
   goygoyPhase_voting: ['Memeleri puanla', 'Memlərə xal ver', 'Rate the memes'],
   goygoyPhase_results: ['Tur sonucu', 'Turun nəticəsi', 'Round results'],

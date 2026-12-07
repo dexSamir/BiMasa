@@ -4,7 +4,10 @@ import { dirname } from 'node:path';
 import type { Room } from './rooms';
 import type { MatchProgress } from './retention';
 import type {SurveyAnswers} from './beta-feedback';
-import type { Message, PlayerStatistics, Profile, ProfileDetails } from '../../../packages/shared/src/index';
+import type {DailyKelimeData} from './daily-kelime';
+import type {PushData} from './push';
+import type {RarityStatistics} from '../../../packages/game-kelime/src/rarity';
+import type { Message, PlayerStatistics, Profile, ProfileDetails, PublicProfileSettings } from '../../../packages/shared/src/index';
 
 export type Report = {
   id: string;
@@ -27,6 +30,11 @@ export type ModeratorSession = {id:string; operator:string; fingerprint:string; 
 type Follow = {active: boolean; lastNotified: number};
 type StoredFollowNotification = {id: string; follower: string; time: number; read: boolean};
 export type SocialData = {
+  dailyKelime?:DailyKelimeData;
+  publicProfiles?:Record<string,PublicProfileSettings>;
+  usernameClaims?:Record<string,string|null>;
+  push?:PushData;
+  kelimeRarityStatistics?:RarityStatistics;
   profiles: Record<string, Profile>;
   profileDetails?: Record<string, ProfileDetails>;
   statistics?: Record<string, PlayerStatistics>;

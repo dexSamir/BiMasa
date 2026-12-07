@@ -1,3 +1,5 @@
+import {requireReleasedMode} from './release-features';
+import {publicProfile,canonicalUsername} from './public-profiles';
 import {randomInt, randomUUID} from 'node:crypto';
 import {RuleError} from '../../../packages/game-core/src/index';
 import {challengeById, challenges} from '../../../packages/i18n/src/challenges';
@@ -10,6 +12,7 @@ import type {
 import {GameRooms} from './game-room';
 import type {ChallengeMatch, Room} from './rooms';
 import {mutualFriend} from './retention';
+import {isKnownKelimeAnswer,type KelimeState} from '../../../packages/game-kelime/src/index';
 
 const day = 86_400_000;
 const maxFollows = 500;
@@ -47,14 +50,25 @@ export class SocialRooms extends GameRooms {
   private readonly reactionTimes = new Map<string, number>();
   private readonly promptTimes = new Map<string, number>();
 
+  protected override moderateAnswer(text:string) {
+    const clean=cleanMessage(text);
+    if(clean.includes('•••')) throw new RuleError('invalid_payload');
+    return clean;
+  }
+
   override command(id: string, command: Command) {
+    if(['room.start','room.rematch'].includes(command.type)){const current=this.roomFor(id);if(current)requireReleasedMode(this.releaseFeatures,current);}
     const suspension = this.store.data.suspensions[id];
     const withdraws = command.type === 'room.leave' || (command.type === 'challenge.opt' && !command.participating);
     if (suspension && (suspension.until === null || suspension.until > this.now()) && !withdraws) {
       throw new RuleError('suspended');
     }
 
-    const contact = contactCommands.has(command.type) || (command.type === 'challenge.opt' && command.participating);
+    const room=command.type==='game.action'?this.roomFor(id):undefined;
+    const gameText=command.type==='game.action' && (command.action.type==='goygoy.caption' ||
+      command.action.type==='kelime.answer' && room?.kelime?.mode==='party' && room.match &&
+      !isKnownKelimeAnswer((room.match.state as KelimeState).questionId,command.action.text));
+    const contact = contactCommands.has(command.type) || gameText || (command.type === 'challenge.opt' && command.participating);
     if (this.riskVerification && contact && !this.store.data.verifiedSocialProfiles?.[id]) {
       const since = this.now() - 30 * day;
       const sanctions = new Set(this.store.data.moderationActions.filter(action =>
@@ -537,9 +551,15 @@ export class SocialRooms extends GameRooms {
     this.store.replaceRequests(other, (requests[other] ?? []).filter(user => user !== id));
   }
 
-  private block(id: string, other: string) {
+  blockPublicProfile(id:string,username:string) {
+    if(!this.canSocialize(id)||!publicProfile(this.store.data,username,this.now(),id)) throw new RuleError('player_not_found');
+    const target=this.store.data.usernameClaims![canonicalUsername(username)]!;
+    this.block(id,target,true);
+  }
+
+  private block(id: string, other: string, publicAccess=false) {
     if (this.store.data.blocks[id]?.includes(other)) return;
-    this.requireProfileAccess(id, other);
+    if(publicAccess)this.requireTarget(id,other);else this.requireProfileAccess(id, other);
     const {blocks, dm, recent} = this.store.data;
     blocks[id] = [...(blocks[id] ?? []), other];
     recent[id] = (recent[id] ?? []).filter(user => user !== other);

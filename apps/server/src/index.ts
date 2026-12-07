@@ -1,3 +1,4 @@
+import {releaseFeaturesFromEnv} from './release-features';
 import {randomBytes} from 'node:crypto';
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
@@ -7,6 +8,7 @@ import {openPostgres} from './postgres';
 import {databaseCaFromEnv} from './database-ca';
 import {deploymentOrigin, validateProduction} from './staging-policy';
 import {performanceMetrics} from './performance-metrics';
+import {pushConfigFromEnv} from './push';
 
 const importsMs = performance.now();
 if (existsSync('.env')) process.loadEnvFile('.env');
@@ -58,7 +60,9 @@ const database = process.env.DATABASE_URL
   : undefined;
 const beforeSetup = performance.now();
 const server = await createServer({
+  features:releaseFeaturesFromEnv(process.env),
   secret,
+  push:pushConfigFromEnv(process.env),
   secure: production,
   publicOrigin: deploymentOrigin(process.env),
   storePath: resolve(dataDir, 'social.json'),
@@ -76,7 +80,8 @@ const server = await createServer({
   goygoyTiming: {
     selection: numberSetting('GOYGOY_SELECTION_MS', 30_000, 5_000, 120_000),
     voting: numberSetting('GOYGOY_VOTING_MS', 25_000, 5_000, 120_000),
-    results: numberSetting('GOYGOY_RESULTS_MS', 10_000, 5_000, 30_000),
+    results: numberSetting('GOYGOY_RESULTS_MS', 45_000, 5_000, 60_000),
+    resultsMinimum: numberSetting('GOYGOY_RESULTS_MIN_MS', 5_000, 0, 10_000),
   },
 });
 const beforeListen = performance.now();

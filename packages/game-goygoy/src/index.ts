@@ -5,12 +5,12 @@ import {
 } from '../../shared/src/index'
 import {playableMemes, approvedSituations, meme, situation, type GoygoyDeck} from './content'
 
-type Entry = {id: string; owner: string; card: string}
+type Entry = {id: string; owner: string; card: string; caption?:string}
 type Scored = Entry & {units: number; votes: number; qualified: boolean}
 type Round = {situation: string; entries: Scored[]}
 export type GoygoyState = {
   contentReview?: boolean
-  rule?: 'goygoy-2'
+  rule?: 'goygoy-2'|'goygoy-3'
   favorites?: Record<string, string | null>
   players: string[]
   phase: GoygoyView['phase']
@@ -30,17 +30,18 @@ export type GoygoyState = {
 
 // Each possible ballot count divides 420. Hold scores in these units for exact ties.
 const unitsPerPoint = 420
-export type GoygoyTiming = Readonly<Record<GoygoyView['phase'], number>>
-export const goygoyPhaseDuration: GoygoyTiming = {selection:30_000, voting:25_000, results:10_000}
+export type GoygoyTiming = Readonly<Record<GoygoyView['phase'], number> & {resultsMinimum?:number}>
+export const goygoyPhaseDuration: GoygoyTiming = {selection:30_000, voting:25_000, results:45_000, resultsMinimum:5_000}
 
-function start({players, length, teams, recentSituations = [], recentMemes = [], goygoyDeck}: GameConfig & {goygoyDeck?: GoygoyDeck}, random: Random, resolveDeck: typeof playableMemes): GoygoyState {
+function start({players, length, teams, recentSituations = [], recentMemes = [], goygoyDeck, goygoyMode}: GameConfig & {goygoyDeck?: GoygoyDeck}, random: Random, resolveDeck: typeof playableMemes): GoygoyState {
   const rounds = goygoyRounds[length]
   if (teams || players.length < goygoyMinPlayers || players.length > goygoyMaxPlayers ||
       new Set(players).size !== players.length || !rounds) throw new RuleError('game_mode')
   const recentSituationKeys = new Set(recentSituations.map(id => id.replace(/-v\d+$/, '')))
   const eligible = approvedSituations.filter(id => !recentSituationKeys.has(id.replace(/-v\d+$/, '')))
   const situations = shuffled(eligible.length >= rounds ? eligible : approvedSituations, random).slice(0, rounds)
-  const cardsNeeded = goygoyCardsNeeded(players.length, length)
+  const writing=goygoyMode==='writing'
+  const cardsNeeded = writing?0:goygoyCardsNeeded(players.length, length)
   const memeIds = [...new Set(resolveDeck(goygoyDeck))]
   if (situations.length < rounds || memeIds.length < cardsNeeded) throw new RuleError('goygoy_deck')
   // Prefer unseen cards, then reuse the least recently seen only as capacity requires.
@@ -50,8 +51,8 @@ function start({players, length, teams, recentSituations = [], recentMemes = [],
     .sort((a,b) => recent.get(a)! - recent.get(b)!)
   const deck = [...fresh, ...reused].slice(0, cardsNeeded)
   return {
-    players, rounds, situations, deck, phase:'selection', rule:'goygoy-2', favorites:{},
-    hands:Object.fromEntries(players.map(id => [id, deck.splice(0, goygoyHandSizeFor(length))])),
+    players, rounds, situations, deck, phase:'selection', rule:writing?'goygoy-3':'goygoy-2', favorites:{},
+    hands:Object.fromEntries(players.map(id => [id, deck.splice(0, writing?0:goygoyHandSizeFor(length))])),
     selections:{}, entries:[], ballots:{}, readiness:[], history:[],
     points:Object.fromEntries(players.map(id => [id, 0])), roundResult:null, result:null,
   }
@@ -61,12 +62,16 @@ function eligibleEntries(state: GoygoyState, player: string) {
   return state.entries.filter(entry => entry.owner !== player)
 }
 
+function entryMeme(entry:Entry) {
+  return entry.caption!==undefined?{id:entry.id,asset:'',caption:{tr:entry.caption,az:entry.caption,en:entry.caption},originalCaption:true as const}:meme(entry.card)
+}
+
 function project(state: GoygoyState, player: string, version: number): GoygoyView {
   const member = state.players.includes(player)
   const {phase} = state
   const roundIndex = state.history.length - Number(phase === 'results')
   const ownHand = member && phase === 'selection' ? state.hands[player]!.map(meme) : []
-  const entries = phase !== 'selection' && member ? state.entries.map(({id, card}) => ({id,meme:meme(card)})) : []
+  const entries = phase !== 'selection' && member ? state.entries.map(entry => ({id:entry.id,meme:entryMeme(entry)})) : []
   return {
     kind:'goygoy', rule:state.rule ?? 'goygoy-1', turn:'', version, round:roundIndex + 1, rounds:state.rounds, phase,
     hand:ownHand, entries,
@@ -78,7 +83,7 @@ function project(state: GoygoyState, player: string, version: number): GoygoyVie
     // Only completed, already revealed rounds are included; current entries stay anonymous.
     history:(state.result ? state.history : state.history.slice(-1)).map(round => ({
       situation:situation(round.situation),
-      entries:round.entries.map(({id,card,owner,units,votes,qualified}) => ({id,meme:meme(card),owner,score:units / unitsPerPoint,votes,qualified})),
+      entries:round.entries.map(entry => ({id:entry.id,meme:entryMeme(entry),owner:entry.owner,score:entry.units / unitsPerPoint,votes:entry.votes,qualified:entry.qualified})),
     })),
   }
 }
@@ -94,7 +99,7 @@ function resultFor(points: Record<string, number>): GameResult {
 }
 
 function scoreRound(state: GoygoyState): GoygoyState {
-  const favorites = state.rule === 'goygoy-2' ? Object.values(state.favorites ?? {}) : null
+  const favorites = state.rule ? Object.values(state.favorites ?? {}) : null
   const ratings = Object.values(state.ballots).flat()
   const pointChanges = Object.fromEntries(state.players.map(player => [player, 0]))
   const entries = state.entries.map(entry => {
@@ -125,7 +130,7 @@ function scoreRound(state: GoygoyState): GoygoyState {
 
 function reveal(state: GoygoyState, random: Random): GoygoyState {
   const entries = shuffled(Object.entries(state.selections), random).map(([owner,card], index) => ({
-    owner, card, id:`r${state.history.length + 1}-${index + 1}`,
+    owner, card:state.rule==='goygoy-3'?'':card,...(state.rule==='goygoy-3'&&{caption:card}), id:`r${state.history.length + 1}-${index + 1}`,
   }))
   if (!entries.length) return scoreRound(state)
   return {...state, phase:'voting', entries}
@@ -137,7 +142,7 @@ function next(state: GoygoyState): GoygoyState {
   const hands = Object.fromEntries(state.players.map(player => {
     const selected = state.selections[player]
     const hand = state.hands[player]!
-    return [player, selected ? [...hand.filter(card => card !== selected), deck.shift()!] : hand]
+    return [player, state.rule==='goygoy-3'?[]:selected ? [...hand.filter(card => card !== selected), deck.shift()!] : hand]
   }))
   return {...state, phase:'selection', hands, deck, selections:{}, ballots:{}, ...(state.rule && {favorites:{}}), entries:[], readiness:[], roundResult:null}
 }
@@ -150,13 +155,19 @@ export function advanceGoygoy(state: GoygoyState, random: Random): GoygoyState {
 
 function apply(state: GoygoyState, player: string, action: GameAction, random: Random): GoygoyState {
   if (!state.players.includes(player) || state.result) throw new RuleError('no_game')
-  if (state.phase === 'selection' && action.type === 'goygoy.submit') {
+  if (state.phase === 'selection' && state.rule==='goygoy-3' && action.type==='goygoy.caption') {
+    if(state.selections[player]) throw new RuleError('already_submitted')
+    const text=action.text.trim();if(!text||text.length>160) throw new RuleError('invalid_action')
+    const updated={...state,selections:{...state.selections,[player]:text}}
+    return Object.keys(updated.selections).length===state.players.length?reveal(updated,random):updated
+  }
+  if (state.phase === 'selection' && state.rule!=='goygoy-3' && action.type === 'goygoy.submit') {
     if (state.selections[player]) throw new RuleError('already_submitted')
     if (!state.hands[player]!.includes(action.card)) throw new RuleError('card_not_owned')
     const updated = {...state, selections:{...state.selections, [player]:action.card}}
     return Object.keys(updated.selections).length === state.players.length ? reveal(updated,random) : updated
   }
-  if (state.phase === 'voting' && state.rule === 'goygoy-2' && action.type === 'goygoy.favorite') {
+  if (state.phase === 'voting' && Boolean(state.rule) && action.type === 'goygoy.favorite') {
     const favorites = state.favorites ?? {}
     if (Object.hasOwn(favorites, player)) throw new RuleError('already_voted')
     const eligible = eligibleEntries(state, player)
@@ -188,10 +199,11 @@ function apply(state: GoygoyState, player: string, action: GameAction, random: R
 
 export function goygoyBot(state: GoygoyState, player: string): GoygoyAction | null {
   if (state.phase === 'selection' && !state.selections[player]) {
+    if(state.rule==='goygoy-3') return {type:'goygoy.caption',text:['Çay hazır, planlar bekleyebilir.','Ben sadece masaya renk katmaya geldim.','Bir tur daha, sonra karar veririz.'][state.players.indexOf(player)%3]!}
     const hand = state.hands[player]!
     return {type:'goygoy.submit',card:hand[(state.history.length + state.players.indexOf(player)) % hand.length]!}
   }
-  if (state.phase === 'voting' && state.rule === 'goygoy-2') {
+  if (state.phase === 'voting' && Boolean(state.rule)) {
     const eligible = eligibleEntries(state, player)
     if (!eligible.length || Object.hasOwn(state.favorites ?? {}, player)) return null
     const index = (state.players.indexOf(player) + state.history.length) % eligible.length
@@ -211,6 +223,19 @@ export function createGoygoy(resolveDeck: typeof playableMemes = playableMemes) 
     deckSize:new Set(resolveDeck()).size,
     start:(options: GameConfig & {goygoyDeck?: GoygoyDeck}, random: Random) => start(options, random, resolveDeck),
     project, apply, next, bot:() => null, timeout:() => null,
+    joinRound(previous,players) {
+      const state=structuredClone(previous);
+      const used=new Set([...state.deck,...Object.values(state.hands).flat(),...state.history.flatMap(round=>round.entries.map(entry=>entry.card))]);
+      const available=resolveDeck().filter(id=>!used.has(id));
+      const needed=state.rule==='goygoy-3'?0:7+state.rounds-state.history.length-1;
+      if(available.length<players.length*needed || state.players.length+players.length>goygoyMaxPlayers) throw new RuleError('goygoy_deck');
+      for(const player of players) {
+        state.players.push(player);state.points[player]=0;
+        state.hands[player]=available.splice(0,state.rule==='goygoy-3'?0:7);
+        if(needed>7) state.deck.push(...available.splice(0,needed-7));
+      }
+      return state;
+    },
   } satisfies GamePlugin<GoygoyState, GoygoyView> & {deckSize: number}
 }
 export const goygoy = createGoygoy()

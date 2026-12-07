@@ -100,3 +100,21 @@
   .avatar-edit-dialog { width: 100%; margin: auto 0 0; border-radius: 20px 20px 0 0; }
 }
 @media (max-width: 365px) { .profile-metrics dt svg { display: none; } }
+.public-player-profile { max-width:760px; padding-block:40px; }
+.public-player-profile article { padding:clamp(20px,4vw,40px); border:1px solid var(--border); border-radius:24px; background:var(--surface); }
+.public-player-profile header { display:flex; gap:20px; align-items:center; flex-wrap:wrap; }
+.public-player-profile h1 { font-size:clamp(28px,5vw,42px); margin:8px 0; overflow-wrap:anywhere; }
+.public-player-profile h2 { font-size:16px; margin:28px 0 14px; }
+.profile-public-interests,.public-badge-collection { display:flex; flex-wrap:wrap; gap:8px; padding:0; list-style:none; }
+.profile-public-interests>span,.public-badge-collection>li { padding:8px 12px; border-radius:10px; background:var(--bg); border:1px solid var(--border); font-size:13px; }
+.profile-public-games { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.profile-public-games>div { min-width:0; border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+.profile-public-games img { width:100%; object-fit:cover; }
+.profile-public-games strong { display:block; padding:10px; font-size:13px; }
+.public-player-profile .actions { flex-wrap:wrap; }
+.public-profile-settings input { max-width:100%; }
+.public-profile-menu { position:relative; margin-inline-start:auto; align-self:start; flex:0 0 auto; }
+.public-profile-menu summary { list-style:none; min-width:44px; min-height:44px; cursor:pointer; }
+.public-profile-menu summary::-webkit-details-marker { display:none; }
+.public-profile-menu>div { position:absolute; inset-inline-end:0; z-index:2; width:200px; padding:8px; display:grid; gap:8px; background:var(--surface); border:1px solid var(--border); border-radius:12px; box-shadow:0 8px 24px #0003; }
+.public-profile-menu .quiet-button { min-height:44px; display:flex; align-items:center; gap:8px; text-align:start; }

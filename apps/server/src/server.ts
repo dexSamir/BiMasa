@@ -1,6 +1,9 @@
+import {releaseFeaturesFromEnv,type ReleaseFeatures} from './release-features';
+import {registerPublicProfileActions} from './public-profile-actions';
 import {randomInt, randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {existsSync} from 'node:fs';
+import {readFile} from 'node:fs/promises';
 import {isIP} from 'node:net';
 import {resolve} from 'node:path';
 import {setImmediate as nextTurn} from 'node:timers/promises';
@@ -9,7 +12,7 @@ import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import {Server as SocketServer} from 'socket.io';
 import {createClient} from '@supabase/supabase-js';
-import {avatarCategories, earnedProfileBadges, type Ack, type GameView} from '../../../packages/shared/src/index';
+import {avatarCategories, earnedProfileBadges, profileBadges, type Ack, type GameView} from '../../../packages/shared/src/index';
 import {RuleError, type GamePlugin} from '../../../packages/game-core/src/index';
 import {challengePreviewSchema, chatThemeSchema, commandSchema, guestSchema, profileSchema, visitSchema} from './protocol';
 import {activityView} from './retention';
@@ -18,7 +21,6 @@ import {cleanMessage, SocialRooms} from './social';
 import type {Room} from './rooms';
 import {renk} from '../../../packages/game-renk/src/index';
 import {okey} from '../../../packages/game-okey/src/index';
-import {readFile} from 'node:fs/promises';
 import {memeCatalog, approvedAssets} from '../../../packages/game-goygoy/src/content';
 import {kelime} from '../../../packages/game-kelime/src/index';
 import {goygoy, type GoygoyTiming} from '../../../packages/game-goygoy/src/index';
@@ -27,12 +29,18 @@ import {playerSessions, providerMarker, registerAccounts, sessionCookie} from '.
 import {registerModeration, type ModeratorAccount} from './moderation';
 import {betaFeedbackInput, surveyReceipt} from './beta-feedback';
 import {recordPerformance, type PerformanceObserver, type PerformanceSample} from './performance-metrics';
+import {privateImages, matchesEtag} from './private-images';
+import {answerDaily, dailyView, startDaily} from './daily-kelime';
+import {publicProfile, savePublicProfile, profileMetadata} from './public-profiles';
+import {pushService,defaultPushPreferences,pushPreferencesSchema,pushSubscriptionSchema,type PushConfig} from './push';
 
 const animals = ['Tilki', 'Panda', 'Kuş', 'Kedi', 'Ayı', 'Tavşan'];
 const descriptors = ['Gizemli', 'Sakin', 'Neşeli', 'Uykucu', 'Kahveli', 'Meraklı', 'Gezgin', 'Nazik', 'Şanslı'];
 
 export type ServerOptions = {
   secret: string;
+  features?:Partial<ReleaseFeatures>;
+  push?:PushConfig;
   publicOrigin?: string;
   storePath?: string;
   webRoot?: string;
@@ -75,11 +83,13 @@ export async function createServer(options: ServerOptions) {
   });
   const authMode = authentication ? 'supabase' : 'local';
   const now = options.now ?? Date.now;
+  const features={...releaseFeaturesFromEnv({NODE_ENV:options.secure?'production':'development'}),...options.features};
   const published = new Set(approvedAssets.map(card => card.id));
   const reviewCards = memeCatalog.filter(card => !published.has(card.id));
   const reviewById = new Map(reviewCards.map(card => [card.id, card]));
   const rooms: SocialRooms = new SocialRooms(store, now, options.grace,
     {kelime: measuredGame(kelime), renk: measuredGame(renk), okey: measuredGame(okey), goygoy: measuredGame(options.goygoyGame ?? goygoy)}, options.turnMs, options.goygoyTiming);
+  rooms.releaseFeatures=features;
   rooms.riskVerification = options.riskVerification === true;
   const requests = new Map<string, {count: number; expiry: number}>();
 
@@ -150,7 +160,7 @@ export async function createServer(options: ServerOptions) {
   }
   type GameWork = {
     entered?: number;
-    run: (audience: Set<string>) => boolean;
+    run: (audience: Set<string>) => {changed:boolean; lobbyChanged:boolean};
     finish: (result: Ack) => void;
   };
   let gameBatch: GameWork[] | undefined;
@@ -171,6 +181,14 @@ export async function createServer(options: ServerOptions) {
     pending = next.then(() => undefined, () => undefined);
     return next;
   }
+
+  const push=pushService(store.data,features.webPush?options.push:undefined,now,(recipient,endpoint)=>{
+    void serialize(async()=>{
+      const data=store.data.push;if(!data)return;
+      data.subscriptions[recipient]=(data.subscriptions[recipient]??[]).filter(s=>s.endpoint!==endpoint);
+      await persist();
+    }).catch(()=>{});
+  });
 
   async function persist() {
     const constructing = observe && performance.now();
@@ -205,36 +223,43 @@ export async function createServer(options: ServerOptions) {
   let practiceOffers = new Set<string>();
   const discoveryStamps=new Map<string,string>();
   let sessionSequence = 0;
-  const publish = (audience: Iterable<string> = clients.keys()) => {
-    const nextLobby = rooms.publicTables();
-    const nextStamp = JSON.stringify(nextLobby);
-    const lobbyChanged=nextStamp !== lobbyStamp;
-    if (lobbyChanged) {
-      lobby = nextLobby;
-      lobbyStamp = nextStamp;
-      for (const [id, sockets] of clients) {
-        if (rooms.roomFor(id) || rooms.queue.has(id)) continue;
-        for (const socketId of sockets) {
-          const socket = activeSocket(socketId);
-          if (!socket) continue;
-          socket.emit('lobby', lobby);
-          socket.data.lobbyStamp = lobbyStamp;
+  const publish = (audience: Iterable<string> = clients.keys(), refreshLobby = true) => {
+    const projecting = observe && performance.now();
+    if (refreshLobby) {
+      const nextLobby = rooms.publicTables();
+      const nextStamp = JSON.stringify(nextLobby);
+      const lobbyChanged=nextStamp !== lobbyStamp;
+      if (lobbyChanged) {
+        lobby = nextLobby;
+        lobbyStamp = nextStamp;
+        for (const [id, sockets] of clients) {
+          if (rooms.roomFor(id) || rooms.queue.has(id)) continue;
+          for (const socketId of sockets) {
+            const socket = activeSocket(socketId);
+            if (!socket) continue;
+            socket.emit('lobby', lobby);
+            socket.data.lobbyStamp = lobbyStamp;
+          }
         }
       }
-    }
-    const offers = new Set([...rooms.practiceSearches.keys()].filter(id => rooms.practiceMatchAvailable(id)));
-    const recipients = new Set(audience);
-    // Compare filtered discovery independently of the homepage's capped lobby.
-    // This also catches a same-game room outside that list and block changes.
-    for (const id of clients.keys()) {
-      if (!rooms.roomFor(id)?.practice) {discoveryStamps.delete(id);continue;}
-      const stamp=JSON.stringify(rooms.liveTables(id));
-      if (discoveryStamps.get(id)!==stamp) {discoveryStamps.set(id,stamp);recipients.add(id);}
-    }
-    for (const id of discoveryStamps.keys()) if (!clients.has(id)) discoveryStamps.delete(id);
-    for (const id of offers) if (!practiceOffers.has(id)) recipients.add(id);
-    for (const id of practiceOffers) if (!offers.has(id)) recipients.add(id);
-    practiceOffers = offers;
+      const offers = new Set([...rooms.practiceSearches.keys()].filter(id => rooms.practiceMatchAvailable(id)));
+      const recipients = new Set(audience);
+      // Compare filtered discovery independently of the homepage's capped lobby.
+      // This also catches a same-game room outside that list and block changes.
+      for (const id of clients.keys()) {
+        if (!rooms.roomFor(id)?.practice) {discoveryStamps.delete(id);continue;}
+        const stamp=JSON.stringify(rooms.liveTables(id));
+        if (discoveryStamps.get(id)!==stamp) {discoveryStamps.set(id,stamp);recipients.add(id);}
+      }
+      for (const id of discoveryStamps.keys()) if (!clients.has(id)) discoveryStamps.delete(id);
+      for (const id of offers) if (!practiceOffers.has(id)) recipients.add(id);
+      for (const id of practiceOffers) if (!offers.has(id)) recipients.add(id);
+      practiceOffers = offers;
+      measure('lobby', projecting);
+      publishSessions(recipients);
+    } else publishSessions(new Set(audience));
+  };
+  function publishSessions(recipients: Set<string>) {
     const started = observe && performance.now();
     const sequence = ++sessionSequence;
     for (const id of recipients) {
@@ -253,7 +278,7 @@ export async function createServer(options: ServerOptions) {
     }
     scheduleUnoActions();
     measure('broadcast', started);
-  };
+  }
 
   function queueGame(run: GameWork['run']): Promise<Ack> {
     let batch = gameBatch;
@@ -265,12 +290,16 @@ export async function createServer(options: ServerOptions) {
         if (gameBatch === work) gameBatch = undefined;
         const audience = new Set<string>();
         const accepted: GameWork[] = [];
+        // Gameplay can change public match status, but never the room roster.
+        let lobbyChanged = false;
         let changed = false;
         for (const item of work) {
           measure('action.queue', item.entered);
           const started = observe && performance.now();
           try {
-            changed = item.run(audience) || changed;
+            const result = item.run(audience);
+            changed = result.changed || changed;
+            lobbyChanged = result.lobbyChanged || lobbyChanged;
             accepted.push(item);
           } catch (error) {
             if (!(error instanceof RuleError)) app.log.error(error);
@@ -281,7 +310,7 @@ export async function createServer(options: ServerOptions) {
         }
         if (accepted.length) {
           if (changed) await persist();
-          publish(audience);
+          publish(audience, lobbyChanged);
           for (const item of accepted) item.finish({ok: true});
         }
       }).catch(error => {
@@ -372,9 +401,11 @@ export async function createServer(options: ServerOptions) {
         if (command.type === 'game.action') {
           return ack(await queueGame(audience => {
             requireConnection();
+            const room = rooms.roomFor(id);
+            const status = room?.status;
             const changed = rooms.command(id, command);
             for (const player of rooms.roomFor(id)?.players ?? []) audience.add(player.id);
-            return changed === true;
+            return {changed:changed === true, lobbyChanged:room?.status !== status};
           }));
         }
         await serialize(async () => {
@@ -392,7 +423,10 @@ export async function createServer(options: ServerOptions) {
             for (const friend of rooms.spectatorAudience(currentRoom)) cohort.add(friend);
           }
           // Typing and avatar reactions only update ephemeral room signals.
+          const notice=command.type==='social.follow'?store.data.followNotifications?.[command.player]?.findLast(n=>n.follower===id):undefined;
+          const pushJobs=notice&&command.type==='social.follow'?push.prepare(command.player,id,'follows',notice.id):[];
           if (command.type !== 'chat.typing' && command.type !== 'social.react') await persist();
+          push.deliver(pushJobs);
           publish(cohort);
           if (command.type === 'queue.join' && !previousRoom && rooms.roomFor(id)?.status === 'waiting') {
             for (const friend of rooms.friendActivityRecipients(id)) {
@@ -400,10 +434,14 @@ export async function createServer(options: ServerOptions) {
               for (const socketId of clients.get(friend) ?? []) {
                 activeSocket(socketId)?.emit('friendActivity', {player:id, game:command.game, expires:now() + 120_000});
               }
+              const jobs=push.prepare(friend,id,'activity',`activity:${id}:${Math.floor(now()/300_000)}`);
+              if(jobs.length) void serialize(async()=>{await persist();push.deliver(jobs)}).catch(()=>{});
             }
           }
           for (const {to, invite} of rooms.takeInvites()) {
             for (const socketId of clients.get(to) ?? []) activeSocket(socketId)?.emit('invite', invite);
+            const jobs=push.prepare(to,id,'invites',`invite:${id}:${to}:${Math.floor(now()/60_000)}`);
+            if(jobs.length) void serialize(async()=>{await persist();push.deliver(jobs)}).catch(()=>{});
           }
           if (command.type === 'dm.send' || command.type === 'dm.hide' || command.type === 'dm.react') {
             const peer = command.player;
@@ -475,7 +513,7 @@ export async function createServer(options: ServerOptions) {
   });
   app.get('/api/config', async (_request, reply) => {
     reply.header('Cache-Control', 'no-store');
-    return {authMode, publicOrigin: options.publicOrigin, supabase: options.supabase, beta: {feedback: options.betaFeedback === true}};
+    return {authMode, features, publicOrigin: options.publicOrigin, supabase: options.supabase, beta: {feedback: options.betaFeedback === true}};
   });
   app.post('/api/beta/feedback', async (request, reply) => {
     if (!options.betaFeedback) return reply.code(404).send({error:'not_found'});
@@ -511,14 +549,118 @@ export async function createServer(options: ServerOptions) {
       return {ok:true};
     });
   });
+  const loadPrivateImage = privateImages();
   app.get('/api/goygoy-review/cards/:id', async (request, reply) => {
     reply.header('Cache-Control','private, no-store').header('Vary','Cookie');
     const profile = profileFor(request.cookies[sessionCookie]);
     if (!profile) return reply.code(404).send({error:'not_found'});
     const card = reviewById.get((request.params as {id:string}).id);
     if (!card) return reply.code(404).send({error:'not_found'});
-    const bytes = await readFile(resolve('packages/game-goygoy/review/memes',card.pack,card.localFilename));
-    return reply.header('Cache-Control','private, no-store').type('image/webp').send(bytes);
+    const image = await loadPrivateImage(resolve('packages/game-goygoy/review/memes',card.pack,card.localFilename));
+    if(profileFor(request.cookies[sessionCookie])?.id!==profile.id)return reply.code(404).send({error:'not_found'});
+    // IDs include editorial slugs, and session access can be revoked. Revalidate
+    // every reuse; never allow a fresh private response to bypass authorization.
+    reply.header('Cache-Control','private, no-cache, must-revalidate').header('ETag', image.etag);
+    if (matchesEtag(request.headers['if-none-match'], image.etag)) return reply.code(304).send();
+    return reply.type('image/webp').send(image.bytes);
+  });
+  const dailyInput=z.discriminatedUnion('type',[
+    z.object({type:z.literal('start')}),
+    z.object({type:z.literal('answer'),index:z.number().int().min(0).max(6),text:z.string().trim().max(120)}),
+  ]);
+  app.get('/api/kelime-daily',async(request,reply)=>{
+    reply.header('Cache-Control','no-store');
+    return serialize(async()=>{
+      const profile=profileFor(request.cookies[sessionCookie]);
+      const data=store.data.dailyKelime??{definitions:{},attempts:{}};
+      if(!features.dailyKelime&&!dailyView(data,profile?.id??'',now()).started)return reply.code(404).send({error:'feature_disabled'});
+      return dailyView(data,profile?.id??'',now());
+    });
+  });
+  app.post('/api/kelime-daily',async(request,reply)=>{
+    reply.header('Cache-Control','no-store');
+    const profile=profileFor(request.cookies[sessionCookie]);
+    if(!profile) return reply.code(401).send({error:'unauthorized'});
+    const input=dailyInput.safeParse(request.body);
+    if(!input.success) return reply.code(400).send({error:'invalid_payload'});
+    if(limited(`daily:${profile.id}`,30,60_000)) return reply.code(429).send({error:'rate_limit'});
+    try {return await serialize(async()=>{
+      if(profileFor(request.cookies[sessionCookie])?.id!==profile.id) throw new RuleError('unauthorized');
+      const suspension=store.data.suspensions[profile.id];
+      if(suspension && (suspension.until===null || suspension.until>now())) throw new RuleError('suspended');
+      const data=store.data.dailyKelime??={definitions:{},attempts:{}};
+      if(input.data.type==='start'&&!features.dailyKelime&&!dailyView(data,profile.id,now()).started)throw new RuleError('feature_disabled');
+      const changed=input.data.type==='start'?startDaily(data,profile.id,now(),store.data.kelimeRarityStatistics):answerDaily(data,profile.id,now(),input.data.index,input.data.text);
+      if(changed) await persist();
+      return dailyView(data,profile.id,now());
+    });}catch(error){return reply.code(error instanceof RuleError?409:500).send({error:error instanceof RuleError?error.code:'internal_error'});}
+  });
+  app.get('/api/push',async(request,reply)=>{
+    reply.header('Cache-Control','no-store');
+    return serialize(async()=>{
+      const profile=profileFor(request.cookies[sessionCookie]);
+      if(!profile)return reply.code(401).send({error:'unauthorized'});
+      return {publicKey:features.webPush?options.push?.publicKey??null:null,preferences:store.data.push?.preferences[profile.id]??defaultPushPreferences};
+    });
+  });
+  app.post('/api/push',async(request,reply)=>{
+    if(!features.webPush)return reply.code(404).send({error:'feature_disabled'});
+    reply.header('Cache-Control','no-store');
+    const profile=profileFor(request.cookies[sessionCookie]);
+    if(!profile)return reply.code(401).send({error:'unauthorized'});
+    if(!options.push)return reply.code(503).send({error:'push_unavailable'});
+    const input=z.object({preferences:pushPreferencesSchema,subscription:pushSubscriptionSchema.optional(),remove:z.string().max(2048).optional()}).safeParse(request.body);
+    if(!input.success)return reply.code(400).send({error:'invalid_payload'});
+    if(limited(`push:${profile.id}`,20,60_000))return reply.code(429).send({error:'rate_limit'});
+    return serialize(async()=>{
+      if(profileFor(request.cookies[sessionCookie])?.id!==profile.id)return reply.code(401).send({error:'unauthorized'});
+      const data=store.data.push??={subscriptions:{},preferences:{},receipts:{}};
+      const {subscription,preferences,remove}=input.data;
+      data.preferences[profile.id]=preferences;
+      if(subscription){
+        // A shared browser's subscription belongs to the currently signed-in account.
+        for(const player of Object.keys(data.subscriptions))data.subscriptions[player]=data.subscriptions[player]!.filter(s=>s.endpoint!==subscription.endpoint);
+        data.subscriptions[profile.id]=[...(data.subscriptions[profile.id]??[]).slice(-4),{...subscription,created:now()}];
+      }
+      if(remove)data.subscriptions[profile.id]=(data.subscriptions[profile.id]??[]).filter(s=>s.endpoint!==remove);
+      await persist();return {ok:true};
+    });
+  });
+  app.get('/api/public-profile/settings',async(request,reply)=>{
+    reply.header('Cache-Control','no-store');
+    return serialize(async()=>{
+      const profile=profileFor(request.cookies[sessionCookie]);
+      if(!profile) return reply.code(401).send({error:'unauthorized'});
+      return store.data.publicProfiles?.[profile.id]??{username:'',visible:false};
+    });
+  });
+  app.post('/api/public-profile/settings',async(request,reply)=>{
+    reply.header('Cache-Control','no-store');
+    const profile=profileFor(request.cookies[sessionCookie]);
+    if(!profile) return reply.code(401).send({error:'unauthorized'});
+    const input=z.object({username:z.string().min(3).max(24),visible:z.boolean(),title:z.enum(profileBadges).optional()}).safeParse(request.body);
+    if(!input.success) return reply.code(400).send({error:'invalid_payload'});
+    if(limited(`handle:${profile.id}`,10,3_600_000)) return reply.code(429).send({error:'rate_limit'});
+    try{return await serialize(async()=>{
+      if(profileFor(request.cookies[sessionCookie])?.id!==profile.id) throw new RuleError('unauthorized');
+      const suspension=store.data.suspensions[profile.id];
+      if(suspension&&(suspension.until===null||suspension.until>now())) throw new RuleError('suspended');
+      if(input.data.visible&&!features.publicProfiles)throw new RuleError('feature_disabled');
+      const config=savePublicProfile(store.data,profile.id,input.data);await persist();return config;
+    });}catch(error){return reply.code(error instanceof RuleError?409:500).send({error:error instanceof RuleError?error.code:'internal_error'});}
+  });
+  registerPublicProfileActions(app,{store,now,secret:options.secret,enabled:()=>features.publicProfiles,
+    viewer:request=>profileFor(request.cookies[sessionCookie])?.id,address:visitorAddress,
+    originAllowed:request=>allowedOrigin(request.headers.origin,request.headers.host),limited,
+    commit:write=>serialize(async()=>{const result=write();await persist();return result;}),
+    block:(viewer,username)=>rooms.blockPublicProfile(viewer,username),afterBlock:()=>publish()});
+  app.get('/api/public-profiles/:username',async(request,reply)=>{
+    reply.header('Cache-Control','private, no-store').header('Vary','Cookie');
+    return serialize(async()=>{
+      const viewer=profileFor(request.cookies[sessionCookie])?.id;
+      const profile=features.publicProfiles?publicProfile(store.data,(request.params as {username:string}).username,now(),viewer):null;
+      return profile?{...profile,canBlock:Boolean(viewer&&store.data.usernameClaims?.[profile.username]!==viewer)}:reply.code(404).send({error:'profile_unavailable'});
+    });
   });
   app.get('/api/presence', async () => ({
     online: rooms.connected.size, tables:lobby,
@@ -839,6 +981,16 @@ export async function createServer(options: ServerOptions) {
 
   if (options.webRoot && existsSync(options.webRoot)) {
     const root = resolve(options.webRoot);
+    app.get('/@:username',async(request,reply)=>{
+      return serialize(async()=>{
+        const profile=features.publicProfiles?publicProfile(store.data,(request.params as {username:string}).username,now(),profileFor(request.cookies[sessionCookie])?.id):null;
+        const html=await readFile(resolve(root,'index.html'),'utf8');
+        const preview=profileMetadata(html,profile,options.publicOrigin??'http://localhost:5173');
+        // Cookie variance preserves blocking; revalidate profile edits and privacy immediately.
+        reply.header('Cache-Control','private, no-cache, must-revalidate').header('Vary','Cookie').header('ETag',preview.etag);
+        return reply.code(profile?200:404).type('text/html').send(preview.html);
+      });
+    });
     await app.register(fastifyStatic, {
       root,
       preCompressed: true,
@@ -862,6 +1014,8 @@ export async function createServer(options: ServerOptions) {
     room.status, room.match?.version, room.deadline, room.players.length, room.switchPollUntil,
     room.updated, Object.keys(room.typingUntil).length,
   ].join(':');
+  const lobbyShape = (room:Room) => [room.status,room.game,room.capacity,room.host,room.code,room.searchSince,room.practice,room.casualRestart,
+    ...room.players.flatMap(player=>[player.id,player.nickname,player.bot,player.connected,player.pending])].join(':');
 
   let ticking = false;
   let unoTimer: ReturnType<typeof setTimeout> | undefined;
@@ -885,24 +1039,27 @@ export async function createServer(options: ServerOptions) {
     ticking = true;
     void serialize(async () => {
       const before = new Map([...rooms.rooms.values()].map(room => [
-        room.id, {stamp: roomStamp(room), players: room.players.map(player => player.id)},
+        room.id, {stamp: roomStamp(room), lobby:lobbyShape(room), players: room.players.map(player => player.id)},
       ]));
       const queued = new Set(rooms.queue.keys());
       const changed = rooms.tick(onlyUnoActions);
       if (changed || (!onlyUnoActions && analyticsDirty && now() >= analyticsFlushAt)) await persist();
       if (!changed) return;
       const audience = new Set<string>();
+      let lobbyChanged=false;
       for (const room of rooms.rooms.values()) {
+        if(before.get(room.id)?.lobby!==lobbyShape(room))lobbyChanged=true;
         if (before.get(room.id)?.stamp !== roomStamp(room)) {
           for (const player of room.players) audience.add(player.id);
           for (const player of before.get(room.id)?.players ?? []) audience.add(player);
         }
         before.delete(room.id);
       }
+      if(before.size)lobbyChanged=true;
       for (const room of before.values()) for (const player of room.players) audience.add(player);
       for (const player of queued) if (!rooms.queue.has(player)) audience.add(player);
       for (const player of rooms.queue.keys()) if (!queued.has(player)) audience.add(player);
-      if (audience.size) publish(audience);
+      if (audience.size) publish(audience,lobbyChanged);
     }).catch(error => app.log.error(error)).finally(() => {
       ticking = false;
       scheduleUnoActions();
@@ -920,6 +1077,7 @@ export async function createServer(options: ServerOptions) {
 
   app.addHook('preClose', async () => {
     draining = true;
+    push.close();
     clearInterval(timer);
     clearTimeout(unoTimer);
     if (presenceTimer) clearTimeout(presenceTimer);

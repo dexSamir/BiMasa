@@ -1,5 +1,8 @@
 # BiMasa activation and retention upgrade
 
+Historical report: local test artifacts referenced below were not retained. Their paths record the original verification locations; they are not current evidence.
+
+
 30 November 2026
 
 ## Executive summary
@@ -114,10 +117,10 @@ Scores are engineering assessments based on the local tests and visual review. E
 
 ### Artifacts
 
-- [Playwright HTML report](../test-results/activation-upgrade/final-report/index.html) · [Browser log](../test-results/activation-upgrade/final-browser.log) · [Production build log](../test-results/activation-upgrade/build.log) · [PostgreSQL check](../test-results/activation-upgrade/postgres.log).
-- [Onboarding and selection measurements](../test-results/activation-upgrade/onboarding.jsonl) · [Baseline load statistics](../test-results/activation-upgrade/load-baseline.json) · [Upgrade load statistics](../test-results/activation-upgrade/load-upgrade.json).
-- [320px landing](../test-results/activation-upgrade/screenshots/landing-mobile-tr.png) · [Desktop landing](../test-results/activation-upgrade/screenshots/landing-desktop-tr.png) · [Practice search](../test-results/activation-upgrade/screenshots/practice-search-mobile.png).
-- [Mobile Okey rack](../test-results/activation-upgrade/screenshots/okey-rack-mobile.png) · [Desktop Okey table](../test-results/activation-upgrade/screenshots/okey-standard-desktop.png) · [Desktop aftergame](../test-results/activation-upgrade/screenshots/aftergame-desktop.png) · [Mobile aftergame](../test-results/activation-upgrade/screenshots/aftergame-mobile.png).
+- Playwright HTML report (`test-results/activation-upgrade/final-report/index.html`) · Browser log (`test-results/activation-upgrade/final-browser.log`) · Production build log (`test-results/activation-upgrade/build.log`) · PostgreSQL check (`test-results/activation-upgrade/postgres.log`).
+- Onboarding and selection measurements (`test-results/activation-upgrade/onboarding.jsonl`) · Baseline load statistics (`test-results/activation-upgrade/load-baseline.json`) · Upgrade load statistics (`test-results/activation-upgrade/load-upgrade.json`).
+- 320px landing (`test-results/activation-upgrade/screenshots/landing-mobile-tr.png`) · Desktop landing (`test-results/activation-upgrade/screenshots/landing-desktop-tr.png`) · Practice search (`test-results/activation-upgrade/screenshots/practice-search-mobile.png`).
+- Mobile Okey rack (`test-results/activation-upgrade/screenshots/okey-rack-mobile.png`) · Desktop Okey table (`test-results/activation-upgrade/screenshots/okey-standard-desktop.png`) · Desktop aftergame (`test-results/activation-upgrade/screenshots/aftergame-desktop.png`) · Mobile aftergame (`test-results/activation-upgrade/screenshots/aftergame-mobile.png`).
 
 ## Deployment and rollback
 

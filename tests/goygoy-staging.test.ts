@@ -22,7 +22,8 @@ it('makes the complete default catalog available to every authenticated player',
       identities.push({id:guest.json().profile.id,cookie:'bimasa_session=' + guest.cookies[0]!.value})
     }
   } finally {await first.close()}
-  const hosted = await createServer({secret,database,secure:true,webRoot:resolve('apps/web/public')})
+  let clock=Date.now()
+  const hosted = await createServer({secret,database,now:()=>clock,secure:true,webRoot:resolve('apps/web/public')})
   const url = await hosted.listen({host:'127.0.0.1',port:0})
   const peers = identities.map(identity => {
     const socket = io(url,{transports:['websocket'],extraHeaders:{cookie:identity.cookie},autoConnect:false})
@@ -56,7 +57,11 @@ it('makes the complete default catalog available to every authenticated player',
     for (const card of reviewed) {
       const image = await hosted.inject({url:`/api/goygoy-review/cards/${card.id}`,headers:{cookie:host!.cookie}})
       expect(image.statusCode).toBe(200)
-      expect(image.headers['cache-control']).toBe('private, no-store')
+      expect(image.headers['cache-control']).toBe('private, no-cache, must-revalidate')
+      const conditional = await hosted.inject({url:`/api/goygoy-review/cards/${card.id}`,headers:{cookie:host!.cookie,'if-none-match':image.headers.etag!}})
+      expect(conditional.statusCode).toBe(304)
+      expect(conditional.body).toBe('')
+      expect((await hosted.inject({url:`/api/goygoy-review/cards/${card.id}`,headers:{'if-none-match':image.headers.etag!}})).statusCode).toBe(404)
       expect(image.headers['content-type']).toMatch(/^image\/webp/)
       expect((await hosted.inject(`/goygoy/memes/${card.pack}/${card.localFilename}`)).statusCode).toBe(404)
     }
@@ -101,6 +106,7 @@ it('makes the complete default catalog available to every authenticated player',
         expect(await action(peer,{type:'goygoy.favorite',entry:board(peer).eligible[0]!})).toEqual({ok:true})
       }
       await expect.poll(()=>board(host!).phase).toBe('results')
+      clock+=5_000
       if (round < 7) for (const peer of peers.slice(0,8)) expect(await action(peer,{type:'goygoy.ready'})).toEqual({ok:true})
     }
     expect(dealt.size).toBe(104)

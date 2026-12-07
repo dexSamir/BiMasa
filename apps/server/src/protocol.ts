@@ -13,6 +13,7 @@ const promptId = z.number().int().min(0).max(prompts.length - 1);
 const color = z.enum(['red', 'yellow', 'green', 'blue']);
 const challengeAnswer = {type: z.literal('challenge.answer'), matchId: sid, challengeId: sid};
 const options = {
+  goygoyMode:z.enum(['cards','writing']).optional(),
   sevenZero: z.boolean().optional(),
   game: z.enum(gameIds),
   mode: z.enum(['duel', 'trio', 'classic', 'teams']),
@@ -22,11 +23,14 @@ const options = {
   language: z.enum(languages),
   length: z.enum(['quick', 'standard', 'extended']).optional(),
   beginner: z.boolean().optional(),
-  kelime: z.strictObject({lives:z.number().int().min(1).max(5), turnSeconds:z.union([z.literal(5),z.literal(10),z.literal(15),z.literal(20),z.literal(30)]), difficulty:z.enum(['easy','medium','hard','mixed'])}).optional(),
+  kelime: z.strictObject({mode:z.enum(['classic','party']).optional(),lives:z.number().int().min(1).max(5), turnSeconds:z.union([z.literal(5),z.literal(10),z.literal(15),z.literal(20),z.literal(30)]), difficulty:z.enum(['easy','medium','hard','mixed'])}).optional(),
 };
 const gameAction = z.union([
+  z.object({type:z.literal('goygoy.caption'),text:z.string().trim().min(1).max(160)}),
   z.object({type:z.literal('kelime.answer'), text:z.string().trim().min(1).max(120)}),
   z.object({type:z.literal('kelime.skip')}),
+  z.object({type:z.literal('kelime.jury'),approve:z.boolean()}),
+  z.object({type:z.literal('kelime.predict'),tier:z.enum(['common','uncommon','rare','legendary'])}),
   z.object({type: z.literal('play'), id: z.string().min(1).max(64), color: color.optional(), declare: z.boolean().optional()}),
   z.object({type: z.literal('chooseColor'), color}),
   z.object({type: z.literal('chooseSwap'), player: sid}),
