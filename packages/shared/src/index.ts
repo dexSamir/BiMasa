@@ -242,6 +242,7 @@ type GameBase = {
 export type RenkView = GameBase & {
   kind: 'renk';
   sevenZero?: boolean;
+  teammate?: {player: string; hand: Card[]};
   swapPending?: {actor:string; targets:string[]} | null;
   moves?: TableMove[];
   hand: Card[];
@@ -299,7 +300,7 @@ export type KelimeView = GameBase & {
   kind:'kelime'; hand:never[]; question:{id:string; text:string; category:string}; cycle:1|2;
   lives:Record<string,number>; excluded:string[]; eliminated:string[];
   used:KelimeAnswer[]; ranking:string[];
-  party?: {rounds:number; lastAnswer?:KelimeAnswer; jury?:{text:string; submitter:string; eligible:string[]; voted:string[]; ownVote?:boolean}; prediction?:RarityTier; bonus?:{player:string;points:number;round:number}};
+  party?: {upcoming?:string[]; rounds:number; lastAnswer?:KelimeAnswer; jury?:{text:string; submitter:string; eligible:string[]; voted:string[]; ownVote?:boolean}; prediction?:RarityTier; bonus?:{player:string;points:number;round:number}};
 };
 export type GameView = RenkView | OkeyView | GoygoyView | KelimeView;
 export type SpectatorView = {

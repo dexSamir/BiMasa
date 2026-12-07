@@ -42,7 +42,7 @@ test('Seven-O target selection survives reload and transfers only private hands 
     await expect(actor.page.locator('.uno-swap-targets button')).toHaveCount(2);
     await actor.page.screenshot({path:'/tmp/bimasa-uno-seven-selection-mobile.png',fullPage:true});
     const reduced=await actor.page.evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches);
-    const button=actor.page.getByRole('button',{name:`Swap hands with ${target.wire.view.profile.nickname}`});
+    const button=actor.page.locator('.uno-swap-targets').getByRole('button',{name:`Swap hands with ${target.wire.view.profile.nickname}`});
     await button.click();
     await actor.wire.wait(view=>(view.room?.board?.version??0)>board.version);
     await target.wire.wait(view=>(view.room?.board?.version??0)>board.version);

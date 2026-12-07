@@ -8,6 +8,7 @@ import { Dialog } from './Dialog'
 import { arrangeRack, actualFace, initialRack, migrateRack, moveRackTile, okeyPracticeGroups, okeySeats, rackColumns, reconcileRack, type InsertionSide, type Rack } from './okey-rack'
 import {moveSound} from './table-sound'
 import './okey.css'
+import {groupOkeyHand, suggestOkeyGroups} from '../../../packages/game-okey/src/validator'
 
 const positions = ['south', 'west', 'north', 'east']
 const doubleTapMs = 360
@@ -236,6 +237,13 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
   const canTake = !shownPending && !busy && board.legal.includes('take')
   const canDiscard = !shownPending && !busy && board.legal.includes('discard')
   const canFinish = !shownPending && !busy && board.legal.includes('finish')
+  const finishTiles = board.hand.filter(tile => tile.id !== current)
+  const numberedIndicator = {id:board.indicator.id, color:board.indicator.color!, number:board.indicator.number!}
+  const finishValid = Boolean(current && groupOkeyHand(finishTiles.map(tile => tile.color === null ? {id:tile.id,color:null,number:null} : {id:tile.id,color:tile.color,number:tile.number!}), numberedIndicator))
+  const grouped = current && board.hand.length === 15 && !finishValid
+    ? suggestOkeyGroups(finishTiles, {color:board.joker.color!, number:board.joker.number!}).filter(group => group.length >= 3) : []
+  const groupedIds = new Set(grouped.flat().map(tile => tile.id))
+  const leftovers = finishTiles.filter(tile => !groupedIds.has(tile.id))
   const previous = board.discards[board.takingFrom]?.at(-1)
   const players = okeySeats(room.players.map(seat => seat.id), player)
   const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
@@ -479,6 +487,13 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
       </div>)}
     </div>
     <div className="gameplay-dock">
+    {canDiscard && <section className="okey-finish-help" aria-live="polite">
+      <p>{t(!current ? 'okeyChooseFinishTile' : finishValid ? 'okeyFinishReady' : 'okeyFinishIncomplete',{count:leftovers.length})}</p>
+      {current && !finishValid && <details><summary>{t('okeyWhyNot')}</summary>
+        <p>{t('okeyFinishRules')}</p><p>{t('okeyFalseJokerRule',{color:t(board.joker.color!),number:board.joker.number})}</p>
+        <small>{t('okeyUngrouped')}</small><div className="okey-leftovers">{leftovers.map(tile => <TileView key={tile.id} tile={tile} joker={board.joker}/>)}</div>
+      </details>}
+    </section>}
     <div className="okey-rack-tools hand-heading">
       <h3>{t('yourRack')} <span className="piece-total">{board.hand.length}</span></h3>
       <div className="rack-tools">

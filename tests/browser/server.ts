@@ -37,6 +37,8 @@ try {
   });
   // Quarantined images are served exclusively by this local test fixture.
   await cp(fileURLToPath(new URL('../../packages/game-goygoy/review/memes', import.meta.url)), join(webRoot, 'goygoy/memes'), {recursive:true});
+  const polishPlayers = new Set<string>();
+  const polishRooms = new Set<string>();
   const fixturePlayers = new Set<string>();
   const preparedRounds = new Map<string, number>();
   const okeyFinishPlayers = new Set<string>();
@@ -44,8 +46,30 @@ try {
   const app = await createServer({ secret: randomBytes(48).toString('hex'), webRoot, goygoyGame:goygoyFixture, trustProxy:'127.0.0.1', database:{
     load:async () => undefined,
     save:async ({rooms}) => {
-      if (!fixturePlayers.size && !okeyFinishPlayers.size) return;
+      if (!fixturePlayers.size && !okeyFinishPlayers.size && !polishPlayers.size) return;
       for (const room of rooms) {
+        if(room.game === 'renk' && room.match && polishPlayers.has(room.host) && !polishRooms.has(room.id)) {
+          const state=room.match.state as RenkState;
+          const deck=[...state.stock,...state.discards,...state.hands.flat()];
+          const used=new Set<string>();
+          const take=(color:string,number:number)=>{const card=deck.find(c=>c.color===color&&c.kind==='number'&&c.number===number&&!used.has(c.id));if(!card)throw Error(`polish_fixture_missing_${color}_${number}`);used.add(card.id);return card;};
+          const reverse=deck.find(c=>c.color==='red'&&c.kind==='reverse')!;used.add(reverse.id);
+          const host=state.players.indexOf(room.host);
+          state.hands=state.players.map((_,i)=>i===host?[take('red',7),take('red',6),take('red',3)]:i===(host+1)%4?[take('red',0),take('blue',8),reverse]:[take('red',i+2),take('yellow',i+5)]);
+          state.discards=[take('red',5)];state.stock=deck.filter(c=>!used.has(c.id));
+          state.turn=host;state.direction=1;state.color='red';state.pending=null;state.drawn=null;state.vulnerable=null;state.swapPending=null;
+          polishRooms.add(room.id);
+        }
+        if(room.game === 'okey' && room.match && polishPlayers.has(room.host) && !polishRooms.has(room.id)) {
+          const state=room.match.state as OkeyState,tiles=createOkeyTiles();
+          const take=(color:string|null,number:number|null)=>tiles.find(t=>t.color===color&&t.number===number)!;
+          const indicator=take('black',12) as NumberedTile;
+          const hand=[take(null,null),take('black',1),take('black',2),...['blue','yellow','red'].map(c=>take(c,8)),...[12,13,1,2,3,6].map(n=>take('red',n)),...['black','yellow','blue'].map(c=>take(c,7))];
+          const used=new Set([indicator.id,...hand.map(t=>t.id)]),stock=tiles.filter(t=>!used.has(t.id));
+          state.hands=Object.fromEntries(state.config.players.map(id=>[id,id===room.host?hand:stock.splice(0,14)]));
+          state.stock=stock;state.indicator=indicator;state.indicatorEligible=[];state.turn=state.config.players.indexOf(room.host);state.stage='discard';
+          polishRooms.add(room.id);
+        }
         if (room.game === 'okey' && room.match && okeyFinishPlayers.has(room.host) && !preparedOkeyRooms.has(room.id)) {
           const state = room.match.state as OkeyState;
           const tiles = createOkeyTiles();
@@ -82,6 +106,7 @@ try {
     okeyFinishPlayers.add(request.body.player);
     return reply.code(204).send();
   });
+  app.post<{Body:{player:string}}>('/__fixtures/gameplay-polish',async(request,reply)=>{polishPlayers.add(request.body.player);return reply.code(204).send();});
   await app.listen({ host: '127.0.0.1', port });
 
   async function close() {

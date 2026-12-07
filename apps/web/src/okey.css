@@ -271,3 +271,10 @@
   }
   .okey-rack.rack-scroll .tile-print b { font-size: 22px; }
 }
+
+.okey-finish-help { padding:10px 12px; margin:10px 0; background:var(--surface); border:1px solid var(--border); border-radius:12px; font-size:13px; }
+.okey-finish-help p { margin:4px 0 8px; }
+.okey-finish-help summary { cursor:pointer; color:var(--accent); min-height:44px; align-content:center; }
+.okey-finish-help details p { max-width:65ch; color:var(--muted); }
+.okey-leftovers { display:flex; flex-wrap:wrap; gap:5px; margin-top:8px; }
+.okey-leftovers .okey-tile { width:34px; height:48px; font-size:22px; }

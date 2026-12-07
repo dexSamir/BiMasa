@@ -3,6 +3,7 @@ import {RuleError, shuffled, type GameConfig, type Random} from '../../game-core
 import {kelimePartyRules as rules, type GameAction, type KelimeAnswer, type KelimeView, type RarityTier} from '../../shared/src/index';
 import {supportsKelimePlayers} from './catalog';
 import {normalizeAnswer} from './normalize';
+import {partyMatcher} from './party-matcher';
 import {freezeRarity, rarityPoints, rarityOverrides} from './rarity';
 import type {KelimeState} from './index';
 
@@ -13,7 +14,7 @@ export type PartyState = {
   reviewed:string[]; predictions:Record<string,RarityTier>; bonus?:{player:string;points:number;round:number};
 };
 const byId=new Map(allKelimeQuestions.map(q=>[q.id,q]));
-const indexes=new Map(allKelimeQuestions.map(q=>[q.id,new Map(q.answers.flatMap(a=>[a.text,...a.aliases].map(text=>[normalizeAnswer(text),a] as const)))]));
+const indexes=new Map(allKelimeQuestions.map(q=>[q.id,partyMatcher(q)]));
 const isParty=(state:KelimeState)=>state.party!;
 function result(state:KelimeState) {
   const scores={...isParty(state).points};
@@ -105,7 +106,7 @@ export function applyParty(previous:KelimeState, player:string, action:GameActio
   if(action.type==='kelime.answer') {
     const normalized=normalizeAnswer(action.text);
     if(state.used.some(a=>normalizeAnswer(a.text)===normalized)) throw new RuleError('kelime_duplicate');
-    const answer=indexes.get(state.questionId)!.get(normalized);
+    const answer=indexes.get(state.questionId)!(action.text);
     if(answer) {
       if(state.used.some(a=>a.id===answer.id)) throw new RuleError('kelime_duplicate');
       return accept(state,{id:answer.id,text:answer.text,player},party.rarity[answer.id]??'common');
@@ -136,7 +137,7 @@ export function projectParty(state:KelimeState, player:string, version:number):K
   }
   return {kind:'kelime',hand:[],rule:'kelime-2',version,turn:state.turn,question:{id:q.id,text:q.text,category:q.category},cycle:state.cycle,lives:{...state.lives},counts:{...state.lives},stock:0,round:state.round,scores:{...party.points},result:state.result,roundResult:party.roundResult,legal,
     excluded:[...state.excluded],eliminated:[...state.eliminated],used:state.used.map(a=>({...a})),ranking:[...state.players].sort((a,b)=>party.points[b]!-party.points[a]!),
-    party:{rounds:party.plan.length,lastAnswer:party.lastAnswer&&{...party.lastAnswer},bonus:party.bonus&&{...party.bonus},prediction:party.predictions[player],...(jury&&{jury:{text:jury.text,submitter:jury.submitter,eligible:[...jury.eligible],voted:Object.keys(jury.votes),ownVote:jury.votes[player]}})}};
+    party:{upcoming:state.schedule.slice(state.cursor).filter(id=>state.lives[id]!>0),rounds:party.plan.length,lastAnswer:party.lastAnswer&&{...party.lastAnswer},bonus:party.bonus&&{...party.bonus},prediction:party.predictions[player],...(jury&&{jury:{text:jury.text,submitter:jury.submitter,eligible:[...jury.eligible],voted:Object.keys(jury.votes),ownVote:jury.votes[player]}})}};
 }
 export function nextParty(previous:KelimeState) {
   if(!isParty(previous).roundResult || previous.result) throw new RuleError('round_in_progress');

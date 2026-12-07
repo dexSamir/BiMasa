@@ -29,9 +29,10 @@ function MemePreview({meme, situation, share = false, command, onClose, children
   const moment = `BiMasa · Goygoy\n${situation.text[language] ?? situation.text.tr}\n${meme.caption[language] ?? meme.caption.tr}\n${new URL('/', window.location.origin).href}`
   const [reported, setReported] = useState(false)
   const [reporting, setReporting] = useState(false)
-  return <Dialog title={meme.caption[language] ?? meme.caption.tr} className="goygoy-preview" onClose={onClose}>
+  return <Dialog title={t('goygoyMemeTitle')} className="goygoy-preview" onClose={onClose}>
     <p className="goygoy-preview-situation">{situation.text[language] ?? situation.text.tr}</p>
     <MemeArt meme={meme} preview/>
+    {!meme.originalCaption && <details className="goygoy-description"><summary>{t('goygoyDescription')}</summary><p>{meme.caption[language] ?? meme.caption.tr}</p></details>}
     <div className="goygoy-preview-actions">
       {children}
       {share && <><button type="button" className="quiet-button" onClick={()=>downloadMomentCard(situation.text[language]??situation.text.tr,meme.caption[language]??meme.caption.tr)}><Download size={16}/>{t('dailyDownload')}</button><button type="button" className="quiet-button" onClick={async()=>{try{if(navigator.share)await navigator.share({text:moment});else{await navigator.clipboard.writeText(moment);setCopyState('copied')}}catch{setCopyState('manual')}}}><Share2 size={16}/>{t('shareResult')}</button></>}
@@ -74,7 +75,7 @@ function RoundMemes({entries, situation, room, open, favorites, winners}: {
       return <motion.li key={entry.id} data-best={best || undefined}
         initial={{opacity:0, y:reducedMotion ? 0 : 8}} animate={{opacity:1, y:0}} transition={{duration:.2}}>
         <button type="button" className="goygoy-meme" onClick={() => open({meme:entry.meme,situation})}>
-          <MemeArt meme={entry.meme}/>{!entry.meme.originalCaption&&<strong>{(entry.meme.caption[language] ?? entry.meme.caption.tr)}</strong>}
+          <MemeArt meme={entry.meme}/><span className="sr-only">{entry.meme.caption[language] ?? entry.meme.caption.tr}</span>
         </button>
         <div className="goygoy-credit">
           {owner && <><Avatar animal={owner.avatar} appearance={owner.avatarStyle} size={25} square/><span>{owner.nickname}</span></>}
@@ -123,9 +124,9 @@ function PlayableMeme({meme, label, selected, choose, open, disabled, revealInde
     transition={{duration:reducedMotion ? .1 : .22,
       opacity:{delay:revealIndex === undefined || reducedMotion ? 0 : revealIndex * .035},
       rotateY:{delay:revealIndex === undefined || reducedMotion ? 0 : revealIndex * .035}}}>
-    <button type="button" className="goygoy-meme" aria-pressed={choose ? Boolean(selected) : undefined}
+    <button type="button" className="goygoy-meme" aria-label={label} aria-pressed={choose ? Boolean(selected) : undefined}
       onClick={choose ?? open} disabled={Boolean(choose && disabled)}>
-      <MemeArt meme={meme}/>{!meme.originalCaption&&<strong>{label}</strong>}
+      <MemeArt meme={meme}/>
       {selected && <span className="goygoy-selected"><Check size={13} aria-hidden="true"/></span>}
     </button>
     <button type="button" className="icon-button goygoy-card-preview" aria-label={t('goygoyPreview',{caption:label})}

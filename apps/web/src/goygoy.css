@@ -121,3 +121,6 @@
 .goygoy-writing-form label { display:block; margin-bottom:10px; font-weight:700; }
 .goygoy-writing-form textarea { width:100%; min-height:120px; resize:vertical; }
 .goygoy-writing-form .actions { justify-content:space-between; margin-top:12px; }
+
+.goygoy-description { margin:12px 0; color:var(--muted); font-size:13px; }
+.goygoy-description summary { cursor:pointer; min-height:44px; align-content:center; }

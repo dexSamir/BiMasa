@@ -703,20 +703,22 @@ export default function Table({ room, player, friends, requests, language, comma
       const opponent = seat.id !== player.id
       const affected = specialCues.findLast(cue => cue.target === seat.id)
       const partner = room.mode === 'teams' && index === 2
-      return <li className={`seat-${position} ${turn ? 'seat-turn' : ''} ${affected ? 'seat-affected' : ''} ${board?.kind === 'kelime' ? board.eliminated.includes(seat.id) ? 'seat-eliminated' : board.excluded.includes(seat.id) ? 'seat-excluded' : '' : ''}`} key={seat.id} data-seat-id={seat.id} data-ready={board?.kind === 'goygoy' && board.completed.includes(seat.id) || undefined}
+      const swapTarget = board?.kind === 'renk' && board.legal.includes('chooseSwap') && board.swapPending?.targets.includes(seat.id)
+      const chooseSeat = () => { if (swapTarget) void gameAction({type:'chooseSwap',player:seat.id}) }
+      return <li className={`seat-${position} ${turn ? 'seat-turn' : ''} ${affected ? 'seat-affected' : ''} ${board?.kind === 'kelime' ? board.eliminated.includes(seat.id) ? 'seat-eliminated' : board.excluded.includes(seat.id) ? 'seat-excluded' : '' : ''}`} key={seat.id} data-seat-id={seat.id} data-team={room.mode === 'teams' ? index % 2 === 0 ? 'ours' : 'theirs' : undefined} data-swap-target={swapTarget || undefined} data-ready={board?.kind === 'goygoy' && board.completed.includes(seat.id) || undefined}
         data-effect-color={affected?.color} style={board?.kind === 'goygoy' ? goygoySeat(room.players.length, index) as CSSProperties : manySeats ? { '--seat-x': `${x * 100}%` } as CSSProperties : undefined}>
         <motion.span className="seat-avatar" data-speech-seat={seat.id} animate={board?.kind === "kelime" ? {opacity:board.eliminated.includes(seat.id) ? .55 : board.excluded.includes(seat.id) ? .7 : 1} : undefined} transition={{duration:reduceMotion ? 0 : .18}}>
           {opponent
-            ? <button type="button" className="seat-profile-trigger" aria-haspopup="dialog"
-              aria-label={t('playerProfileOpen', { name:seat.nickname })} onClick={event => openPlayer(seat, event.currentTarget)}>
+            ? <motion.button type="button" whileHover={swapTarget && !reduceMotion ? {scale:1.06} : undefined} whileTap={swapTarget && !reduceMotion ? {scale:.96} : undefined} className="seat-profile-trigger" aria-haspopup={swapTarget ? undefined : "dialog"}
+              aria-label={swapTarget ? t('sevenZeroSelect',{name:seat.nickname}) : t('playerProfileOpen', { name:seat.nickname })} disabled={swapTarget && busy} onClick={event => swapTarget ? chooseSeat() : openPlayer(seat, event.currentTarget)}>
               <Avatar animal={seat.avatar} appearance={seat.avatarStyle} size={44} square/>
-            </button> : <Avatar animal={seat.avatar} appearance={seat.avatarStyle} size={44} square/>}
+            </motion.button> : <Avatar animal={seat.avatar} appearance={seat.avatarStyle} size={44} square/>}
           <ReactionBubble room={room} target={seat.id} clockOffset={clockOffset}/>
           {turn && <AvatarClock deadline={timerDeadline} duration={room.turnDurationMs ?? 45_000} clockOffset={clockOffset}/>}
         </motion.span>
         <div className="seat-info">
           {opponent ? <button type="button" className="seat-name-trigger" title={t('playerProfileOpen', { name:seat.nickname })}
-            aria-haspopup="dialog" onClick={event => openPlayer(seat, event.currentTarget)}><strong title={seat.nickname}>{seat.nickname}</strong></button>
+            aria-haspopup={swapTarget ? undefined : 'dialog'} disabled={swapTarget && busy} onClick={event => swapTarget ? chooseSeat() : openPlayer(seat, event.currentTarget)}><strong title={seat.nickname}>{seat.nickname}</strong></button>
             : <strong title={seat.nickname}>{seat.nickname}</strong>}
           {seat.pending ? <small>{t('lateJoinSeat')}</small> : seatLabel && <small>{seatLabel}</small>}
           {board?.kind === 'kelime' && <motion.small key={`${seat.id}:${board.lives[seat.id]}`} initial={false} animate={reduceMotion ? {opacity:1} : {opacity:[.5,1],scale:[.92,1]}} transition={{duration:.18}} className="kelime-lives" aria-label={t('kelimeLivesCount', {count:board.lives[seat.id] ?? 0})}><span className="kelime-heart-row" aria-hidden="true">{'♥'.repeat(board.lives[seat.id] ?? 0)}<i>{'♡'.repeat(Math.max(0,(room.kelime?.lives ?? 3)-(board.lives[seat.id] ?? 0)))}</i></span><span>{t(board.eliminated.includes(seat.id) ? 'kelimeEliminated' : 'kelimeLivesCount',{count:board.lives[seat.id] ?? 0})}</span>{board.excluded.includes(seat.id) && !board.eliminated.includes(seat.id) && <span>{t('kelimeExcluded')}</span>}</motion.small>}
@@ -725,10 +727,11 @@ export default function Table({ room, player, friends, requests, language, comma
           {specialCues.some(cue => cue.effect === 'declare' && cue.target === seat.id) &&
             <span className="seat-effect" aria-label={t('motionDeclared')} title={t('motionDeclared')}><Flag size={14}/></span>}
           {specialCues.some(cue => cue.effect === 'skip' && cue.target === seat.id) && <span className="seat-effect" aria-label={t('motionSkipped')} title={t('motionSkipped')}><Ban size={14}/></span>}
+          {swapTarget && <button type="button" className="quiet-button seat-swap-action" disabled={busy} onClick={chooseSeat}>{t('sevenZeroSeatAction')}</button>}
           {partner && <small className="seat-partner">{t('partnerSeat')}</small>}
           {!seat.connected && board?.kind !== 'goygoy' && <small><Timer deadline={seat.reconnectUntil ?? null} clockOffset={clockOffset}/></small>}
         </div>
-        {uno && opponent && (liveBoard || presentingResult) && <OpponentHand count={count}/>}
+        {uno && opponent && !partner && (liveBoard || presentingResult) && <OpponentHand count={count}/>}
         {opponent && !seat.bot && room.status !== 'playing' && <button className="icon-button seat-menu" aria-label={t('playerActions', { name: seat.nickname })} title={t('playerActions', { name: seat.nickname })} onClick={event => openPlayer(seat, event.currentTarget)}><Ellipsis size={17}/></button>}
       </li>
     })}

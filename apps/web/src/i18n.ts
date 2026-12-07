@@ -10,7 +10,10 @@ import { avatarCopy } from "./avatar-copy";
 
 import { kelimeCopy } from "./kelime-copy";
 
+import {gamePolishCopy} from "./game-polish-copy";
+
 const copy = {
+  ...gamePolishCopy,
   ...kelimeCopy,
   ...tableCopy, ...liveTableCopy,
   ...goygoyCopy,

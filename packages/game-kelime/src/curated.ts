@@ -66,6 +66,8 @@ export const curatedKelimeQuestions:KelimeQuestion[]=curatedReviews.map(review=>
  if(review.base==='tekerlekli-seyler')merge(['Paten','Rollerblade'],'Paten');
  if(review.base==='koleksiyonlar'){merge(['Rozet','Pin'],'Rozet');merge(['Bilet','Konser bileti'],'Bilet');merge(['Kalem','Dolma kalem'],'Kalem');}
  if(review.base==='ev-elektronigi')for(const a of answers){if(a.text==='Diş fırçası'){a.text='Elektrikli diş fırçası';a.aliases=[];}if(a.text==='Ocak')a.text='Elektrikli ocak';if(a.text==='Tartı')a.text='Dijital tartı';}
+ // Explicit family members for social play; each still scores once as the canonical family.
+ if(review.base==='kafe-siparisleri')answers.find(a=>a.text==='Kahve')!.aliases.push('Flat white','Macchiato','Cold brew','Caffe latte','Buzlu kahve','Sütlü kahve');
  // Redundant keyboard/accent variants are already handled by the matcher.
  for(const answer of answers){const seen=new Set([normalizeAnswer(answer.text)]);answer.aliases=answer.aliases.filter(alias=>{const key=normalizeAnswer(alias);if(seen.has(key))return false;seen.add(key);return true;});}
  for(const tier of ['uncommon','rare','legendary'] as const)for(const text of review[tier]){

@@ -411,7 +411,7 @@ export const tableCopy = {
   sessionExpired: ['Oturumun sona erdi.', 'Sessiyan bitdi.', 'Your session has expired.'],
   auth_failed: ['Giriş tamamlanamadı. Tekrar dene.', 'Giriş tamamlanmadı. Yenidən yoxla.', 'Sign-in failed. Try again.'],
   account_conflict: ['Bu Google hesabı başka bir BiMasa profiline bağlı.', 'Bu Google hesabı başqa BiMasa profilinə bağlıdır.', 'This Google account is linked to another BiMasa profile.'],
-  invalid_winning_hand: ['Taşların geçerli bir bitiş oluşturmuyor.', 'Daşların keçərli qalib əl yaratmır.', 'Your tiles do not form a winning hand.'],
+  invalid_winning_hand: ['Bu taşı atınca kalan 14 taş tamamlanmıyor. Istakanın üzerindeki “Neden bitmiyor?” açıklamasına bak.', 'Bu daşı atanda qalan 14 daş tamamlanmır. Daşların üstündəki “Niyə bitmir?” izahına bax.', 'After this discard, the remaining 14 tiles are incomplete. See “Why can’t I finish?” above your rack.'],
   room_not_found: ['Oda bulunamadı. Kodu kontrol et.', 'Otaq tapılmadı. Kodu yoxla.', 'Room not found. Check the code.'],
   invite_invalid: ['Davet bağlantısı geçersiz.', 'Dəvət keçidi etibarsızdır.', 'This invitation link is invalid.'],
   invite_unavailable: ['Davet artık geçerli değil. Yeni bir bağlantı iste.', 'Dəvət artıq keçərli deyil. Yeni keçid istə.', 'This invitation is no longer available. Ask for a new link.'],

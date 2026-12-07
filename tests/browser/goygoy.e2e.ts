@@ -36,10 +36,14 @@ test('three new guests play Goygoy through selection, voting and the same social
     await expect(leave).toBeVisible()
     await leave.getByRole('button',{name:'Return to the game'}).click()
     await expect(mobile.getByRole('heading',{name:'Pick your meme'})).toBeVisible()
+    await expect(mobile.locator('.goygoy-hand .goygoy-meme>strong')).toHaveCount(0)
     const situation = await mobile.locator('.goygoy-situation h2').innerText()
     const hand = mobile.getByRole('list', {name:'Your meme hand'})
     await hand.getByRole('button',{name:/^Enlarge/}).last().click()
     await expect(mobile.getByRole('dialog').getByText(situation,{exact:true})).toBeVisible()
+    await expect(mobile.locator('.goygoy-description')).not.toHaveAttribute('open','')
+    await mobile.getByText('Show card description',{exact:true}).click()
+    await expect(mobile.locator('.goygoy-description')).toHaveAttribute('open','')
     await expect(hand.getByRole('button',{pressed:true})).toHaveCount(0)
     await mobile.screenshot({path:'/tmp/bimasa-goygoy-context-preview.png'})
     await mobile.keyboard.press('Escape')
@@ -96,7 +100,7 @@ test('three new guests play Goygoy through selection, voting and the same social
         await fitsViewport(page)
       }))
       if (round === 2) {
-        const options = await Promise.all(pages.map(page => page.locator('.goygoy-ballot button[aria-pressed]').allTextContents()))
+        const options = await Promise.all(pages.map(page => page.locator('.goygoy-ballot button[aria-pressed]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label')!))))
         const uniqueVotes = options[0]!.flatMap(a => options[1]!.flatMap(b => options[2]!.map(c => [a,b,c])))
           .find(votes => new Set(votes).size === 3)!
         expect(uniqueVotes).toBeDefined()

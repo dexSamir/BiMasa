@@ -25,6 +25,7 @@ export default function KelimeBoard({board,room,player,action,busy,seats,timer,e
   const survivors=Object.values(board.lives).filter(lives=>lives>0).length;
   const latest=board.party?.lastAnswer ?? board.used.at(-1);
   const latestAuthor=room.players.find(seat=>seat.id===latest?.player)?.nickname ?? '';
+  const upcoming=board.party?.upcoming ?? room.players.slice(room.players.findIndex(seat=>seat.id===board.turn)).concat(room.players.slice(0,room.players.findIndex(seat=>seat.id===board.turn))).map(seat=>seat.id).filter(id=>board.lives[id]>0);
   const canDraft=!excluded && !eliminated && !board.result && !board.roundResult && !board.party?.jury;
   // Return keyboard focus after the server acknowledges a rejection or a new turn.
   useEffect(()=>{
@@ -43,6 +44,7 @@ export default function KelimeBoard({board,room,player,action,busy,seats,timer,e
   return <div className="kelime-table" data-party={Boolean(board.party)||undefined} data-cycle={board.cycle} data-your-turn={active || undefined} data-rejected={rejected || undefined}>
     {seats}
     {room.players.find(seat=>seat.id===player)?.pending && <p className="late-join-notice" role="status">{t('lateJoinWaiting')}</p>}
+    <nav tabIndex={0} className="kelime-turn-order" aria-label={t('kelimeTurnOrder')}><ol>{upcoming.slice(0,room.players.length).map((id,index)=><li key={`${id}:${index}`} aria-current={index===0?'step':undefined}><span>{index+1}</span>{room.players.find(seat=>seat.id===id)?.nickname}{index===0 && <strong>{t('kelimeNow')}</strong>}</li>)}</ol></nav>
     <section className="kelime-center" aria-label={t('kelime')}>
       <div className="kelime-round"><span>{t('kelimeQuestion', {count:board.round})}{board.party && ` / ${board.party.rounds} · ${t('kelimeMode_party')}`}</span><div className="kelime-cycles" aria-label={t('kelimeCycle',{count:board.cycle})}><span data-current={board.cycle===1}>1</span><span data-current={board.cycle===2}>2</span><strong>{t('kelimeCycle',{count:board.cycle})}</strong></div>{timer}</div>
       <motion.div className="kelime-question" key={board.question.id} initial={reduce?false:{opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{duration:.2}}>
@@ -51,7 +53,7 @@ export default function KelimeBoard({board,room,player,action,busy,seats,timer,e
         <h2>{board.question.text}</h2>
         <span className="kelime-cycle-hint">{t(board.cycle===1?'kelimeOneCycleLeft':'kelimeFinalCycle')}</span>
       </motion.div>
-      <motion.p className={`kelime-turn ${active?'is-yours':''}`} key={`${board.turn}:${board.cycle}`} initial={false} animate={{opacity:1}} role="status"><CornerDownRight size={18}/>{t(active?'yourTurn':'otherTurn', {name:who})}</motion.p>
+      <motion.p className={`kelime-turn ${active?'is-yours':''}`} key={`${board.turn}:${board.cycle}`} initial={reduce?false:{opacity:.5,y:4}} animate={{opacity:1,y:0}} transition={{duration:.2}} role="status"><CornerDownRight size={18}/>{t(active?'yourTurn':'otherTurn', {name:who})}</motion.p>
       <div className="kelime-match-context"><span><Heart size={12} aria-hidden="true"/>{t('kelimeLivesCount',{count:board.lives[player] ?? 0})}</span><span>{t('kelimeSurvivors',{count:survivors})}</span></div>
       <div className="kelime-answer-heading"><span>{t('kelimeUsed')}</span><strong>{board.used.length}</strong></div>
       <div className="kelime-answers" aria-label={t('kelimeUsed')} aria-live="polite" aria-relevant="additions">
@@ -63,7 +65,7 @@ export default function KelimeBoard({board,room,player,action,busy,seats,timer,e
       {latest?.tier && <motion.div className="rarity-reveal" data-tier={latest.tier} key={`${latest.id}:${latest.total}`} initial={reduce?false:{scale:.92,y:6}} animate={{opacity:1,scale:1,y:0}} transition={{duration:.25}} role="status"><span>{latest.text}</span><strong>{t(`rarity_${latest.tier}`)} · +{latest.points}</strong><small>{t('kelimeTowerScore',{count:latest.total ?? 0})}</small></motion.div>}
       {board.party?.bonus?.round===board.round && <p className="kelime-bonus" role="status">♛ {room.players.find(p=>p.id===board.party?.bonus?.player)?.nickname} · +{board.party.bonus.points}</p>}
       {board.roundResult && <p className="kelime-round-result" role="status">{t('kelimeRoundOver')}</p>}
-      {board.party?.jury && <section className="kelime-jury" aria-label={t('kelimeJury')}><strong>{t('kelimeJury')}</strong><p>{board.party.jury.text}</p><small>{t('kelimeJuryHint')}</small>{board.legal.includes('kelime.jury') && <div className="actions"><button className="button secondary" disabled={busy} onClick={()=>void action({type:'kelime.jury',approve:true})}>{t('kelimeJuryYes')}</button><button className="button secondary" disabled={busy} onClick={()=>void action({type:'kelime.jury',approve:false})}>{t('kelimeJuryNo')}</button></div>}</section>}
+      {board.party?.jury && <section className="kelime-jury" aria-label={t('kelimeJury')}><strong>{t('kelimeJury')}</strong><p>{board.party.jury.text}</p><small>{t('kelimeJuryHint')}</small><p className="kelime-jury-progress">{t('kelimeJuryProgress',{count:board.party.jury.voted.length,total:board.party.jury.eligible.length})}</p>{board.legal.includes('kelime.jury') && <div className="actions"><button className="button secondary" disabled={busy} onClick={()=>void action({type:'kelime.jury',approve:true})}>{t('kelimeJuryYes')}</button><button className="button secondary" disabled={busy} onClick={()=>void action({type:'kelime.jury',approve:false})}>{t('kelimeJuryNo')}</button></div>}</section>}
       {board.legal.includes('kelime.predict') && <fieldset className="kelime-prediction"><legend>{t('kelimePredict')}</legend><div className="segmented">{rarityTiers.map(tier=><button className="quiet-button" type="button" key={tier} disabled={busy} onClick={()=>void action({type:'kelime.predict',tier})}>{t(`rarity_${tier}`)}</button>)}</div></fieldset>}
       {canDraft?<form className="kelime-composer" onSubmit={event=>{event.preventDefault();void submit();}}>
         <label htmlFor="kelime-answer">{t(active?'kelimeAnswer':'kelimeDraft')}</label>
@@ -71,7 +73,8 @@ export default function KelimeBoard({board,room,player,action,busy,seats,timer,e
           <input id="kelime-answer" ref={input} value={text} onChange={event=>{setText(event.currentTarget.value);setRejection(null);}} maxLength={120} autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="send" disabled={busy} aria-invalid={rejected || undefined} aria-describedby={rejected?'kelime-error':'kelime-rule'} placeholder={t('kelimeAnswerHint')}/>
           <button className="button primary" type="submit" disabled={busy||!active||!text.trim()} aria-label={t('kelimeSubmit')}><ArrowRight size={20}/></button>
         </motion.div>
-        {rejected && <p id="kelime-error" className="kelime-error" role="alert"><ShieldAlert size={16} aria-hidden="true"/>{t(error || 'action_rejected',{defaultValue:t('action_rejected')})}</p>}
+        {rejected && <p id="kelime-error" className="kelime-error" role="alert"><ShieldAlert size={16} aria-hidden="true"/>{t(board.party && error==='kelime_duplicate' ? 'kelimePartyDuplicate' : board.party && error==='kelime_wrong' ? 'kelimePartyUnlisted' : error || 'action_rejected',{defaultValue:t('action_rejected')})}</p>}
+        {board.party && <p className="kelime-matching-hint">{t('kelimeFairMatching')}</p>}
         {!active && <p className="kelime-draft-hint">{t('kelimeDraftHint')}</p>}
         {active && <button className="quiet-button kelime-skip" disabled={busy} type="button" onClick={()=>{void action({type:'kelime.skip'});}}><SkipForward size={15}/>{t('kelimeSkip')}</button>}
       </form>:<p className={`kelime-wait ${excluded || eliminated?'is-out':''}`} role="status"><Heart size={18} aria-hidden="true"/><span>{(excluded || eliminated) && <strong>{t(eliminated?'kelimeEliminated':'kelimeOutSelf')}</strong>}{t(eliminated?'kelimeEliminatedHint':excluded?'kelimeExcludedHint':'kelimeWaiting')}</span></p>}

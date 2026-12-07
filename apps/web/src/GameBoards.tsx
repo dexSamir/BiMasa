@@ -139,6 +139,26 @@ export function RenkBoard({
       activationConstraint: { delay: 220, tolerance: 5 },
     }),
   );
+  const surface = useRef<HTMLDivElement>(null);
+  const transfer = board.move?.handTransfer;
+  const [transferPaths, setTransferPaths] = useState<{version:number; paths:{from:string;to:string;x:number;y:number;tx:number;ty:number;cx:number;cy:number}[]} | null>(null);
+  useLayoutEffect(() => {
+    if (!transfer || !surface.current) {setTransferPaths(null);return;}
+    const box = surface.current.getBoundingClientRect();
+    const point = (id:string) => {
+      const seat = surface.current?.querySelector<HTMLElement>(`[data-seat-id="${CSS.escape(id)}"]`)?.getBoundingClientRect();
+      return seat && {x:(seat.x + seat.width/2 - box.x)/box.width*1000,y:(seat.y + seat.height/2 - box.y)/box.height*1000};
+    };
+    const ids = transfer.players;
+    const paths = ids.flatMap((from,index) => {
+      const to = transfer.kind === 'swap' ? ids[1-index] : ids[(index + transfer.direction + ids.length)%ids.length];
+      const a = point(from), b = point(to);
+      return a && b ? [{from,to,x:a.x,y:a.y,tx:b.x,ty:b.y,cx:transfer.kind === 'swap' ? 500 : (a.x+b.x)/2+((a.x+b.x)/2-500)*.45,cy:transfer.kind === 'swap' ? 500 : (a.y+b.y)/2+((a.y+b.y)/2-500)*.45}] : [];
+    });
+    setTransferPaths({version:board.move!.version,paths});
+    const timer = window.setTimeout(() => setTransferPaths(null),1800);
+    return () => window.clearTimeout(timer);
+  }, [transfer, board.move?.version]);
   const currentSelected = board.hand.find((card) => card.id === selected);
   const canPlay = currentSelected && board.playable.includes(currentSelected.id);
   const [clock, setClock] = useState(Date.now);
@@ -236,16 +256,31 @@ export function RenkBoard({
       }}
     >
       <div className="gameplay-board-grid">
-      <div className="table-surface renk-table">
+      <div ref={surface} className="table-surface renk-table" data-team-play={Boolean(board.teammate) || undefined} data-selecting-swap={board.legal.includes('chooseSwap') || undefined}>
         {seats}
-        <div className="table-direction" data-direction={board.direction} role="img"
+        <motion.div className="table-direction renk-flow" role="img"
           aria-label={t(board.direction === 1 ? "clockwise" : "counterclockwise")}
-          title={t(board.direction === 1 ? "clockwise" : "counterclockwise")}>
-          <svg width="47" height="20" viewBox="0 0 47 20" aria-hidden="true">
-            <path d="M7 9 C12 1 30 0 36 5 M40 11 C35 19 17 20 11 15" fill="none" stroke="currentColor" opacity=".65" strokeWidth="1.5" strokeLinecap="round"/>
-            <path d="M36 1 L42 8 L33 8 Z M11 19 L5 12 L14 12 Z" fill="currentColor"/>
+          key={`direction:${board.direction}`} initial={reducedMotion ? false : {opacity:.4,rotate:-25*board.direction}}
+          animate={{opacity:1,rotate:0}} transition={{duration:.35}}>
+          <svg viewBox="0 0 300 190" aria-hidden="true" style={{scale:board.direction === 1 ? '1 1' : '-1 1'}}>
+            <path d="M55 58 C95 8 219 8 256 65 M245 133 C200 183 82 183 44 125" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round"/>
+            <path d="m240 60 20 11 2-23 m61 130 -20 -11 -2 23" fill="none" stroke="currentColor" strokeWidth="5" strokeLinejoin="round"/>
           </svg>
-        </div>
+          <span>{t(board.direction === 1 ? "clockwise" : "counterclockwise")}</span>
+        </motion.div>
+        {board.teammate && <section className="uno-teammate" aria-label={t('teamHand')}>
+          <strong>{t('teamHand')} · {room.players.find(seat => seat.id === board.teammate?.player)?.nickname}</strong>
+          <div className="uno-teammate-cards" tabIndex={0} role="group" aria-label={t('teamHand')}>{board.teammate.hand.map(card => <motion.div layout={!reducedMotion} key={card.id} className={`renk-card card-${card.color ?? 'wild'}`} role="img" aria-label={describe(card)}><UnoFace card={card}/></motion.div>)}</div>
+        </section>}
+        {board.swapPending && board.legal.includes('chooseSwap') && <p className="uno-seat-instruction" role="status">{t('sevenZeroDirect')}</p>}
+        <AnimatePresence>{transferPaths && <motion.svg key={transferPaths.version} className="uno-transfer-paths" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} transition={{duration:reducedMotion ? 0 : .15}}>
+          {transferPaths.paths.map(path => <g key={path.from}>
+            <motion.path d={`M${path.x} ${path.y} Q${path.cx} ${path.cy} ${path.tx} ${path.ty}`} fill="none" stroke="currentColor" strokeWidth="4" strokeDasharray="10 10" initial={reducedMotion ? false : {pathLength:0}} animate={{pathLength:1}} transition={{duration:.6}}/>
+            <motion.g initial={reducedMotion ? false : {x:path.x,y:path.y}} animate={reducedMotion ? {x:path.tx,y:path.ty} : {x:[path.x,.25*path.x+.5*path.cx+.25*path.tx,path.tx],y:[path.y,.25*path.y+.5*path.cy+.25*path.ty,path.ty]}} transition={{duration:.85,ease:'easeInOut'}}>
+              <rect x="-16" y="-24" width="32" height="48" rx="6" fill="var(--felt)" stroke="currentColor" strokeWidth="4"/>
+            </motion.g>
+          </g>)}
+        </motion.svg>}</AnimatePresence>
         <div className="table-center">
           <div className="table-pile">
             <button
@@ -303,7 +338,10 @@ export function RenkBoard({
           <span>{t(board.move.handTransfer.kind === 'swap' ? 'sevenZeroSwap' : 'sevenZeroRotate', {
             name:room.players.find(seat => seat.id === board.move?.handTransfer?.players[0])?.nickname,
             target:room.players.find(seat => seat.id === board.move?.handTransfer?.players[1])?.nickname,
-          })}{board.move.handTransfer.players.some(id => board.counts[id] === 1) && <small> UNO · {board.move.handTransfer.players.filter(id => board.counts[id] === 1).map(id => room.players.find(seat => seat.id === id)?.nickname).join(', ')}</small>}</span>
+          })}<small>{board.move.handTransfer.players.map((id,index,ids) => {
+            const to = board.move!.handTransfer!.kind === 'swap' ? ids[1-index] : ids[(index + board.move!.handTransfer!.direction + ids.length)%ids.length];
+            return `${room.players.find(p=>p.id===id)?.nickname} → ${room.players.find(p=>p.id===to)?.nickname}`;
+          }).join(' · ')}</small>{board.move.handTransfer.players.some(id => board.counts[id] === 1) && <small> UNO · {board.move.handTransfer.players.filter(id => board.counts[id] === 1).map(id => room.players.find(seat => seat.id === id)?.nickname).join(', ')}</small>}</span>
         </motion.div>}
       </AnimatePresence>
       {board.swapPending && <section className="uno-swap-picker" aria-label={t('sevenZeroChoose')}>

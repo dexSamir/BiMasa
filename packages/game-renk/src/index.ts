@@ -396,6 +396,10 @@ function project(state: RenkState, player: string, version: number): RenkView {
     counts: Object.fromEntries(state.players.map((id, index) => [id, state.hands[index].length])),
     legal,
     hand: state.hands[seat].map((card) => ({ ...card })),
+    ...(state.teams && state.players.length === 4 ? {teammate: {
+      player: state.players[(seat + 2) % 4],
+      hand: state.hands[(seat + 2) % 4].map(card => ({...card})),
+    }} : {}),
     top: { ...top(state) },
     color: state.color,
     direction: state.direction,
