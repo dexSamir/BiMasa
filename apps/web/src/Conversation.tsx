@@ -268,16 +268,13 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
             {message.challenge && (!message.challenge.prediction || message.challenge.id !== quoting?.challenge?.id) &&
               <blockquote>{challengeById[message.challenge.promptId]?.text[language]}</blockquote>}
             {message.challenge?.prediction && <small className="challenge-kicker">{t(message.challenge.prediction.role === 'guess' ? 'challengeGuessLabel' : 'challengePreferenceLabel')}</small>}
-            <p>{messageText(message)}</p>
+            <p className="message-text"><span className="message-body">{messageText(message)}</span><span className="message-time-space" aria-hidden="true"/><time className="message-time" dateTime={new Date(message.time).toISOString()}>{formatter.format(message.time)}</time></p>
             {message.challenge && !mine && <div className="challenge-message-actions">
               <button type="button" className="quiet-button challenge-follow-up" onClick={() => {
                 startReply(message)
                 if (!text.trim()) typing(t('challengeWhy'))
               }}>{t('challengeFollowUp')}</button>
             </div>}
-            <div className="message-meta">
-              <time dateTime={new Date(message.time).toISOString()}>{formatter.format(message.time)}</time>
-            </div>
             {reactionList.length > 0 && <div className="reaction-row">
               {reactionList.map((reaction) => <button key={reaction} aria-pressed={message.reactions[reaction]?.includes(player.id) ?? false} aria-label={`${t('react')} ${reaction}`} disabled={!connected} onClick={() => { void react(reaction) }}>{reaction} {message.reactions[reaction]?.length || ''}</button>)}
             </div>}

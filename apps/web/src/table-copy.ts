@@ -25,6 +25,7 @@ export const tableCopy = {
   reactionTarget: ['Tepki gönderilecek oyuncu', 'Reaksiya göndəriləcək oyunçu', 'Reaction recipient'],
   momentReactionSent: ['Tepki gönderildi', 'Reaksiya göndərildi', 'Reaction sent'],
   challengeSetting: ['Masa Görevleri', 'Masa Tapşırıqları', 'Table Challenges'],
+  challengeOptions: ['Görev seçenekleri', 'Tapşırıq seçimləri', 'Challenge options'],
   challengeTitle: ['Masa Görevleri', 'Masa Tapşırıqları', 'Table Challenges'],
   challengeInvite: ['Birlikte bir görev seçin ve sohbeti devam ettirin.', 'Birlikdə tapşırıq seçin və söhbəti davam etdirin.', 'Pick an activity together and keep the conversation going.'],
   challengeJoin: ['Katıl', 'Qoşul', 'Join challenge'],

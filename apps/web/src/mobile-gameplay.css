@@ -234,13 +234,6 @@ html.active-gameplay { overscroll-behavior-y: contain; overflow-anchor: none; }
   .playing-table .renk-table .uno-effect-space { min-height: 20px; }
 }
 
-@media (min-width: 951px) and (max-height: 950px) {
-  .playing-table .table-surface.renk-table:not([data-team-play]):not([data-selecting-swap]):not(:has(.many-seats)) {
-    min-height: clamp(338px, 42dvh, 385px);
-    padding-block: 77px 73px;
-  }
-}
-
 .table-more { display: none; }
 .table-secondary-tools { display: contents; }
 .seat-name-trigger { display: block; width: 100%; min-height: 0; text-align: start; color: inherit; background: none; }

@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { Flag, Reply, Smile } from 'lucide-react'
+import { Ellipsis, Flag, Reply, Smile } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 const reactions = ['👏', '💚', '😄', '✨']
@@ -19,6 +19,8 @@ export function MessageInteraction({ children, onReply, onReact, onReport, conne
   const root = useRef<HTMLElement>(null)
   const picker = useRef<HTMLDivElement>(null)
   const reactButton = useRef<HTMLButtonElement>(null)
+  const touchButton = useRef<HTMLButtonElement>(null)
+  const activeTrigger = () => touchButton.current?.offsetWidth ? touchButton.current : reactButton.current
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const press = useRef<{ id: number; x: number; y: number } | null>(null)
   const holdCleanup = useRef<(() => void) | null>(null)
@@ -33,13 +35,13 @@ export function MessageInteraction({ children, onReply, onReact, onReport, conne
   }
   function close(restoreFocus = false) {
     setOpen(false)
-    if (restoreFocus) requestAnimationFrame(() => reactButton.current?.focus({ preventScroll: true }))
+    if (restoreFocus) requestAnimationFrame(() => activeTrigger()?.focus({ preventScroll: true }))
   }
   useEffect(() => () => cancelHold(), [])
   useEffect(() => {
     if (!open) return
     const dismiss = (event: Event) => {
-      if (!picker.current?.contains(event.target as Node) && !reactButton.current?.contains(event.target as Node)) setOpen(false)
+      if (!picker.current?.contains(event.target as Node) && !reactButton.current?.contains(event.target as Node) && !touchButton.current?.contains(event.target as Node)) setOpen(false)
     }
     const scroll = () => setOpen(false)
     const escape = (event: KeyboardEvent) => {
@@ -131,6 +133,9 @@ export function MessageInteraction({ children, onReply, onReact, onReport, conne
       <button type="button" className="icon-button" title={t('reply')} aria-label={t('reply')} onClick={onReply}><Reply size={16}/></button>
       <button ref={reactButton} type="button" className="icon-button" title={t('react')} aria-label={t('react')} aria-expanded={open} aria-controls={open ? pickerId : undefined} aria-haspopup="dialog" onClick={show}><Smile size={16}/></button>
     </div>
+    <motion.button ref={touchButton} type="button" className="icon-button message-touch-trigger" aria-label={t('messageActions')}
+      aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? pickerId : undefined} onClick={show}
+      whileTap={reduceMotion ? undefined : {scale:.94}}><Ellipsis size={18}/></motion.button>
     {createPortal(<AnimatePresence>{open && <motion.div ref={picker} id={pickerId} className="message-reaction-popover" role="dialog" aria-label={t('messageActions')}
       style={position} initial={{ opacity: 0, scale: reduceMotion ? 1 : .96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: reduceMotion ? 1 : .96 }} transition={{ type: 'spring', bounce: 0, duration: .18 }}
       onKeyDown={event => {

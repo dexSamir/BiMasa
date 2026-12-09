@@ -132,3 +132,44 @@ button.aftergame-participant:hover { background: var(--panel); }
   background: var(--panel);
 }
 .aftergame-layout .aftergame-chat .aftergame-participants { padding-block-start: 26px; }
+
+/* Activities remain secondary to the conversation. No viewport-sized empty cards. */
+.aftergame-system { max-width:560px; align-self:start; }
+.aftergame-system .moment-card { align-content:start; grid-auto-rows:max-content; gap:8px; padding:10px 12px; border-radius:12px; }
+.aftergame-system .challenge-heading { gap:7px; }
+.aftergame-system .challenge-heading h2 { font-size:15px; letter-spacing:-.015em; }
+.aftergame-system .challenge-mark { width:26px; height:26px; border-radius:8px; }
+.aftergame-system .challenge-mark svg { width:16px; height:16px; }
+.aftergame-system .challenge-question { font-size:15px; font-weight:650; line-height:1.4; }
+.aftergame-system .challenge-card[data-invitation] { gap:4px; }
+.aftergame-system .challenge-card[data-invitation]>.muted { font-size:12px; }
+.aftergame-system .challenge-card:has(>.challenge-leading-action) { grid-template-columns:minmax(0,1fr) auto; align-items:center; }
+.aftergame-system .challenge-leading-action { justify-self:end; }
+.aftergame-system .moment-options { gap:4px; }
+.aftergame-system .challenge-categories { gap:5px; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.aftergame-system .challenge-categories .button { min-height:44px; padding:5px; font-size:12px; gap:4px; flex-direction:row; }
+.aftergame-system .challenge-categories .button svg { width:15px; height:15px; }
+.compact-answer-toggle { min-height:44px; padding:4px 8px; gap:7px; border:1px solid var(--border); border-radius:9px; }
+.compact-answer-body { overflow:hidden; }
+.compact-answer-body>.moment-answer { padding-block:8px 2px; }
+.aftergame-system .moment-composer { grid-template-columns:minmax(0,1fr) auto; }
+.aftergame-system .moment-composer .button { grid-column:1/-1; justify-self:end; min-height:44px; padding:6px 12px; }
+.aftergame-system .moment-answer-label { font-size:12px; }
+@media(max-width:599px) {
+ .aftergame-system { margin-block:4px; }
+ .aftergame-system .moment-card { padding:8px 10px; }
+ .aftergame-system .challenge-categories { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .aftergame-chat .chat-heading { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:4px; }
+ .aftergame-layout .aftergame-chat .aftergame-participants { padding-block-start:0; justify-content:center; }
+ .aftergame-chat .aftergame-participant { width:34px; height:44px; }
+}
+.aftergame-system .challenge-result-note { display:grid; gap:3px; margin-bottom:6px; font-size:13px; }
+.challenge-result-note small { color:var(--muted); font-size:12px; }
+.aftergame-system .challenge-card[data-invitation] { grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px; }
+.challenge-invitation-actions { display:flex; align-items:start; gap:6px; }
+.challenge-invitation-actions>.button { padding-inline:9px; font-size:12px; white-space:nowrap; }
+.challenge-invite-options summary { display:grid; place-items:center; list-style:none; min-width:44px; min-height:44px; border-radius:9px; cursor:pointer; }
+.challenge-invite-options summary::-webkit-details-marker { display:none; }
+.challenge-invite-options summary:is(:hover,:focus-visible) { background:var(--panel); outline:2px solid var(--accent); outline-offset:-2px; }
+.challenge-invite-options>div { display:grid; max-width:160px; }
+.challenge-invite-options .quiet-button { min-height:44px; text-align:start; font-size:12px; }

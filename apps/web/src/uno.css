@@ -289,10 +289,10 @@
 .seat-swap-action { color:#f4cd82; font-size:12px; min-height:44px; padding:4px; }
 .uno-seat-instruction { position:absolute; top:90px; left:50%; transform:translateX(-50%); width:75%; text-align:center; color:var(--felt-text); background:#173e32; border:1px solid #f4cd82; border-radius:12px; padding:8px; z-index:3; font-size:13px; }
 .gameplay-board-grid .table-surface.renk-table[data-selecting-swap]:not([data-team-play]) { padding-top:160px; min-height:410px; }
-.renk-table .renk-flow { position:absolute; width:270px; height:190px; top:50%; left:50%; translate:-50% -50%; transform:none; pointer-events:none; color:#d5eab47a; display:block; z-index:0; }
-.gameplay-board-grid .renk-table[data-team-play] .renk-flow { top:64%; }
-.renk-flow svg { width:100%; height:100%; }
-.renk-flow span { position:absolute; bottom:4px; left:50%; transform:translateX(-50%); font-size:11px; color:var(--felt-text); }
+.gameplay-board-grid .renk-table .renk-flow { position:relative; inset:auto; width:max-content; max-width:100%; height:36px; translate:none; transform:none; display:flex; align-items:center; gap:7px; padding:3px 10px; margin-bottom:7px; border:1px solid #d5eab44a; border-radius:20px; background:#173e32; color:#e2efce; z-index:3; pointer-events:none; }
+
+.renk-flow svg { width:54px; height:30px; flex:none; }
+.renk-flow span { position:static; transform:none; font-size:12px; font-weight:700; color:inherit; white-space:nowrap; }
 .renk-table .table-center { position:relative; z-index:1; }
 .uno-teammate { position:absolute; top:80px; left:50%; transform:translateX(-50%); max-width:90%; width:360px; z-index:2; text-align:center; }
 .uno-teammate>strong { display:block; color:var(--felt-text); font-size:12px; margin-bottom:6px; }
@@ -306,8 +306,26 @@
 @media(max-width:600px) {
  .gameplay-board-grid .table-surface.renk-table[data-team-play] { min-height:550px; padding:240px 7px 95px; }
  .gameplay-board-grid .renk-table[data-team-play] :is(.seat-west,.seat-east) { top:64%; }
- .renk-table .renk-flow { width:220px; height:180px; }
+
  .uno-seat-instruction { top:105px; font-size:12px; }
  .renk-table[data-team-play] .uno-seat-instruction { top:184px; }
  .uno-teammate { top:84px; width:80%; }
 }
+
+/* Reserve the north hand and center flow as separate rows at every breakpoint. */
+.gameplay-board-grid .table-surface.renk-table:not([data-team-play]):not(:has(.many-seats)) { padding-top:144px; min-height:440px; }
+.gameplay-board-grid .table-surface.renk-table[data-team-play] { padding-top:188px; }
+@media(max-width:600px) {
+ .gameplay-board-grid .table-surface.renk-table:not([data-team-play]):not(:has(.many-seats)) { padding-top:130px; min-height:440px; }
+ .gameplay-board-grid .table-surface.renk-table[data-team-play] { padding-top:200px; min-height:520px; }
+ .gameplay-board-grid .table-surface.renk-table[data-selecting-swap] { padding-top:200px; }
+ .gameplay-board-grid .table-surface.renk-table[data-selecting-swap][data-team-play] { padding-top:238px; }
+}
+@media(forced-colors:none) {
+ .renk-card { background-image:linear-gradient(var(--fill),var(--fill)); -webkit-text-fill-color:var(--ink); opacity:1; }
+ .uno-wild-mark i { background-image:linear-gradient(var(--wild-color,#fa8278),var(--wild-color,#fa8278)); }
+ .uno-wild-mark i:nth-child(2) { --wild-color:#f7ca69; }
+ .uno-wild-mark i:nth-child(3) { --wild-color:#94d9a8; }
+ .uno-wild-mark i:nth-child(4) { --wild-color:#93b8fb; }
+}
+.renk-flow svg path { stroke-width:9px; }

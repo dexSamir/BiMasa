@@ -83,7 +83,15 @@ test('two players share a lobby moment and carry a challenge into aftergame chat
     await mobileComposer.fill('A draft');
     await expect(desktopChat.getByRole('status').filter({hasText:'is typing'})).toBeVisible();
     await mobileComposer.clear();
+    expect((await winner.page.locator('.challenge-card').boundingBox())!.height).toBeLessThan(180);
+    await screenshot(winner.page,info,'compact-tasks-desktop');
+    expect((await loser.page.locator('.challenge-card').boundingBox())!.height).toBeLessThan(100);
+    await screenshot(loser.page,info,'compact-tasks-mobile');
+    const bubbleBoxes=await loser.page.locator('.chat-message').evaluateAll(nodes=>nodes.map(node=>{const b=node.getBoundingClientRect();const c=node.querySelector('.message-content')!.getBoundingClientRect();return{top:b.top,bottom:b.bottom,contentBottom:c.bottom};}));
+    for(let i=0;i<bubbleBoxes.length;i++){expect(bubbleBoxes[i].contentBottom).toBeLessThanOrEqual(bubbleBoxes[i].bottom+1);if(i)expect(bubbleBoxes[i].top).toBeGreaterThanOrEqual(bubbleBoxes[i-1].bottom);}
     await winner.page.getByRole('button', { name:'Join challenge' }).click();
+    await loser.page.getByLabel('Challenge options',{exact:true}).focus();
+    await loser.page.keyboard.press('Enter');
     await loser.page.getByRole('button', { name:'Volunteer to answer' }).click();
     const categories = winner.page.getByRole('group', { name:'Choose a challenge category' });
     await expect(categories.getByRole('button')).toHaveCount(6);
@@ -127,6 +135,10 @@ test('two players share a lobby moment and carry a challenge into aftergame chat
     const selected = await prompt.textContent();
     await loser.page.reload();
     await expect(loser.page.locator('.challenge-question')).toHaveText(selected!);
+    await expect(loser.page.locator('.compact-answer-toggle')).toHaveAttribute('aria-expanded','false');
+    expect((await loser.page.locator('.challenge-card').boundingBox())!.height).toBeLessThan(280);
+    await screenshot(loser.page,info,'compact-question-mobile');
+    await loser.page.locator('.compact-answer-toggle').click();
     for (const [width, height] of [[320, 700], [375, 812], [390, 844], [768, 1024], [1024, 768], [1440, 900]]) {
       await loser.page.setViewportSize({ width, height });
       await fitsViewport(loser.page);
@@ -139,8 +151,9 @@ test('two players share a lobby moment and carry a challenge into aftergame chat
     await loser.page.locator('.challenge-card').getByRole('button', { name:'Share answer', exact:true }).click();
     const message = winner.page.locator('.chat-message').filter({ hasText:answerText });
     await expect(message.locator('blockquote')).toHaveText(selected!);
+    await message.hover();
     await message.getByRole('button', { name:'React', exact:true }).click();
-    await message.getByRole('button', { name:'React 👏' }).click();
+    await winner.page.getByRole('dialog',{name:'Message actions'}).getByRole('button', { name:'React 👏' }).click();
     await expect(loser.page.locator('.chat-message').filter({ hasText:answerText }).getByRole('button', { name:'React 👏' })).toHaveText('👏 1');
     await message.getByRole('button', { name:'Ask a follow-up' }).click();
     await expect(winner.page.locator('.compose-reply')).toContainText(answerText);
@@ -150,6 +163,7 @@ test('two players share a lobby moment and carry a challenge into aftergame chat
     const replied = await winner.wire.wait(view => view.room?.messages.some(message => message.text === 'What kind of tea?') ?? false);
     const replyTime = replied.room!.messages.find(message => message.text === 'What kind of tea?')!.time;
     await expect.poll(() => Date.now() - replyTime).toBeGreaterThanOrEqual(500);
+    await winner.page.locator('.compact-answer-toggle').click();
     await winner.page.locator('.challenge-card').getByRole('textbox', { name:'Your answer' }).fill('I would watch a movie with friends.');
     await winner.page.locator('.challenge-card').getByRole('button', { name:'Share answer', exact:true }).click();
     await expect(loser.page.locator('.chat-message').filter({ hasText:'I would watch a movie with friends.' })).toContainText(selected!);

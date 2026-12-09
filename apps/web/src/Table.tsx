@@ -20,7 +20,7 @@ import { ReactionBubble } from './TableReactionBubble'
 import { TableSpeechBubbles } from './TableSpeechBubbles'
 import { useChatTheme } from './chat-theme'
 import { OpponentHand } from './UnoPieces'
-import { AftergameChallenge, CommonGround, MomentAnswer, PlayerReactions } from './SocialMoments'
+import { AftergameChallenge, CommonGround, CompactAnswer, MomentAnswer, PlayerReactions } from './SocialMoments'
 import './table.css'
 import './uno.css'
 import './aftergame.css'
@@ -121,14 +121,14 @@ function Prompts({ room, kind, language, command, chat, player, canShare = true,
     <CommonGround room={room}/>
     {active && <p>{active.text[language]}</p>}
     {selected && selected.id !== active?.id && <p>{selected.text[language]}</p>}
-    {active && room.socialMoments && <MomentAnswer key={active.id} choices={active.quickAnswers?.[language]}
+    {active && room.socialMoments && <CompactAnswer key={active.id} compact={room.status === 'aftergame'}><MomentAnswer choices={active.quickAnswers?.[language]}
       draftKey={`bimasa.moment.${player}.${room.id}.${active.id}`} share={async text => {
         const ok = await command({ type:'chat.send', text, prompt:active.id })
         if (ok) chat()
         return ok
-      }}/>}
+      }}/></CompactAnswer>}
     <div className="play-controls">
-      {active && <button className="quiet-button" onClick={() => chat(active.id)}><MessageCircle size={16}/>{t('reply')}</button>}
+      {active && (!room.socialMoments || room.status !== 'aftergame') && <button className="quiet-button" onClick={() => chat(active.id)}><MessageCircle size={16}/>{t('reply')}</button>}
       {active && <button className="quiet-button" onClick={() => { void command({ type: 'prompt.dismiss' }) }}>{t('promptSkip')}</button>}
       {active && isHost && <button className="quiet-button" onClick={() => { void command({ type: 'prompt.clear' }) }}>{t('clearPrompt')}</button>}
       {canShare && <button className="quiet-button" onClick={suggest}>{t('newPrompt')}</button>}

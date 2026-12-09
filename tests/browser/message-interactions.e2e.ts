@@ -13,10 +13,15 @@ test('shared chat exposes direct controls, keyboard replies and cancellable touc
     await bubble.hover();
     const assertOwnSide = async () => {
       const message = (await bubble.boundingBox())!;
-      const tools = (await bubble.locator('.message-hover-tools').boundingBox())!;
+      const tools = (await bubble.locator(page.viewportSize()!.width<600?'.message-touch-trigger':'.message-hover-tools').boundingBox())!;
       expect(tools.x + tools.width).toBeLessThanOrEqual(message.x + 1);
+      const time=(await bubble.locator('time').boundingBox())!;
+      expect(time.x+time.width).toBeLessThanOrEqual(message.x+message.width);
+      expect(time.y+time.height).toBeLessThanOrEqual(message.y+message.height);
+      expect(time.y).toBeGreaterThanOrEqual(message.y);
+      if(page.viewportSize()!.width<600)expect(Math.abs(message.x-tools.x-tools.width-4)).toBeLessThan(2);
       expect(tools.x).toBeGreaterThanOrEqual(0);
-      expect(await bubble.locator('.message-hover-tools').evaluate(node => getComputedStyle(node).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+      if(page.viewportSize()!.width>=600)expect(await bubble.locator('.message-hover-tools').evaluate(node => getComputedStyle(node).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
     };
     await assertOwnSide();
     await bubble.getByRole('button', {name:'React', exact:true}).click();
@@ -64,7 +69,7 @@ test('shared chat exposes direct controls, keyboard replies and cancellable touc
     await page.screenshot({path:'/tmp/bimasa-chat-mobile-touch.png'});
     await page.keyboard.press('Escape');
     await expect(picker).toHaveCount(0);
-    await expect(bubble.getByRole('button', {name:'React', exact:true})).toBeFocused();
+    await expect(bubble.locator('.message-touch-trigger')).toBeFocused();
     await touchSession.detach();
   } finally { wire.close(); await player.context.close(); }
 });
@@ -126,13 +131,22 @@ test('touch chat keeps actions on the correct side of short and long messages', 
       const bubble=page.locator(mine?'.chat-message.mine':'.chat-message:not(.mine)');
       await expect(bubble).toBeVisible();
       const message=(await bubble.boundingBox())!;
-      const tools=(await bubble.locator('.message-hover-tools').boundingBox())!;
+      const tools=(await bubble.locator('.message-touch-trigger').boundingBox())!;
       if(mine) expect(tools.x+tools.width).toBeLessThanOrEqual(message.x+1);
       else expect(tools.x).toBeGreaterThanOrEqual(message.x+message.width-1);
+      const time=(await bubble.locator('time').boundingBox())!;
+      expect(time.x+time.width).toBeLessThanOrEqual(message.x+message.width);
+      expect(time.y+time.height).toBeLessThanOrEqual(message.y+message.height);
+      expect(time.y).toBeGreaterThanOrEqual(message.y);
+      expect(Math.abs((mine?message.x-tools.x-tools.width:tools.x-message.x-message.width)-4)).toBeLessThan(2);
       expect(tools.x).toBeGreaterThanOrEqual(0);
       expect(tools.x+tools.width).toBeLessThanOrEqual(390);
-      await expect(bubble.getByRole('button',{name:'Reply',exact:true})).toBeVisible();
-      await expect(bubble.getByRole('button',{name:'React',exact:true})).toBeVisible();
+      await expect(bubble.locator('.message-touch-trigger')).toBeVisible();
+      await bubble.locator('.message-touch-trigger').click();
+      await expect(page.getByRole('dialog',{name:'Message actions'}).getByRole('button',{name:'Reply',exact:true})).toBeVisible();
+      await expect(page.getByRole('dialog',{name:'Message actions'}).getByRole('button',{name:'React 👏',exact:true})).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog',{name:'Message actions'})).toHaveCount(0);
     }
     await fitsViewport(page);
     await page.screenshot({path:'/tmp/bimasa-chat-touch-placement.png',fullPage:true});

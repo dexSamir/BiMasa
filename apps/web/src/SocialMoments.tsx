@@ -1,14 +1,29 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Check, Dice5, Flame, GitFork, Heart, Laugh, MessageCircle, MessagesSquare, Send, Smile, Sparkles, Target, Undo2, X } from 'lucide-react'
+import { ChevronDown, Check, Dice5, Ellipsis, Flame, GitFork, Heart, Laugh, MessageCircle, MessagesSquare, Send, Smile, Sparkles, Target, Undo2, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { challengeById, challengeCategories } from '@bimasa/i18n/challenges'
 import { challengeEmojis, tableReactions as expression, type ChallengeAnswer, type Command, type Language, type RoomView, type Seat } from '@bimasa/shared'
 import type { RunCommand } from './Conversation'
 import './social-moments.css'
+import {motion,useReducedMotion} from 'motion/react'
 
 const languageName: Record<string, string> = { tr:'Türkçe', az:'Azərbaycanca', en:'English' }
 const categoryIcons = {
   'get-to-know': MessagesSquare, fun: Laugh, dilemma: GitFork, prediction: Target, dare: Flame, surprise: Dice5,
+}
+
+export function CompactAnswer({children,compact=true}:{children:ReactNode;compact?:boolean}) {
+  const {t}=useTranslation()
+  const reduce=useReducedMotion()
+  const [expanded,setExpanded]=useState(false)
+  const id=useId()
+  if(!compact)return children
+  return <div className="compact-answer">
+    <button type="button" className="quiet-button compact-answer-toggle" aria-expanded={expanded} aria-controls={id}
+      onClick={()=>setExpanded(value=>!value)}><MessageCircle size={16}/>{t('reply')}<ChevronDown size={14} style={{rotate:expanded?'180deg':'0deg'}}/></button>
+    <motion.div id={id} initial={false} animate={{height:expanded?'auto':0,opacity:expanded?1:0}} transition={{duration:reduce?0:.18}}
+      aria-hidden={!expanded} inert={!expanded} className="compact-answer-body">{children}</motion.div>
+  </div>
 }
 
 export function MomentAnswer({ choices, share, draftKey }: {
@@ -175,16 +190,16 @@ export function AftergameChallenge({ room, player, language, command, showAnswer
     detail = <button type="button" className="quiet-button challenge-leading-action" disabled={busy}
       onClick={async () => { if (await opt(true)) setDismissedMatch(undefined) }}>{t('challengeJoin')}</button>
   } else if (!view.optedIn) {
-    detail = <>
-      <p className="muted">{t('challengeInvite')}</p>
-      <div className="moment-options">
-        <button type="button" className="button primary" disabled={busy} onClick={() => void opt(true)}>{t('challengeJoin')}</button>
-        {view.canVolunteer && <button type="button" className="quiet-button" disabled={busy} onClick={() => void opt(true, true)}>{t('challengeVolunteer')}</button>}
-        <button type="button" className="quiet-button" onClick={() => setDismissedMatch(matchId)}>{t('challengeDecline')}</button>
-      </div>
-    </>
+    detail = <div className="challenge-invitation-actions">
+      <button type="button" className="button secondary" title={t('challengeInvite')} disabled={busy} onClick={() => void opt(true)}>{t('challengeJoin')}</button>
+      <details className="challenge-invite-options"><summary aria-label={t('challengeOptions')} title={t('challengeOptions')}><Ellipsis size={18}/></summary>
+        <div>{view.canVolunteer && <button type="button" className="quiet-button" disabled={busy} onClick={() => void opt(true, true)}>{t('challengeVolunteer')}</button>}
+          <button type="button" className="quiet-button" onClick={() => setDismissedMatch(matchId)}>{t('challengeDecline')}</button></div>
+      </details>
+    </div>
   } else if (view.stage === 'shared' && view.submitted && categoryMenu !== challengeId) {
     detail = <div className="challenge-completed">
+      {view.reveal && options && <p className="challenge-result-note"><strong>{t(view.reveal.guess === view.reveal.preference ? 'challengeGuessMatched' : 'challengeGuessDifferent')}</strong><small>{t('challengeGuessLabel')}: {options[view.reveal.guess]} · {t('challengePreferenceLabel')}: {options[view.reveal.preference]}</small></p>}
       {completion === challengeId && <p role="status"><Check size={16} aria-hidden="true"/>{t('challengeShared')}</p>}
       <div className="moment-options">
         <button type="button" className="quiet-button" onClick={showAnswers}><MessageCircle size={16} aria-hidden="true"/>{t('challengeDiscuss')}</button>
@@ -227,7 +242,7 @@ export function AftergameChallenge({ room, player, language, command, showAnswer
         {options.map((option, index) => <li key={option}><span>{option}</span><strong>{view.choiceCounts?.[index] ?? 0}</strong></li>)}
       </ul>}
       {view.canAnswer && (textResponse
-        ? <MomentAnswer key={challengeId} choices={options} draftKey={`bimasa.challenge.${player}.${matchId}.${challengeId}`} share={text => submit({text})}/>
+        ? <CompactAnswer key={challengeId}><MomentAnswer choices={options} draftKey={`bimasa.challenge.${player}.${matchId}.${challengeId}`} share={text => submit({text})}/></CompactAnswer>
         : <ActivityChoices key={challengeId} options={options} prediction={predicting} busy={busy} submit={submit}/>)}
       {view.submitted && !predicting && <p className="muted" role="status">{t('challengeShared')}</p>}
       <div className="moment-options challenge-actions">
@@ -244,7 +259,7 @@ export function AftergameChallenge({ room, player, language, command, showAnswer
       : nextController ? t('challengeChoosing', {name:nextController.nickname}) : t('challengeWaiting')}</p>
   }
 
-  return <section className="moment-card challenge-card" aria-labelledby={heading} ref={panel}>
+  return <section className="moment-card challenge-card" data-invitation={!view.optedIn || dismissedMatch === matchId || undefined} aria-labelledby={heading} ref={panel}>
     <header className="challenge-heading">
       <span className="challenge-mark"><Sparkles size={21} aria-hidden="true"/></span>
       <h2 id={heading} ref={headingElement} tabIndex={-1}>{t('challengeTitle')}</h2>

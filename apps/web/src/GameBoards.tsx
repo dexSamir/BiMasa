@@ -260,11 +260,11 @@ export function RenkBoard({
         {seats}
         <motion.div className="table-direction renk-flow" role="img"
           aria-label={t(board.direction === 1 ? "clockwise" : "counterclockwise")}
-          key={`direction:${board.direction}`} initial={reducedMotion ? false : {opacity:.4,rotate:-25*board.direction}}
-          animate={{opacity:1,rotate:0}} transition={{duration:.35}}>
+          key={`direction:${board.direction}`} initial={reducedMotion ? false : {opacity:.4,y:-4}}
+          animate={{opacity:1,y:0}} transition={{duration:.35}}>
           <svg viewBox="0 0 300 190" aria-hidden="true" style={{scale:board.direction === 1 ? '1 1' : '-1 1'}}>
             <path d="M55 58 C95 8 219 8 256 65 M245 133 C200 183 82 183 44 125" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round"/>
-            <path d="m240 60 20 11 2-23 m61 130 -20 -11 -2 23" fill="none" stroke="currentColor" strokeWidth="5" strokeLinejoin="round"/>
+            <path d="M232 62 L254 70 L256 47 M65 128 L43 120 L41 143" fill="none" stroke="currentColor" strokeWidth="5" strokeLinejoin="round"/>
           </svg>
           <span>{t(board.direction === 1 ? "clockwise" : "counterclockwise")}</span>
         </motion.div>
