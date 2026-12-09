@@ -1,0 +1,12 @@
+// V5 keeps every prior wording resolvable for saved tables.
+// Editorial pass: all 50 friends + first 10 gaming prompts; preserve 52, revise 8.
+export const finalSituationRevisions: Record<string,readonly [string,string,string]> = {
+ 'friends-party-15':['Arkadaşın ailesine “Çok düzenli biri” diye seni gösterdi. Sandalyendeki kıyafetleri hatırlıyorsun.','Your friend tells their family you are organized. You remember the clothes piled on your chair.','Dostun ailəsinə səni çox səliqəli biri kimi göstərdi. Stulundakı paltarları xatırlayırsan.'],
+ 'friends-party-17':['“Onunla bir daha görüşmem” diyen arkadaşın fotoğraf attı. Yanındaki kişiyi yakınlaştırıyorsun.','The friend who swore never to see them again posts a photo. You zoom in on the person beside them.','“Onunla bir də görüşmərəm” deyən dostun şəkil paylaşdı. Yanındakı adamı böyüdüb baxırsan.'],
+ 'friends-party-21':['“Oraya park etme” dedin, dinlemediler. Şimdi çekiciyi birlikte izliyorsunuz.','They ignored your parking warning. Now you watch the tow truck together.','“Orada saxlama” dedin, qulaq asmadılar. İndi evakuatora birlikdə baxırsınız.'],
+ 'friends-party-29':['İç şakanı yeni gelen kişiye açıklıyorsun. Başladığında gülen arkadaşların da sustu.','You explain the inside joke to a newcomer. Even your laughing friends go quiet.','İç zarafatınızı yeni gələnə izah edirsən. Gülən dostların da susdu.'],
+ 'friends-party-36':['Uzaktan arkadaşına el salladın. Arkasındaki yabancı sana doğru gelmeye başladı.','You wave at your friend. The stranger behind them starts walking toward you.','Uzaqdan dostuna əl elədin. Arxasındakı yad adam sənə tərəf gəlməyə başladı.'],
+ 'friends-party-41':['Yıllardır “Sen yine geç kalırsın” dediğin arkadaşın seni bekliyor. “Acele etme” yazdı.','The friend you always tease for being late is waiting for you. They text: take your time.','İllərdir gecikdiyi üçün sataşdığın dostun səni gözləyir. “Tələsmə” yazdı.'],
+ 'friends-party-46':['Cevap yazmak için üç arkadaşına danıştın. Üçü de farklı şey söyledi, karşı taraf “?” attı.','Three friends suggest three replies. The other person sends a question mark.','Cavab üçün üç dostundan məsləhət aldın. Üçü də ayrı şey dedi, qarşı tərəf “?” yazdı.'],
+ 'friends-party-50':['Arkadaşın herkese tasarruf anlatıyor. Garson gelince hesabı sana doğru kaydırdı.','Your friend explains saving money to everyone. When the waiter arrives, they slide the bill toward you.','Dostun hamıya qənaəti izah edir. Ofisiant gələndə hesabı sənə tərəf sürüşdürdü.'],
+};

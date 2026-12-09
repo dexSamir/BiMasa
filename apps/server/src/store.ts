@@ -6,6 +6,7 @@ import type { MatchProgress } from './retention';
 import type {SurveyAnswers} from './beta-feedback';
 import type {DailyKelimeData} from './daily-kelime';
 import type {PushData} from './push';
+import type {KelimeAnswerFeedback} from './kelime-telemetry';
 import type {RarityStatistics} from '../../../packages/game-kelime/src/rarity';
 import type { Message, PlayerStatistics, Profile, ProfileDetails, PublicProfileSettings } from '../../../packages/shared/src/index';
 
@@ -35,6 +36,7 @@ export type SocialData = {
   usernameClaims?:Record<string,string|null>;
   push?:PushData;
   kelimeRarityStatistics?:RarityStatistics;
+  kelimeAnswerFeedback?:KelimeAnswerFeedback;
   profiles: Record<string, Profile>;
   profileDetails?: Record<string, ProfileDetails>;
   statistics?: Record<string, PlayerStatistics>;

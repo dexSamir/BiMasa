@@ -13,6 +13,14 @@ import { kelimeCopy } from "./kelime-copy";
 import {gamePolishCopy} from "./game-polish-copy";
 
 const copy = {
+  profileStatsPrivate:['İstatistikler paylaşılmıyor.','Statistika paylaşılmır.','Statistics are not shared.'],
+  cancelReady:['Hazır olmayı iptal et','Hazırlığı ləğv et','Cancel readiness'],
+  teachingMode:['Öğretici ipuçları','Öyrədici məsləhətlər','Teaching hints'],
+  partyReleaseGate:['Parti bu sunucuda henüz açılmadı. Klasik oynayabilirsin.','Parti bu serverdə hələ açılmayıb. Klassik oynaya bilərsən.','Party is not enabled on this server yet. Classic is available.'],
+  goygoyVotingComplete:['Oylama tamamlandı','Səsvermə tamamlandı','Voting complete'],
+  goygoyMatchWinner:['Maçın kazananı','Matçın qalibi','Match winner'],
+  goygoyMatchTie:['Maç berabere','Matç bərabərədir','Match tied'],
+
   ...gamePolishCopy,
   ...kelimeCopy,
   ...tableCopy, ...liveTableCopy,

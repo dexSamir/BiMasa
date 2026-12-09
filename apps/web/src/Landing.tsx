@@ -86,7 +86,7 @@ export function Landing({
         <div className="live-filters" role="group" aria-label={t("liveLobbyFilter")}>
           {(["all", ...gameIds] as const).map(game => <button type="button" className="quiet-button" key={game} aria-pressed={filter === game} onClick={() => setFilter(game)}>{t(game === "all" ? "allGames" : game)}</button>)}
         </div>
-        {!tables ? <p className="muted">{t("liveLobbyUnavailable")}</p> : visibleTables?.length ? <ul className="live-tables">
+        {!tables ? <p className="muted live-lobby-loading">{t("liveLobbyUnavailable")}</p> : visibleTables?.length ? <ul className="live-tables">
           {visibleTables.map(table => <li key={table.id}>
             <div><strong>{t(table.game)}</strong>{table.hostName && <span className="live-host">{table.hostName}</span>}<small>{t(`publicTable_${table.status}`)}{table.beginner && ` · ${t("beginnerTable")}`}</small></div>
             <div className="live-table-counts"><span><UsersRound size={15} aria-hidden="true"/> {table.humans} / {table.capacity ?? table.humans + table.openSeats}</span>

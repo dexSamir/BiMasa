@@ -1,3 +1,4 @@
+import {TeachingPreference} from './teaching-preference'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {motion, useReducedMotion} from 'motion/react'
 import { Ban, Repeat2, ArrowRight, Crown, Clock3, DoorOpen, Ellipsis, Check, House, Flag, MessageCircle, RotateCw, SmilePlus, Sparkles, Trophy, UserRoundPlus, Volume2, VolumeX } from 'lucide-react'
@@ -299,6 +300,11 @@ function AftergameActivity({ room, player, command, language, openChat, busy }: 
   </div>
 }
 
+function RoundReadiness({room}:{room:RoomView}) {
+  const {t}=useTranslation()
+  return <ul className="round-readiness" aria-label={t('rematchReadiness')}>{room.players.filter(seat=>!seat.bot&&!seat.pending).map(seat=><li key={seat.id} data-ready={room.rematch.includes(seat.id)||undefined}>{seat.nickname} · {t(!seat.connected?'notOnline':room.rematch.includes(seat.id)?'playerReady':'playerWaiting')}</li>)}</ul>
+}
+
 function Aftergame({ room, player, command, findNew, busy, goHome, evaluateTable, toggleSound, sound, participants, children }: {
   room: RoomView; player: Profile; command: RunCommand; findNew: () => void; busy: boolean; goHome: () => void
   evaluateTable?: () => void; toggleSound: () => void; sound: boolean; participants?: ReactNode; children?: ReactNode
@@ -326,9 +332,9 @@ function Aftergame({ room, player, command, findNew, busy, goHome, evaluateTable
           {practiceResult && ` · ${t('practice')}`}</p><h1>{title}</h1></div>
       </motion.div>
       <div className="aftergame-actions">
-        {(room.canContinue || lobbyCanStart(room)) && <button type="button" className="button secondary" disabled={requested || busy || room.goygoyUnavailable}
-          onClick={() => void command({ type:room.canContinue ? 'room.continue' : 'room.rematch' })}>
-          <RotateCw size={17} aria-hidden="true"/>{t(requested ? 'rematchRequested' : room.canContinue ? 'casualContinue' : 'rematch')}
+        {(room.canContinue || lobbyCanStart(room)) && <button type="button" className="button secondary" disabled={busy || !requested && room.goygoyUnavailable}
+          onClick={() => void command({ type:room.canContinue ? 'room.continue' : 'room.rematch', ready:!requested })}>
+          <RotateCw size={17} aria-hidden="true"/>{t(requested ? 'cancelReady' : room.canContinue ? 'casualContinue' : 'rematch')}
         </button>}
         {Boolean(switchGames.length) && <button type="button" className="quiet-button" aria-haspopup="dialog" onClick={() => setPanel('games')}>
           <Repeat2 size={17} aria-hidden="true"/>{t('switchGameChoose')}
@@ -796,7 +802,7 @@ export default function Table({ room, player, friends, requests, language, comma
         : board?.kind === 'goygoy' ? <GoygoyBoard key={room.id} board={board}
           room={room} player={player.id} action={gameAction} command={command} busy={gameplayBusy} seats={seats}
           clockOffset={clockOffset} timer={<Timer deadline={timerDeadline} clockOffset={clockOffset}/>}/>
-        : board?.kind === 'kelime' ? <KelimeBoard board={board} room={room} player={player.id} action={gameAction} busy={gameplayBusy} error={gameplayState === 'rejected' ? gameplayError : ''} seats={seats} timer={<Timer deadline={timerDeadline} clockOffset={clockOffset} duration={room.turnDurationMs ?? 20_000}/>}/>
+        : board?.kind === 'kelime' ? <><KelimeBoard board={board} room={room} player={player.id} action={gameAction} busy={gameplayBusy} error={gameplayState === 'rejected' ? gameplayError : ''} seats={seats} timer={<Timer deadline={timerDeadline} clockOffset={clockOffset} duration={room.turnDurationMs ?? 20_000}/>}/>{board.roundResult && !board.result && <div className="round-summary"><ScoreList board={board} room={room}/><RoundReadiness room={room}/><button className="button primary" disabled={busy} onClick={()=>void command({type:'room.next',ready:!room.rematch.includes(player.id)})}>{t(room.rematch.includes(player.id)?'cancelReady':'ready')}</button></div>}</>
         : board && <>
           {board.kind === 'renk' ? <RenkBoard clockOffset={clockOffset} board={board} room={room} player={player.id} action={gameAction} busy={gameplayBusy || Boolean(presentingResult)} seats={seats} effect={effect}/>
             : <OkeyBoard key={room.rackKey ?? board.round} board={board} room={room} player={player.id} action={gameAction} busy={gameplayBusy} seats={seats}/>}
@@ -806,8 +812,8 @@ export default function Table({ room, player, friends, requests, language, comma
           </details>}
           {board.roundResult && !presentingResult && <div className="round-summary">
             <h2>{roomTitle(board.roundResult, room, t)}</h2>
-            <ScoreList board={board} room={room}/>
-            <button className="button primary" disabled={busy} onClick={() => { void command({ type: 'room.next' }) }}><ArrowRight size={17}/>{t(board.result ? 'continue' : 'nextRound')}</button>
+            <ScoreList board={board} room={room}/><RoundReadiness room={room}/>
+            <button className="button primary" disabled={busy} onClick={() => { void command({ type: 'room.next', ready:!room.rematch.includes(player.id) }) }}><ArrowRight size={17}/>{t(room.rematch.includes(player.id) ? 'cancelReady' : board.result ? 'continue' : 'ready')}</button>
             {roomChat && <Prompts room={room} player={player.id} kind="icebreaker" language={language} command={command} chat={openChat} isHost={room.host === player.id}/>}
           </div>}
         </>}
@@ -817,9 +823,9 @@ export default function Table({ room, player, friends, requests, language, comma
       <div className="okey-victory-crest"><Avatar animal={winningSeat.avatar} appearance={winningSeat.avatarStyle} size={66} square/><Crown size={30} aria-hidden="true"/></div>
       {room.mode === 'teams' && <p>{roomTitle(board.result ?? board.roundResult, room, t)}</p>}
       <WinningRack board={board}/>
-      <ScoreList board={board} room={room}/>
+      <ScoreList board={board} room={room}/><RoundReadiness room={room}/>
       <div className="okey-victory-actions">
-        <button className="button primary" disabled={busy} onClick={() => { void command({ type: 'room.next' }) }}><ArrowRight size={17}/>{t(board.result ? 'continue' : 'nextRound')}</button>
+        <button className="button primary" disabled={busy} onClick={() => { void command({ type: 'room.next', ready:!room.rematch.includes(player.id) }) }}><ArrowRight size={17}/>{t(room.rematch.includes(player.id) ? 'cancelReady' : board.result ? 'continue' : 'ready')}</button>
         {roomChat && <button className="button secondary" onClick={() => {
           setClosedWin(board.version); openChat()
         }}><MessageCircle size={17}/>{t('stayChat')}</button>}
@@ -827,6 +833,7 @@ export default function Table({ room, player, friends, requests, language, comma
       </div>
     </Dialog>}
     {toolsOpen && <Dialog title={t('tableControls')} className="table-tools-dialog" onClose={() => setToolsOpen(false)}>
+      <TeachingPreference/>
       <div className="table-tools-grid" onClick={event => { if ((event.target as HTMLElement).closest('button, a')) setToolsOpen(false) }}>{secondaryTools}</div>
     </Dialog>}
     {playerMenu}{authorProfile}

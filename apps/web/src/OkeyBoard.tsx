@@ -1,3 +1,4 @@
+import {useTeachingHints} from './teaching-preference'
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragMoveEvent } from '@dnd-kit/core'
@@ -180,15 +181,17 @@ function loadRack(key: string, board: OkeyView): Rack {
 export function OkeyBoard({ board, room, player, action, busy, seats }: {
   board: OkeyView; room: RoomView; player: string; action: (value: GameAction, presented?: boolean) => Promise<boolean>; busy: boolean; seats: ReactNode
 }) {
+  const teaching = useTeachingHints()
   const { t } = useTranslation()
   const key = `${player}:${room.rackKey ?? `${room.id}:${board.round}`}`
   const [saved, setSaved] = useState(() => loadRack(key, board))
   const [selected, setSelected] = useState<string | null>(null)
   const [ruleHint, setRuleHint] = useState<{ version: number; text: string }>()
   const assisted = room.practice || room.beginner
-  const [guide, setGuide] = useState<number | null>(() => assisted && localStorage.getItem(guidePreference) !== 'done' ? 0 : null)
+  const [guide, setGuide] = useState<number | null>(() => assisted && teaching && localStorage.getItem(guidePreference) !== 'done' ? 0 : null)
   const [suggestions, setSuggestions] = useState<{ hand: string; groups: Map<string, number> }>()
-  const guideStep = guide === null ? undefined : guideSteps[guide]
+  const [manualGuide, setManualGuide] = useState(false)
+  const guideStep = guide === null || !teaching && !manualGuide ? undefined : guideSteps[guide]
   const guideId = useId()
   const [drag, setDrag] = useState<string | null>(null)
   const [revealed, setRevealed] = useState<Set<string>>(() => new Set())
@@ -487,7 +490,7 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
       </div>)}
     </div>
     <div className="gameplay-dock">
-    {canDiscard && <section className="okey-finish-help" aria-live="polite">
+    {canDiscard && teaching && <section className="okey-finish-help" aria-live="polite">
       <p>{t(!current ? 'okeyChooseFinishTile' : finishValid ? 'okeyFinishReady' : 'okeyFinishIncomplete',{count:leftovers.length})}</p>
       {current && !finishValid && <details><summary>{t('okeyWhyNot')}</summary>
         <p>{t('okeyFinishRules')}</p><p>{t('okeyFalseJokerRule',{color:t(board.joker.color!),number:board.joker.number})}</p>
@@ -562,10 +565,11 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
     <div className="actions okey-practice-tools">
         <button type="button" className="quiet-button" disabled={Boolean(shownPending)} onClick={() => updateRack(initialRack(board.hand, board.joker))}>{t('okeyAutoArrange')}</button>
       {assisted && <button type="button" className="quiet-button" disabled={Boolean(shownPending)} onClick={suggestGroups}>{t('okeySuggestGroups')}</button>}
-      {assisted && guide === null && <button type="button" className="quiet-button" onClick={() => setGuide(0)}>{t('okeyGuideReplay')}</button>}
+      {!teaching && canDiscard && <details className="okey-finish-help"><summary>{t('okeyWhyNot')}</summary><p>{t('okeyFinishRules')}</p><p>{t('okeyFalseJokerRule',{color:t(board.joker.color!),number:board.joker.number})}</p></details>}
+      {!guideStep && <button type="button" className="quiet-button" onClick={() => { setManualGuide(true); setGuide(0) }}>{t('okeyGuideReplay')}</button>}
     </div>
     {groups && <p role="status" className="okey-turn-help muted">{t(groups.size ? 'okeyGroupsFound' : 'okeyNoGroups')}</p>}
-    {assisted && guideStep && <section className="okey-practice-guide context-tip" data-step={guideStep} aria-label={t('okeyPracticeGuide')}>
+    {guideStep && <section className="okey-practice-guide context-tip" data-step={guideStep} aria-label={t('okeyPracticeGuide')}>
       <p id={guideId} aria-live="polite">{t(guideStep === 'draw' && canDiscard ? 'okeyGuideOpening' : guideStep === 'draw' && board.turn !== player
         ? 'okeyGuideWaiting' : `okeyGuide_${guideStep}`, {
         joker: `${board.joker.color ? t(board.joker.color) : ''} ${board.joker.number ?? ''}`.trim(),
@@ -578,7 +582,7 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
         }}>{t(guideStep === 'finish' ? 'okeyGuideDone' : 'okeyGuideNext')}</button>
       </div>
     </section>}
-    {(ruleHint?.version === board.version || (!guideStep && board.turn === player && !busy && !shownPending)) && <p className="okey-turn-help muted" role="status">
+    {(ruleHint?.version === board.version || (teaching && !guideStep && board.turn === player && !busy && !shownPending)) && <p className="okey-turn-help muted" role="status">
       {t(ruleHint?.version === board.version ? ruleHint.text : canDiscard ? 'okeySelectDiscard' : 'okeyChooseDraw')}
     </p>}
     </div>

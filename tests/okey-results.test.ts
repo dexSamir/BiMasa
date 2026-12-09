@@ -50,7 +50,7 @@ describe('authoritative Okey result phase', () => {
     f.rooms.connect('b');
     expect(f.view().winningHand).toEqual(result);
     expect(f.store.data.matchProgress?.a?.currentWeek.games.okey?.played).toBe(1);
-    f.rooms.command('b', { type: 'room.next' });
+    for (const id of ['a','b','c','d']) f.rooms.command(id, { type: 'room.next' });
     expect(f.room.status).toBe('aftergame');
     expect(f.view().winningHand).toEqual(result);
     expect(f.store.data.matchProgress?.a?.currentWeek.games.okey?.played).toBe(1);
@@ -88,7 +88,7 @@ describe('authoritative Okey result phase', () => {
     expect(f.view()).toMatchObject({ result: { reason: 'draw', winners: [] }, drawCause: 'empty_stock' });
     expect(f.view().winningHand).toBeUndefined();
     expect(Object.keys(f.view().revealed!)).toEqual([]);
-    f.rooms.command('b', { type: 'room.next' });
+    for (const id of ['a','b','c','d']) f.rooms.command(id, { type: 'room.next' });
     expect(f.room.status).toBe('aftergame');
   });
 
@@ -99,7 +99,10 @@ describe('authoritative Okey result phase', () => {
     const scores = f.view().scores;
     f.tick(59_999);
     expect(f.view().winningHand).toBeDefined();
-    f.rooms.command('c', { type: 'room.next' });
+    f.rooms.command('c', { type:'room.next', ready:true });
+    f.rooms.command('c', { type:'room.next', ready:false });
+    expect(f.room.rematch).toEqual([]);
+    for (const id of ['a','b','c','d']) f.rooms.command(id, {type:'room.next',ready:true});
     expect(f.view()).toMatchObject({ round: 2, roundResult: null, scores });
     expect(f.view().winningHand).toBeUndefined();
   });

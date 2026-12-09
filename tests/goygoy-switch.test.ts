@@ -47,7 +47,7 @@ function completedTable(game: 'renk' | 'okey', capacity: number) {
     rooms.command(winner, {...move,action:{type:'finish',id:discard.id}});
   }
 
-  if (game === 'okey') rooms.command(host, {type:'room.next'});
+  if (game === 'okey') for(const id of players) rooms.command(id, {type:'room.next'});
   expect(rooms.view(room,host)).toMatchObject({status:'aftergame',board:{kind:game,result:{reason:'finish'}}});
   return {rooms, room, players, host};
 }

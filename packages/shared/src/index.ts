@@ -204,7 +204,7 @@ export type GoygoyAction =
   | {type: 'goygoy.submit'; card: string}
   | {type: 'goygoy.favorite'; entry: string | null}
   | {type: 'goygoy.vote'; ratings: GoygoyRating[]}
-  | {type: 'goygoy.ready'};
+  | {type: 'goygoy.ready'; ready?: boolean};
 export type KelimeAction = {type:'kelime.answer'; text:string} | {type:'kelime.skip'} | {type:'kelime.jury'; approve:boolean} | {type:'kelime.predict'; tier:RarityTier} | {type:'kelime.jury.timeout'};
 export type GameAction = CardAction | TileAction | GoygoyAction | KelimeAction;
 export type TableMove = {
@@ -382,8 +382,9 @@ export type SessionView = {
   followNotifications?: FollowNotification[];
 };
 export type Command =
+  | {type: 'room.ready' | 'room.rematch' | 'room.next' | 'room.continue'; ready?: boolean}
   | ({ type: 'queue.join' | 'room.create' | 'room.practice' | 'room.challenge' } & QueueOptions)
-  | { type: 'queue.cancel' | 'room.leave' | 'room.ready' | 'room.start' | 'room.bot.add' | 'room.bot.fill' | 'room.rematch' | 'room.next' | 'chat.typing' | 'prompt.dismiss' | 'prompt.clear' | 'room.continue' | 'room.requeue' | 'room.stay' }
+  | { type: 'queue.cancel' | 'room.leave' | 'room.start' | 'room.bot.add' | 'room.bot.fill' | 'chat.typing' | 'prompt.dismiss' | 'prompt.clear' | 'room.requeue' | 'room.stay' }
   | { type: 'queue.practice'; keepSearching: boolean }
   | { type: 'queue.resume' | 'queue.standard' }
   | { type: 'room.public.join'; roomId: string }

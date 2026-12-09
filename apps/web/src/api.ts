@@ -177,3 +177,12 @@ export function sendCommand(command: Command): Promise<Ack> {
     })
   })
 }
+
+export type ServerConfiguration = {features?: {kelimeParty?: boolean}; beta?: {feedback:boolean}; supabase?: {google?:boolean}}
+let configurationRequest: Promise<ServerConfiguration> | undefined
+export function serverConfiguration() {
+  return configurationRequest ??= fetch('/api/config').then(async response => {
+    if (!response.ok) throw Error('configuration')
+    return response.json() as Promise<ServerConfiguration>
+  }).catch(error => { configurationRequest = undefined; throw error })
+}

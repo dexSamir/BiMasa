@@ -1,3 +1,4 @@
+import {useTeachingHints} from './teaching-preference'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   DndContext,
@@ -119,6 +120,7 @@ export function RenkBoard({
   effect: ReactNode;
   clockOffset: number;
 }) {
+  const teaching = useTeachingHints()
   const { t } = useTranslation();
   const reducedMotion = useReducedMotion();
   const [selected, setSelected] = useState<string | null>(null);
@@ -472,7 +474,7 @@ export function RenkBoard({
           );
         })}
       </div>
-      {room.beginner && turn && !busy && !notice && !currentSelected && !board.penalty && <p className="beginner-turn-tip muted">
+      {teaching && room.beginner && turn && !busy && !notice && !currentSelected && !board.penalty && <p className="beginner-turn-tip muted">
         {t(opening ? "beginnerColorTip" : board.playable.length ? "beginnerPlayTip" : "beginnerDrawTip")}
       </p>}
       {currentSelected && !canPlay && (

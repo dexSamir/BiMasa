@@ -18,7 +18,7 @@ it('blocks new Parti creation and rematches while preserving active snapshots an
  rooms.releaseFeatures={...enabledReleaseFeatures,kelimeParty:false};expect(()=>rooms.command(ids[0]!,config)).toThrow('feature_disabled');rooms.releaseFeatures.kelimeParty=true;rooms.command(ids[0]!,config);
  const room=rooms.roomFor(ids[0]!)!;for(const id of ids.slice(1))rooms.command(id,{type:'room.join',code:room.code!});rooms.command(ids[0]!,{type:'room.start'});for(const id of ids)rooms.command(id,{type:'room.ready'});
  rooms.releaseFeatures.kelimeParty=false;rooms.disconnect(ids[1]!);rooms.connect(ids[1]!);expect(rooms.view(room,ids[1]!).board!.rule).toBe('kelime-2');
- for(let moves=0;room.status==='playing'&&moves<50;moves++){const state=room.match!.state as KelimeState;if(state.party!.roundResult)rooms.command(ids[0]!,{type:'room.next'});else rooms.command(state.turn,{type:'game.action',roomId:room.id,version:room.match!.version,actionId:randomUUID(),action:{type:'kelime.skip'}});}
+ for(let moves=0;room.status==='playing'&&moves<50;moves++){const state=room.match!.state as KelimeState;if(state.party!.roundResult){for(const id of ids)rooms.command(id,{type:'room.next'});}else rooms.command(state.turn,{type:'game.action',roomId:room.id,version:room.match!.version,actionId:randomUUID(),action:{type:'kelime.skip'}});}
  expect(room.status).toBe('aftergame');expect(()=>rooms.command(ids[0]!,{type:'room.rematch'})).toThrow('feature_disabled');
 });
 

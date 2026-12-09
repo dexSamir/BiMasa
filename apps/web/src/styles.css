@@ -340,3 +340,6 @@ button:active:not(:disabled) { scale: .98; }
 .rules-copy h3 { margin-bottom: 3px; }
 
 @media(min-width:1180px) { .game-grid { grid-template-columns:repeat(4,minmax(0,1fr)); } .game-grid .game-media { height:150px; } }
+
+.public-guide-links { max-width:1200px; margin:24px auto; padding:16px var(--gutter); }
+.public-guide-links nav { display:flex; flex-wrap:wrap; gap:12px 20px; font-size:13px; color:var(--muted); }

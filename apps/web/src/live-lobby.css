@@ -22,3 +22,5 @@
   .site-main:has(.live-tables) .hero { padding-bottom: 24px; }
   .site-main:has(.live-tables) .hero .gameplay-demo { display: none; }
 }
+
+.live-lobby-loading { min-block-size:104px; display:grid; align-content:center; }

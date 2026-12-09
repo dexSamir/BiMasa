@@ -124,3 +124,6 @@
 
 .goygoy-description { margin:12px 0; color:var(--muted); font-size:13px; }
 .goygoy-description summary { cursor:pointer; min-height:44px; align-content:center; }
+
+.goygoy-match-winner { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:12px; padding:20px; border:1px solid var(--accent); border-radius:18px; background:var(--panel); }
+.goygoy-match-winner h2 { font-size:20px; }

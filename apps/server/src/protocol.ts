@@ -42,7 +42,7 @@ const gameAction = z.union([
     entry: z.string().regex(/^r[1-7]-[1-8]$/),
     rating: z.number().int().min(1).max(5).nullable(),
   })).max(8)}),
-  z.object({type: z.literal('goygoy.ready')}),
+  z.object({type: z.literal('goygoy.ready'), ready:z.boolean().optional()}),
 ]);
 
 export const commandSchema = z.union([
@@ -51,7 +51,8 @@ export const commandSchema = z.union([
   z.object({type: z.enum(['queue.resume', 'queue.standard'])}),
   z.object({type: z.literal('room.public.join'), roomId: sid}),
   z.object({type: z.literal('room.settings'), roomId: sid, revision:z.number().int().nonnegative(), options:z.strictObject(options)}),
-  z.object({type: z.enum(['queue.cancel', 'room.leave', 'room.ready', 'room.start', 'room.bot.add', 'room.bot.fill', 'room.rematch', 'room.next', 'chat.typing', 'prompt.dismiss', 'prompt.clear', 'room.continue', 'room.requeue', 'room.stay'])}),
+  z.object({type:z.enum(['room.ready','room.rematch','room.next','room.continue']),ready:z.boolean().optional()}),
+  z.object({type: z.enum(['queue.cancel', 'room.leave', 'room.start', 'room.bot.add', 'room.bot.fill', 'chat.typing', 'prompt.dismiss', 'prompt.clear', 'room.requeue', 'room.stay'])}),
   z.object({type: z.literal('room.switch'), game: z.enum(gameIds), stay: z.boolean().optional(), poll: z.number().int().positive().optional()}),
   z.object({type: z.literal('goygoy.report'), card: z.string().regex(/^[a-z0-9-]{1,64}$/)}),
   z.object({type: z.enum(['room.challenges', 'friend.activity']), enabled: z.boolean()}),

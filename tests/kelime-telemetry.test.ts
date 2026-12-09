@@ -15,3 +15,11 @@ it('counts only still-available answer opportunities and buffers recoverable tel
  const second=kelimeQuestions.find(q=>q.id===state.questionId)!.answers[1]!;expect(counts[second.id]!.opportunities).toBe(2);
  expect(telemetry.flush(counts)).toBe(false);expect(liveRarity({unreviewed:{selected:0,opportunities:100}}).unreviewed).toBe('legendary');
 });
+it('buffers bounded question-level rejection evidence without retaining guesses or player IDs',()=>{
+ const telemetry=new KelimeTelemetry(),counts:RarityStatistics={},feedback:import('../apps/server/src/kelime-telemetry').KelimeAnswerFeedback={};
+ const question=kelimeQuestions[0].id;
+ telemetry.reject(question,'unlisted');telemetry.reject(question,'duplicate');telemetry.reject(question,'jury');telemetry.reject('private arbitrary guess','unlisted');
+ expect(feedback).toEqual({});expect(telemetry.flush(counts,feedback)).toBe(true);
+ expect(feedback).toEqual({[question]:{unlisted:1,duplicate:1,jury:1}});
+ expect(JSON.stringify(feedback)).not.toContain('private arbitrary guess');expect(telemetry.flush(counts,feedback)).toBe(false);
+});

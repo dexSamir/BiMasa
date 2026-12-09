@@ -12,6 +12,7 @@ import type {
   Command,
   GameAction,
   GameId,
+  KelimeView,
   GameResult,
   GameView,
   QueueOptions,
@@ -146,7 +147,7 @@ export class GameRooms extends Rooms {
       case "game.action":
         return this.action(id, command);
       case "room.next":
-        return this.requestNextRound(this.requireRoom(id));
+        return this.requestNextRound(this.requireRoom(id), id, command.ready ?? true);
       case "goygoy.report":
         return this.reportMeme(id, command.card);
       case "room.switch":
@@ -154,9 +155,9 @@ export class GameRooms extends Rooms {
       case "room.requeue":
         return this.requeue(id);
       case "room.continue":
-        return this.vote(id, true);
+        return this.vote(id, true, command.ready ?? true);
       case "room.rematch":
-        return this.vote(id);
+        return this.vote(id, false, command.ready ?? true);
       default:
         return super.command(id, command);
     }
@@ -291,7 +292,16 @@ export class GameRooms extends Rooms {
     if(command.action.type==='goygoy.caption') command={...command,action:{...command.action,text:this.moderateAnswer(command.action.text)}};
     if (room.game === 'goygoy' && command.action.type === 'goygoy.ready' && this.now() < this.goygoyReadyAt(room)) throw new RuleError('goygoy_phase');
     if (room.game === "goygoy") this.applyGoygoy(room, this.games.goygoy!.apply(match.state, id, command.action) as GoygoyState);
-    else this.apply(room, id, command.action, command.actionId);
+    else {
+      try { this.apply(room, id, command.action, command.actionId); }
+      catch(error) {
+        const seat=this.members(room,id);
+        if(room.game==='kelime' && command.action.type==='kelime.answer' && seat?.connected && !seat.bot && error instanceof RuleError && ['kelime_wrong','kelime_duplicate'].includes(error.code)) {
+          this.kelimeTelemetry.reject((this.board(room,id) as KelimeView).question.id,error.code==='kelime_wrong'?'unlisted':'duplicate');
+        }
+        throw error;
+      }
+    }
     match.actionIds[id] = [...actions.slice(-63), command.actionId];
     return true;
   }
@@ -434,7 +444,7 @@ export class GameRooms extends Rooms {
 
   private openGoygoyPhase(room: Room, state: GoygoyState) {
     room.deadline = this.now() + this.goygoyTiming[state.phase];
-    if (state.phase === 'results') room.match!.goygoyReadyAt = this.now() + Math.min(this.goygoyTiming.resultsMinimum ?? 5_000, this.goygoyTiming.results);
+    if (state.phase === 'results') room.match!.goygoyReadyAt = this.now() + Math.min(state.result ? 12_000 : this.goygoyTiming.resultsMinimum ?? 5_000, this.goygoyTiming.results);
     if (state.phase === "selection") {
       const visible = Object.values(state.hands).flat();
       room.recentGoygoyMemes = [...(room.recentGoygoyMemes ?? []).filter(id => !visible.includes(id)), ...visible].slice(-208);
@@ -455,7 +465,12 @@ export class GameRooms extends Rooms {
       match.botAt = room.updated + 500;
       this.openGoygoyPhase(room, state);
     }
-    if (state.result) this.finish(room, state.result, room.updated);
+    if (state.result && !before.result) {
+      const deadline = room.deadline;
+      this.finish(room, state.result, room.updated);
+      room.status = 'playing';
+      room.deadline = deadline;
+    }
   }
 
   private tickGoygoy(room: Room, now: number) {
@@ -464,6 +479,9 @@ export class GameRooms extends Rooms {
     if (state.phase === 'results') {
       if (now < this.goygoyReadyAt(room)) return false;
       const humans=room.players.filter(seat=>!seat.bot && !seat.pending && seat.connected);
+      if (state.result && (humans.length > 0 && humans.every(seat=>state.readiness.includes(seat.id)) || room.deadline !== null && room.deadline <= now)) {
+        room.status = 'aftergame'; room.deadline = null; room.updated = now; return true;
+      }
       if (!state.result && humans.every(seat=>state.readiness.includes(seat.id))) {
         this.applyGoygoy(room, advanceGoygoy(state, randomInt));
         return true;
@@ -473,7 +491,7 @@ export class GameRooms extends Rooms {
       this.applyGoygoy(room, advanceGoygoy(state, randomInt));
       return true;
     }
-    if (match.botAt > now) return false;
+    if (state.result || match.botAt > now) return false;
     for (const seat of room.players) {
       if (!seat.bot) continue;
       const action = goygoyBot(state, seat.id);
@@ -526,9 +544,12 @@ export class GameRooms extends Rooms {
     room.promptKind = "icebreaker";
   }
 
-  private requestNextRound(room: Room) {
+  private requestNextRound(room: Room, id: string, ready: boolean) {
     if (room.game === "goygoy") throw new RuleError("goygoy_phase");
-    return this.nextRound(room);
+    if (room.status !== 'playing' || !this.board(room,id)?.roundResult) throw new RuleError('round_in_progress');
+    room.rematch = room.rematch.filter(player => player !== id);
+    if (ready) room.rematch.push(id);
+    if (room.players.filter(seat => !seat.pending && !seat.bot && seat.connected).every(seat => room.rematch.includes(seat.id))) this.nextRound(room);
   }
 
   private nextRound(room: Room) {
@@ -541,11 +562,13 @@ export class GameRooms extends Rooms {
       throw new RuleError("round_in_progress");
     if (room.game === "okey" && this.board(room, room.host)?.result) {
       // Completion was recorded at the winning move. Do not award statistics twice.
+      room.rematch = [];
       room.status = "aftergame";
       room.deadline = null;
       room.updated = this.now();
       return;
     }
+    room.rematch = [];
     match.state = this.games[room.game]!.next(this.admitPending(room,match.state));
     match.version++;
     match.turnVersion = match.version;
@@ -646,8 +669,9 @@ export class GameRooms extends Rooms {
     room.updated = this.now();
   }
 
-  private vote(id: string, continuation = false) {
+  private vote(id: string, continuation = false, ready = true) {
     const room = this.requireRoom(id);
+    if (room.status === 'aftergame' && !ready) { room.rematch=room.rematch.filter(player=>player!==id); return; }
     if (
       room.status !== "aftergame" ||
       (continuation ? !room.interrupted || room.players.length >= room.capacity : room.interrupted || !lobbyCanStart(room)) ||
@@ -745,7 +769,7 @@ export class GameRooms extends Rooms {
     let changed = !onlyUnoActions && super.tick();
     const now = this.now();
     if(!onlyUnoActions&&now>=this.telemetryFlushAt) {
-      if(this.kelimeTelemetry.flush(this.store.data.kelimeRarityStatistics??={}))changed=true;
+      if(this.kelimeTelemetry.flush(this.store.data.kelimeRarityStatistics??={},this.store.data.kelimeAnswerFeedback??={}))changed=true;
       this.telemetryFlushAt=now+30_000;
     }
     for (const room of this.rooms.values()) {

@@ -154,7 +154,7 @@ export function advanceGoygoy(state: GoygoyState, random: Random): GoygoyState {
 }
 
 function apply(state: GoygoyState, player: string, action: GameAction, random: Random): GoygoyState {
-  if (!state.players.includes(player) || state.result) throw new RuleError('no_game')
+  if (!state.players.includes(player) || state.result && action.type !== 'goygoy.ready') throw new RuleError('no_game')
   if (state.phase === 'selection' && state.rule==='goygoy-3' && action.type==='goygoy.caption') {
     if(state.selections[player]) throw new RuleError('already_submitted')
     const text=action.text.trim();if(!text||text.length>160) throw new RuleError('invalid_action')
@@ -190,9 +190,10 @@ function apply(state: GoygoyState, player: string, action: GameAction, random: R
     return state.players.every(id => updated.ballots[id] || !eligibleEntries(state,id).length) ? scoreRound(updated) : updated
   }
   if (state.phase === 'results' && action.type === 'goygoy.ready') {
-    if (state.readiness.includes(player)) throw new RuleError('already_ready')
-    const updated = {...state, readiness:[...state.readiness,player]}
-    return updated.readiness.length === state.players.length ? next(updated) : updated
+    const readiness = state.readiness.filter(id => id !== player)
+    if (action.ready ?? true) readiness.push(player)
+    const updated = {...state, readiness}
+    return !state.result && updated.readiness.length === state.players.length ? next(updated) : updated
   }
   throw new RuleError('goygoy_phase')
 }

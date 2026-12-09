@@ -1,6 +1,7 @@
+import {useTeachingHints} from './teaching-preference'
 import {useEffect, useState, type ReactNode} from 'react'
 import {ArrowRight, Check, Copy, Download, Share2, Flag, Maximize2, Star, Trophy} from 'lucide-react'
-import {AnimatePresence, motion, useReducedMotion} from 'motion/react'
+import {AnimatePresence, animate, motion, useMotionValue, useTransform, useReducedMotion} from 'motion/react'
 import {useTranslation} from 'react-i18next'
 import {roomResultPlayers, type GoygoyAction, type GoygoyMeme, type GoygoyScoredEntry, type GoygoyView, type RoomView} from '@bimasa/shared'
 import {Avatar} from './Avatar'
@@ -57,12 +58,20 @@ function MemePreview({meme, situation, share = false, command, onClose, children
   </Dialog>
 }
 
+function ScoreCounter({value,language}:{value:number;language:string}) {
+  const reduce=useReducedMotion()
+  const current=useMotionValue(reduce?value:0)
+  const format=new Intl.NumberFormat(language,{maximumFractionDigits:2})
+  const shown=useTransform(current,number=>format.format(number))
+  useEffect(()=>{const controls=animate(current,value,{duration:reduce?0:.45,ease:'easeOut'});return()=>controls.stop()},[current,value,reduce])
+  return <><span className="sr-only">{format.format(value)}</span><motion.span aria-hidden="true">{shown}</motion.span></>
+}
+
 function RoundMemes({entries, situation, room, open, favorites, winners}: {
   entries: GoygoyScoredEntry[]; situation: GoygoyView['situation']; room: RoomView; open: (moment: MemeMoment) => void; favorites: boolean; winners?: string[]
 }) {
   const {t, i18n} = useTranslation()
   const language = i18n.language === 'en' || i18n.language === 'az' ? i18n.language : 'tr'
-  const number = new Intl.NumberFormat(language, {maximumFractionDigits:2})
   const reducedMotion = useReducedMotion()
   const highestQualified = Math.max(0, ...entries.filter(entry => entry.qualified).map(entry => entry.score))
   const sorted = [...entries].sort((a,b) => b.score - a.score)
@@ -79,9 +88,9 @@ function RoundMemes({entries, situation, room, open, favorites, winners}: {
         </button>
         <div className="goygoy-credit">
           {owner && <><Avatar animal={owner.avatar} appearance={owner.avatarStyle} size={25} square/><span>{owner.nickname}</span></>}
-          <strong>{best && <Star size={15} aria-hidden="true"/>} {number.format(entry.score)}</strong>
+          <strong>{best && <Star size={15} aria-hidden="true"/>} <ScoreCounter value={entry.score} language={language}/></strong>
         </div>
-        <small className="goygoy-vote-count">{t(favorites || entry.qualified ? 'goygoyRatingCount' : 'goygoyNoScore', {count:entry.votes})}</small>
+        <motion.small initial={{opacity:0}} animate={{opacity:1}} transition={{duration:reducedMotion?0:.25}} className="goygoy-vote-count">{t(favorites || entry.qualified ? 'goygoyRatingCount' : 'goygoyNoScore', {count:entry.votes})}</motion.small>
       </motion.li>
     })}
   </ul>
@@ -139,6 +148,7 @@ export default function GoygoyBoard({board, room, player, busy, action, command,
   board: GoygoyView; room: RoomView; player: string; busy: boolean; action: (action: GoygoyAction) => Promise<boolean>;
   command: RunCommand; seats: ReactNode; timer: ReactNode; clockOffset?:number
 }) {
+  const teaching = useTeachingHints()
   const {t, i18n} = useTranslation()
   const language = i18n.language === 'en' || i18n.language === 'az' ? i18n.language : 'tr'
   const [previewState, setPreviewState] = useState<MemeMoment & {scope:string}>()
@@ -208,7 +218,7 @@ export default function GoygoyBoard({board, room, player, busy, action, command,
     {board.phase==='selection' && writing && !done && !room.players.find(seat=>seat.id===player)?.pending && <form className="goygoy-writing-form field" onSubmit={event=>{event.preventDefault();void action({type:'goygoy.caption',text:caption})}}><label htmlFor="goygoy-caption">{t('goygoyWriteCaption')}</label><textarea id="goygoy-caption" value={caption} onChange={event=>setCaptionDraft({round:board.round,text:event.target.value})} minLength={1} maxLength={160} disabled={busy}/><div className="actions"><small>{caption.length}/160</small><button className="button primary" disabled={busy||!caption.trim()}>{t('kelimeSubmit')}</button></div></form>}
     {board.phase === 'selection' && !writing && <>
       <div className="goygoy-actions" data-speech-obstacle>
-        <p className="goygoy-instruction">{t(done ? 'goygoySubmitted' : 'goygoyChoose')}</p>
+        <p hidden={!teaching} className="goygoy-instruction">{t(done ? 'goygoySubmitted' : 'goygoyChoose')}</p>
         {!done && <div className="actions">{previewButton}
           <button className="button primary" type="button" disabled={!pickedMeme || busy}
             onClick={() => { if (picked) void submit(picked) }}>{t('goygoySendMeme')}<ArrowRight size={17} aria-hidden="true"/></button>
@@ -222,7 +232,7 @@ export default function GoygoyBoard({board, room, player, busy, action, command,
     </>}
     {board.phase === 'voting' && <>
       <div className="goygoy-actions" data-speech-obstacle>
-        <p className="goygoy-instruction">{t(activeVote ? favorites ? 'goygoyFavoriteHelp' : 'goygoyVoteHelp' : 'goygoyWaitVotes')}</p>
+        <p hidden={!teaching} className="goygoy-instruction">{t(activeVote ? favorites ? 'goygoyFavoriteHelp' : 'goygoyVoteHelp' : 'goygoyWaitVotes')}</p>
         {activeVote && favorites && <div className="actions">{previewButton}
           <button className="quiet-button" type="button" disabled={busy}
             onClick={() => void action({type:'goygoy.favorite', entry:null})}>{t('goygoySkipVote')}</button>
@@ -262,17 +272,22 @@ export default function GoygoyBoard({board, room, player, busy, action, command,
       </button>}
     </>}
     {board.phase === 'results' && round && <>
+      <p className="muted" role="status">{t('goygoyVotingComplete')}</p>
+      {board.result && clock + clockOffset >= (room.resultReadyAt ?? 0) - 6_000 && <motion.section className="goygoy-match-winner" role="status" initial={reducedMotion ? false : {opacity:0,scale:.96}} animate={{opacity:1,scale:1}} transition={{type:'spring',bounce:0,duration:.4}}>
+        <Trophy size={24} aria-hidden="true"/><h2>{t(board.result.winners.length === 1 ? 'goygoyMatchWinner' : 'goygoyMatchTie')}</h2>
+        {roomResultPlayers(room).filter(seat => board.result!.winners.includes(seat.id)).map(seat => <span className="goygoy-winner" key={seat.id}><Avatar animal={seat.avatar} appearance={seat.avatarStyle} size={44}/><strong>{seat.nickname}</strong></span>)}
+      </motion.section>}
       <motion.div className="goygoy-actions goygoy-reveal" initial={{opacity:0,y:reducedMotion ? 0 : 8}} animate={{opacity:1,y:0}} transition={{duration:.25}} data-speech-obstacle data-winner={winners.length > 0 || undefined}>
         <div><Trophy size={18} aria-hidden="true"/><strong>{t(winners.length === 0 ? 'goygoyNoVotes' : winners.length === 1 ? 'goygoyWinner' : 'goygoyTiedRound')}</strong>
           {winnerSeats.map(seat => <span className="goygoy-winner" key={seat.id}><Avatar animal={seat.avatar} appearance={seat.avatarStyle} size={28} square/>{seat.nickname}
             <small>+{number.format(round.entries.find(entry => entry.owner === seat.id)?.score ?? 0)}</small></span>)}</div>
-        <button className="button secondary" type="button" disabled={busy || done || !readyAllowed}
-          onClick={() => void action({type:'goygoy.ready'})}>{t(done ? 'goygoyWaiting' : board.round === board.rounds ? 'goygoyFinalResults' : 'goygoyReady')}</button>
+        <button className="button secondary" type="button" disabled={busy || !readyAllowed}
+          onClick={() => void action({type:'goygoy.ready',ready:!done})}>{t(done ? 'cancelReady' : board.result ? 'continue' : 'goygoyReady')}</button>
       </motion.div>
       <RoundMemes entries={round.entries} situation={round.situation} room={room} open={openMoment} favorites={favorites} winners={winners}/>
       <ul className="goygoy-standings" aria-label={t('scores')}>
         {[...room.players].sort((a,b) => (board.scores[b.id] ?? 0) - (board.scores[a.id] ?? 0))
-          .map(seat => <li key={seat.id}><span>{seat.nickname}</span><motion.strong key={board.scores[seat.id] ?? 0} initial={{opacity:.3}} animate={{opacity:1}} transition={{duration:.25}}>{number.format(board.scores[seat.id] ?? 0)}</motion.strong></li>)}
+          .map(seat => <li key={seat.id}><span>{seat.nickname}</span><motion.strong initial={{opacity:.3}} animate={{opacity:1}} transition={{duration:.25}}><ScoreCounter value={board.scores[seat.id] ?? 0} language={language}/></motion.strong></li>)}
       </ul>
     </>}
     {done && board.phase !== 'results' && round && <details className="goygoy-recap" data-speech-obstacle>

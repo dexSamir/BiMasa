@@ -1,3 +1,4 @@
+import {indexingAllowed,publicMetadata,publicNavigation,registerPublicContent} from './public-content';
 import {releaseFeaturesFromEnv,type ReleaseFeatures} from './release-features';
 import {registerPublicProfileActions} from './public-profile-actions';
 import {randomInt, randomUUID} from 'node:crypto';
@@ -493,7 +494,11 @@ export async function createServer(options: ServerOptions) {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'same-origin');
     reply.header('X-Frame-Options', 'DENY');
+    const path = _request.url.split('?')[0]!;
+    if (!indexingAllowed(options.publicOrigin) || path.startsWith('/api/') || _request.url.includes('?') || path.startsWith('/@') || ['/masa','/gunun-7si','/moderation.html'].includes(path)) reply.header('X-Robots-Tag','noindex, nofollow');
     if (options.secure) {
+      reply.header('Strict-Transport-Security','max-age=86400');
+      reply.header('Cross-Origin-Opener-Policy','same-origin-allow-popups');
       const endpoints = [options.publicOrigin?.replace(/^https:/, 'wss:'), options.supabase && new URL(options.supabase.url).origin].filter(Boolean).join(' ');
       reply.header('Content-Security-Policy', `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ${endpoints}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`);
     }
@@ -981,6 +986,13 @@ export async function createServer(options: ServerOptions) {
 
   if (options.webRoot && existsSync(options.webRoot)) {
     const root = resolve(options.webRoot);
+    const origin = options.publicOrigin ?? 'http://localhost:5173';
+    registerPublicContent(app,origin);
+    app.get('/index.html',async(_request,reply)=>reply.redirect('/',301));
+    app.get('/',async(_request,reply)=>{
+      const html=publicMetadata(await readFile(resolve(root,'index.html'),'utf8'),origin);
+      return reply.header('Cache-Control','no-cache').type('text/html').send(html.replace('</body>',`<footer class="public-guide-links"><nav aria-label="Oyun rehberleri">${publicNavigation()}</nav></footer></body>`));
+    });
     app.get('/@:username',async(request,reply)=>{
       return serialize(async()=>{
         const profile=features.publicProfiles?publicProfile(store.data,(request.params as {username:string}).username,now(),profileFor(request.cookies[sessionCookie])?.id):null;
@@ -1003,7 +1015,7 @@ export async function createServer(options: ServerOptions) {
       },
     });
     app.setNotFoundHandler((request, reply) => {
-      if (request.method === 'GET' && request.headers.accept?.includes('text/html') && !request.url.startsWith('/api/') && !request.url.startsWith('/assets/') && !request.url.startsWith('/goygoy/')) {
+      if (request.method === 'GET' && request.headers.accept?.includes('text/html') && !request.url.startsWith('/api/') && !request.url.startsWith('/assets/') && !request.url.startsWith('/goygoy/') && ['/masa','/gunun-7si'].includes(request.url.split('?')[0]!)) {
         return reply.header('Cache-Control', 'no-cache').sendFile('index.html', {cacheControl: false});
       }
       return reply.code(404).send({error: 'not_found'});

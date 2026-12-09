@@ -1,4 +1,4 @@
-import '@fontsource-variable/manrope/wght.css'
+import './fonts.css'
 import './i18n'
 import './styles.css'
 import { StrictMode } from 'react'

@@ -23,7 +23,7 @@ it('runs independent fixture clients through a complete Parti match, retry, jury
   const originalDeadline=room.deadline;f.clients[2]!.disconnect();await f.connect(2);expect(room.deadline).toBe(originalDeadline);
   expect((await f.command(3,{type:'room.join',code:room.code!})).ok).toBe(true);expect(room.players.find(p=>p.id===f.ids[3])!.pending).toBe(true);
   let moves=0;
-  while(room.status==='playing'&&moves++<80){s=room.match!.state as KelimeState;if(s.party!.roundResult){await f.command(0,{type:'room.next'});continue;}const seat=f.ids.indexOf(s.turn);expect((await f.command(seat,action(seat,{type:'kelime.skip'}))).ok).toBe(true);}
+  while(room.status==='playing'&&moves++<80){s=room.match!.state as KelimeState;if(s.party!.roundResult){for(const seat of room.players.filter(p=>!p.pending&&!p.bot))await f.command(f.ids.indexOf(seat.id),{type:'room.next'});continue;}const seat=f.ids.indexOf(s.turn);expect((await f.command(seat,action(seat,{type:'kelime.skip'}))).ok).toBe(true);}
   expect(room.status).toBe('aftergame');expect((room.match!.state as KelimeState).result).toBeTruthy();
   expect(room.players.find(p=>p.id===f.ids[3])!.pending).toBeUndefined();expect(f.snapshot()!.rooms[0]!.status).toBe('aftergame');
   expect((await f.command(0,{type:'chat.send',text:'Good game, friends!'})).ok).toBe(true);expect(room.messages.at(-1)!.text).toBe('Good game, friends!');
@@ -41,6 +41,6 @@ it('completes three caption rounds with moderation and readiness in the isolated
    for(let i=0;i<3;i++){const s=room.match!.state as GoygoyState;await action(i,{type:'goygoy.favorite',entry:s.entries.find(e=>e.owner!==f.ids[i])!.id});}
    if(round<2){expect((await action(0,{type:'goygoy.ready'})).ok).toBe(false);f.advance(5000);for(let i=0;i<3;i++)expect((await action(i,{type:'goygoy.ready'})).ok).toBe(true);}
   }
-  expect((room.match!.state as GoygoyState).history).toHaveLength(3);expect(room.status).toBe('aftergame');
+  expect((room.match!.state as GoygoyState).history).toHaveLength(3);expect(room.status).toBe('playing');f.advance(45000);expect(room.status).toBe('aftergame');
  }finally{await f.close()}
 });

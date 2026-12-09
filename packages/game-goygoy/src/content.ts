@@ -8,6 +8,7 @@ import {memeScenes} from './meme-scenes'
 import {situationRevisions} from './situation-revisions'
 import {situationPacks} from './situations'
 import {partySituationPacks} from './party-situations'
+import {finalSituationRevisions} from './final-situation-revisions'
 import {partySituationRevisions} from './party-situation-revisions'
 
 type ContentStatus = 'approved' | 'disabled'
@@ -58,7 +59,7 @@ const legacySituations: readonly Situation[] = Object.entries(situationPacks).fl
   }))
 
 // Retired v1/v2 wording remains resolvable for snapshots; new deals use originals below.
-export const situationCatalog: readonly Situation[] = [...legacySituations,
+export const situationCatalog: readonly Situation[] = ([...legacySituations,
   ...Object.entries(partySituationPacks).flatMap(([pack, rows]) => rows.flatMap((row,index): Situation[] => {
     const [tr,en,az] = row.split('|')
     if (!tr || !en || !az) throw new Error(`Invalid Goygoy party situation: ${pack}/${index + 1}`)
@@ -67,7 +68,10 @@ export const situationCatalog: readonly Situation[] = [...legacySituations,
     const original: Situation = {id,pack,text:{tr,en,az},version:3,status:revision?'disabled':'approved',locales:['tr','en','az']}
     return revision ? [original,{id:`${id}-v4`,pack,text:{tr:revision[0],en:revision[1],az:revision[2]},version:4,status:'approved',locales:['tr','en','az']}] : [original]
   })),
-]
+] as Situation[]).flatMap(item => {
+  const revision=finalSituationRevisions[item.id]
+  return revision ? [{...item,status:'disabled' as const},{...item,id:`${item.id}-v5`,text:{tr:revision[0],en:revision[1],az:revision[2]},version:5,status:'approved' as const}] : [item]
+})
 
 export const approvedSituations = situationCatalog.filter(item => item.status === 'approved').map(item => item.id)
 // Legacy IDs are still present in persisted hands and match results.

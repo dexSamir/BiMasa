@@ -76,8 +76,8 @@ function ProfileIdentity({ profile, tone, banner, badge, status, edit }: {
   </div>
 }
 
-function Statistics({ statistics, recent }: {
-  statistics: SocialProfile['statistics']; recent?: SocialProfile['recentStats']
+function Statistics({ statistics, recent, compact = false }: {
+  statistics: SocialProfile['statistics']; recent?: SocialProfile['recentStats']; compact?:boolean
 }) {
   const {t, i18n} = useTranslation()
   const percentage = new Intl.NumberFormat(i18n.language, {style:'percent', maximumFractionDigits:0})
@@ -97,6 +97,7 @@ function Statistics({ statistics, recent }: {
   ]
   const rate = (row: {played:number; wins:number}) => row.played ? row.wins / row.played : 0
   const best = bestVerifiedGame(rows)
+  const mostPlayed = [...rows].sort((a,b) => b.played-a.played)[0]
   const streak = recent?.winningStreak
   const streakCount = streak ? `${streak.exact ? '' : '≥'}${integer.format(streak.count)}`
     : recent?.lastMatch.result === 'win' ? '≥1' : recent ? '0' : '—'
@@ -108,8 +109,9 @@ function Statistics({ statistics, recent }: {
     {totals.played > 0 ? <>
       <dl className="profile-metrics">
         <div><dt><ChartNoAxesColumnIncreasing size={14} aria-hidden="true"/>{t('profileVerifiedMatches')}</dt><dd>{integer.format(totals.played)}</dd></div>
+        {compact && <div><dt>{t('profileWins')}</dt><dd>{integer.format(totals.wins)}</dd></div>}
         <div><dt><Trophy size={14} aria-hidden="true"/>{t('profileWinRate')}</dt><dd>{percentage.format(rate(totals))}</dd></div>
-        <div><dt><Flame size={14} aria-hidden="true"/>{t('profileStreak')}</dt><dd>{streakCount}</dd></div>
+        {!compact && <div><dt><Flame size={14} aria-hidden="true"/>{t('profileStreak')}</dt><dd>{streakCount}</dd></div>}
       </dl>
       <div className="profile-outcomes">
         <div className="profile-outcome-bar" aria-hidden="true">{outcomes.filter(outcome => outcome.count > 0).map(outcome =>
@@ -117,6 +119,7 @@ function Statistics({ statistics, recent }: {
         <ul aria-label={t('profileOutcomes')}>{outcomes.filter(outcome => outcome.kind !== 'unknown' || unknown > 0).map(outcome =>
           <li key={outcome.kind} data-outcome={outcome.kind}><span>{t(outcome.key)}</span><strong>{integer.format(outcome.count)}</strong></li>)}</ul>
       </div>
+      {mostPlayed && mostPlayed.played>0 && <p>{t('profileMostPlayed')} · {t(mostPlayed.game)}</p>}
       {best && <p className="profile-best"><Medal size={14} aria-hidden="true"/>{t('profileBestGame', {game:t(best)})}</p>}
       <ul className="profile-game-stats">{rows.map(row => <li key={row.game} data-game={row.game} data-best={best === row.game || undefined}>
         <div>{row.game === 'goygoy' ? <img src="/art/goygoy-icon.svg" width="18" height="18" alt=""/>
@@ -124,7 +127,7 @@ function Statistics({ statistics, recent }: {
         <span>{line(row.game,row.played,row.wins)}</span>
         {row.played > 0 && <progress value={row.wins} max={row.played} aria-label={`${t(row.game)} · ${t('profileWinRate')}`}/>}
       </li>)}</ul>
-      {recent && <details className="profile-details">
+      {!compact && recent && <details className="profile-details">
         <summary>{t('profileRecentActivity')}</summary>
         <ul>
           <li><strong>{t('profileFriendMatches')}</strong><span>{recent.friendMatches}</span></li>
@@ -135,7 +138,7 @@ function Statistics({ statistics, recent }: {
         </ul>
         <p>{t('profileActivitySince', {date:date.format(recent.since)})}</p>
       </details>}
-    </> : <div className="profile-stats-empty"><Trophy size={23} aria-hidden="true"/><p>{t('profileStatsUnavailable')}</p></div>}
+    </> : <div className="profile-stats-empty"><Trophy size={23} aria-hidden="true"/><p>{t('profileStatsUnavailable')}</p><ul className="profile-game-stats">{rows.map(row=><li key={row.game} data-game={row.game}><strong>{t(row.game)}</strong><span>{t('profileStatsUnavailable')}</span></li>)}</ul></div>}
   </section>
 }
 
@@ -165,7 +168,7 @@ export function ProfileOverview({ player, viewer, bot = false, unavailable = fal
     </dl>}
     {loaded && (loaded.followCounts || (command && loaded.relationship)) && <FollowProfile key={loaded.id} player={loaded} command={command}/>}
     {loaded && actions?.(loaded)}
-    {loaded && (details || loaded.statistics) && <Statistics statistics={loaded.statistics} recent={loaded.recentStats}/>}
+    {loaded && (details || loaded.statistics || viewer === player.id ? <Statistics statistics={loaded.statistics} recent={loaded.recentStats} compact={inGame}/> : <p className="muted">{t('profileStatsPrivate')}</p>)}
     {loaded && loaded.watchable && <SpectatorPreview player={player.id}/>}
   </section>
 }

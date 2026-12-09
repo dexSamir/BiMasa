@@ -57,7 +57,7 @@ export class SocialRooms extends GameRooms {
   }
 
   override command(id: string, command: Command) {
-    if(['room.start','room.rematch'].includes(command.type)){const current=this.roomFor(id);if(current)requireReleasedMode(this.releaseFeatures,current);}
+    if(['room.start','room.rematch'].includes(command.type) && !('ready' in command && command.ready===false)){const current=this.roomFor(id);if(current)requireReleasedMode(this.releaseFeatures,current);}
     const suspension = this.store.data.suspensions[id];
     const withdraws = command.type === 'room.leave' || (command.type === 'challenge.opt' && !command.participating);
     if (suspension && (suspension.until === null || suspension.until > this.now()) && !withdraws) {

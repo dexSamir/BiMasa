@@ -1,3 +1,5 @@
+import {serverConfiguration} from './api'
+import {TeachingPreference} from './teaching-preference'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type MouseEvent, type FormEvent, type ReactNode } from 'react'
 import { ArrowRight, BookOpen, ChevronDown, CircleHelp, Ellipsis, Gamepad2, Globe2, LoaderCircle, Moon, Sun, UsersRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -5,7 +7,6 @@ import { gameIds, goygoyCardsNeeded, goygoyMinPlayers, languages, type Command, 
 import { useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import { ChallengeAccept } from './ChallengeAccept'
 import { Avatar } from './Avatar'
-import AccountControls from './AccountControls'
 import { GoogleMark } from './GoogleMark'
 import { FriendsPanel } from './FriendsPanel'
 import { Dialog } from './Dialog'
@@ -23,11 +24,12 @@ import { preloadTable, Table, TableLoading, TableLoadBoundary } from './table-lo
 import { quickOptions, rememberQuickOptions } from './quick-play'
 import { sendCommand, sessionRequest, useConnection } from './api'
 import { createGuestSession, googleAccount, hasLinkedGoogle, isGoogleCallback, restoreGoogleSession } from './auth'
-import BetaSurvey from './BetaSurvey'
 import './social-workspace.css'
 import type { RunCommand } from './Conversation'
 import type { ProfileSave } from './PlayerProfile'
 
+const AccountControls = lazy(() => import('./AccountControls'))
+const BetaSurvey = lazy(() => import('./BetaSurvey'))
 const PublicProfile = lazy(() => import('./PublicProfile'))
 const DailyKelime = lazy(() => import('./DailyKelime'))
 const DirectConversation = lazy(() => import('./DirectConversation'))
@@ -57,6 +59,7 @@ function ProfileForm({ profile, busy, save, google, link, wakeSetting, error }: 
   return <Suspense fallback={<p role="status">{t('loading')}</p>}><ProfilePreferences profile={profile} busy={busy} onSave={save}>
     {error && <p className="form-error" role="alert">{error}</p>}
     {wakeSetting}
+    <TeachingPreference/>
     {'vibrate' in navigator && <label className="checkbox-row"><input type="checkbox" checked={vibrate} onChange={event => {
       const enabled = event.currentTarget.checked
       setVibrate(enabled)
@@ -221,9 +224,7 @@ export function App() {
   }
 
   useEffect(() => {
-    void fetch('/api/config').then(async (response) => {
-      if (!response.ok) throw new Error('error')
-      const configuration = await response.json() as { beta?: { feedback: boolean }; supabase?: { google?: boolean } }
+    void serverConfiguration().then(async (configuration) => {
       setBetaFeedback(configuration.beta?.feedback === true)
       setGoogle(Boolean(configuration.supabase?.google))
       await restoreProfile()
@@ -642,6 +643,7 @@ export function App() {
           </select></label>
           {themeToggle}
           {wakeSetting}
+          <TeachingPreference/>
           <button type="button" className="quiet-button" onClick={() => show({ kind: 'profile' })}>{t('profile')}</button>
           <button type="button" className="quiet-button" onClick={() => show({ kind: 'rules' })}>{t('rules')}</button>
           {betaFeedback && current && <button type="button" className="quiet-button" onClick={() => {
@@ -649,7 +651,7 @@ export function App() {
             show({ kind: 'feedback' })
           }}>{t('betaFeedback')}</button>}
         </div>}
-        {modal.kind === 'survey' && room?.status === 'aftergame' && room.board && <BetaSurvey roomId={room.id} resultVersion={room.board.version} onSent={() => { setSurveySent(`${room.id}:${room.board?.version}`); show(null) }}/>}
+        {modal.kind === 'survey' && room?.status === 'aftergame' && room.board && <Suspense fallback={<p role="status">{t('loading')}</p>}><BetaSurvey roomId={room.id} resultVersion={room.board.version} onSent={() => { setSurveySent(`${room.id}:${room.board?.version}`); show(null) }}/></Suspense>}
         {modal.kind === 'feedback' && (feedbackSent ? <p role="status">{t('betaThanks')}</p> : <form className="form-stack" onSubmit={(event) => {
           event.preventDefault()
           setBusy(true)
@@ -694,7 +696,7 @@ export function App() {
             show(null)
           }
         }} busy={busy || !connected}/>}
-        {modal.kind === 'profile' && current && <><ProfileForm profile={current} error={errorMessage} busy={busy} wakeSetting={wakeSetting} save={save} google={google} link={() => { void useGoogle(true) }}/><AccountControls onSignedOut={() => { departingRoom.current = room?.id; setProfile(null); show(null); void navigate('/') }}/></>}
+        {modal.kind === 'profile' && current && <><ProfileForm profile={current} error={errorMessage} busy={busy} wakeSetting={wakeSetting} save={save} google={google} link={() => { void useGoogle(true) }}/><Suspense fallback={<p role="status">{t('loading')}</p>}><AccountControls onSignedOut={() => { departingRoom.current = room?.id; setProfile(null); show(null); void navigate('/') }}/></Suspense></>}
         {modal.kind === 'contact' && <Suspense fallback={<p role="status">{t('loading')}</p>}><ContactProfile player={modal.player} session={session}
           command={send} close={() => show({kind:'friends'})}
           openDirect={() => show({kind:'direct', player:modal.player})}/></Suspense>}

@@ -4,13 +4,14 @@ import {situationPacks} from './situations'
 import {situationRevisions} from './situation-revisions'
 import {goygoy} from './index'
 import {partySituationPacks} from './party-situations'
+import {finalSituationRevisions} from './final-situation-revisions'
 import {partySituationRevisions} from './party-situation-revisions'
 
 const active = situationCatalog.filter(card=>card.status==='approved')
 const normalize=(text:string)=>text.toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}]+/gu,' ').trim()
 it('provides 500 distinct, concise original party situations in all three languages',()=>{
   expect(active.length).toBeGreaterThanOrEqual(500)
-  expect(active.every(card=>card.version===3||card.version===4)).toBe(true)
+  expect(active.every(card=>card.version===3||card.version===4||card.version===5)).toBe(true)
   expect(new Set(active.map(card=>card.id)).size).toBe(active.length)
   for(const language of ['tr','en','az'] as const) {
     const texts=active.map(card=>card.text[language]!)
@@ -24,7 +25,7 @@ it('keeps all historical situation IDs and wording resolvable without dealing th
     const id=`${pack}-party-${index+1}`
     const [tr,en,az]=row.split('|')
     expect(situation(id)).toEqual({id,text:{tr,en,az}})
-    expect(approvedSituations.includes(id)).toBe(!partySituationRevisions[id])
+    expect(approvedSituations.includes(id)).toBe(!partySituationRevisions[id]&&!finalSituationRevisions[id])
   })
   for(const row of Object.values(situationPacks).flat()) {
     const [id,tr,en]=row.split('|')

@@ -1,3 +1,4 @@
+import {serverConfiguration} from './api'
 import { useEffect, useState } from "react";
 import { buildRoomInvitationURL, copyRoomInvitation } from "./room-invite";
 import {
@@ -114,7 +115,10 @@ export function GameSetup({
   const lengths = goygoy ? ["quick", "standard", "extended"] as const : ["quick", "standard"] as const;
 
   const fits = (seats: number, rounds: typeof length) => !goygoy || goygoyMode==='writing' || goygoyDeckSize == null || goygoyDeckSize >= goygoyCardsNeeded(seats, rounds);
-  const unavailable = !fits(capacity, length);
+  const [partyEnabled,setPartyEnabled] = useState<boolean | null>(null);
+  useEffect(() => { let active=true; void serverConfiguration().then(config => {if(active)setPartyEnabled(config.features?.kelimeParty===true)}).catch(()=>{}); return()=>{active=false}; },[]);
+  const partyUnavailable = game==='kelime' && wordSettings.mode==='party' && partyEnabled!==true;
+  const unavailable = !fits(capacity, length) || partyUnavailable;
 
   return (
     <form
@@ -189,7 +193,7 @@ export function GameSetup({
         </div>
       </fieldset>
       }
-      {kelime && <><fieldset><legend>{t('kelimeMode')}</legend><div className="segmented">{(['classic','party'] as const).map(wordMode=><label key={wordMode}><input type="radio" name="kelime-mode" checked={(wordSettings.mode??'classic')===wordMode} onChange={()=>{setWordSettings({...wordSettings,mode:wordMode,...(wordMode==='party'?{lives:2}:{})});if(wordMode==='party' && capacity<3){setCapacity(3);setMode('trio');}}}/><span>{t(`kelimeMode_${wordMode}`)}</span></label>)}</div>{wordSettings.mode==='party' && <p className="muted">{t('kelimePartyRules')}</p>}</fieldset><fieldset><legend>{t("kelimeLives")}</legend><div className="segmented seat-options">{[1,2,3,4,5].map(lives => <label key={lives}><input type="radio" name="kelime-lives" checked={wordSettings.lives === lives} onChange={() => setWordSettings({...wordSettings,lives})}/><span>{lives} ♥</span></label>)}</div></fieldset>
+      {kelime && <><p className="muted" role="status">{partyEnabled===null ? t('loading') : !partyEnabled ? t('partyReleaseGate') : ''}</p><fieldset><legend>{t('kelimeMode')}</legend><div className="segmented">{(['classic','party'] as const).map(wordMode=><label key={wordMode}><input type="radio" name="kelime-mode" disabled={wordMode==='party' && partyEnabled!==true} checked={(wordSettings.mode??'classic')===wordMode} onChange={()=>{setWordSettings({...wordSettings,mode:wordMode,...(wordMode==='party'?{lives:2}:{})});if(wordMode==='party' && capacity<3){setCapacity(3);setMode('trio');}}}/><span>{t(`kelimeMode_${wordMode}`)}</span></label>)}</div>{wordSettings.mode==='party' && <p className="muted">{t('kelimePartyRules')}</p>}</fieldset><fieldset><legend>{t("kelimeLives")}</legend><div className="segmented seat-options">{[1,2,3,4,5].map(lives => <label key={lives}><input type="radio" name="kelime-lives" checked={wordSettings.lives === lives} onChange={() => setWordSettings({...wordSettings,lives})}/><span>{lives} ♥</span></label>)}</div></fieldset>
         {wordSettings.mode!=='party' && <fieldset><legend>{t("kelimeTime")}</legend><div className="segmented seat-options">{([5,10,15,20,30] as const).map(turnSeconds => <label key={turnSeconds}><input type="radio" name="kelime-time" checked={wordSettings.turnSeconds === turnSeconds} onChange={() => setWordSettings({...wordSettings,turnSeconds})}/><span>{turnSeconds} s</span></label>)}</div></fieldset>}
         <fieldset><legend>{t("kelimeDifficulty")}</legend><div className="segmented">{(["easy","medium","hard","mixed"] as const).map(difficulty => <label key={difficulty}><input type="radio" name="kelime-difficulty" checked={wordSettings.difficulty === difficulty} onChange={() => setWordSettings({...wordSettings,difficulty})}/><span>{t(`kelime_${difficulty}`)}</span></label>)}</div></fieldset></>}
       {!goygoy && !kelime && <label className="checkbox-row beginner-option">
@@ -250,7 +254,7 @@ export function GameSetup({
         </>
       )}
       {game==='renk' && <label className="checkbox-row house-rule-option"><input type="checkbox" checked={sevenZero} onChange={event=>setSevenZero(event.currentTarget.checked)}/><span><strong>{t('sevenZeroLabel')}</strong><small className="muted">{t('sevenZeroDescription')}</small></span></label>}
-      {unavailable && <p className="muted" role="status">{t("goygoy_deck")}</p>}
+      {unavailable && <p className="muted" role="status">{t(partyUnavailable ? partyEnabled===null ? "loading" : "partyReleaseGate" : "goygoy_deck")}</p>}
       <button className="button primary full-width matchmaking-submit" disabled={busy || unavailable}>
         {busy ? (
           <LoaderCircle size={18} className="spinner" />
@@ -476,14 +480,14 @@ export function WaitingRoom({
         {waiting && !isHost && host && <p className="muted">{t("lobbyController", { name: host.nickname })}</p>}
         {room.goygoyUnavailable && <p className="muted" role="status">{t("goygoy_deck")}</p>}
         <div className="actions centered">
-          {room.status === "ready" && !mySeat?.ready && (
+          {room.status === "ready" && (
             <button
               className="button primary"
-              disabled={busy || room.goygoyUnavailable}
-              onClick={() => command({ type: "room.ready" })}
+              disabled={busy || !mySeat?.ready && room.goygoyUnavailable}
+              onClick={() => command({ type: "room.ready", ready: !mySeat?.ready })}
             >
               <Check size={18} />
-              {t("ready")}
+              {t(mySeat?.ready ? "cancelReady" : "ready")}
             </button>
           )}
           {waiting && isHost && <>

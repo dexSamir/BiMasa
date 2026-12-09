@@ -219,7 +219,7 @@ export class Rooms {
         }
         return this.leave(id);
       }
-      case 'room.ready': return this.ready(id);
+      case 'room.ready': return this.ready(id, command.ready ?? true);
       case 'room.challenges': return this.setChallenges(id, command.enabled);
       case 'room.start': return this.startLobby(id);
       case 'room.bot.add': return this.editBots(id, false);
@@ -602,13 +602,14 @@ export class Rooms {
     }
   }
 
-  private ready(id: string) {
+  private ready(id: string, ready: boolean) {
     const room = this.roomFor(id);
     if (!room || room.status !== 'ready') throw new RuleError('no_ready_check');
+    if (!ready) { this.members(room,id)!.ready=false; return; }
     if (!this.compatible(room)) throw new RuleError('need_players');
     const unavailable = this.startUnavailable(room);
     if (unavailable) throw new RuleError(unavailable);
-    this.members(room, id)!.ready = true;
+    this.members(room, id)!.ready = ready;
     if (room.players.every(player => player.ready && player.connected)) this.begin(room);
   }
 

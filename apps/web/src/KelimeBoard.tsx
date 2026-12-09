@@ -1,3 +1,4 @@
+import {useTeachingHints} from './teaching-preference'
 import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {AnimatePresence, motion, useReducedMotion} from 'motion/react';
 import {ArrowRight, Check, CornerDownRight, Heart, ShieldAlert, SkipForward} from 'lucide-react';
@@ -6,6 +7,7 @@ import {rarityTiers, type GameAction, type KelimeView, type RoomView} from '@bim
 import './kelime.css';
 
 export default function KelimeBoard({board,room,player,action,busy,seats,timer,error=''}:{board:KelimeView; room:RoomView; player:string; action:(action:GameAction)=>Promise<boolean>; busy:boolean; seats:ReactNode; timer:ReactNode; error?:string}) {
+  const teaching = useTeachingHints()
   const {t}=useTranslation();
   const reduce=useReducedMotion();
   const [draft,setDraft]=useState({question:board.question.id,text:''});
@@ -74,11 +76,11 @@ export default function KelimeBoard({board,room,player,action,busy,seats,timer,e
           <button className="button primary" type="submit" disabled={busy||!active||!text.trim()} aria-label={t('kelimeSubmit')}><ArrowRight size={20}/></button>
         </motion.div>
         {rejected && <p id="kelime-error" className="kelime-error" role="alert"><ShieldAlert size={16} aria-hidden="true"/>{t(board.party && error==='kelime_duplicate' ? 'kelimePartyDuplicate' : board.party && error==='kelime_wrong' ? 'kelimePartyUnlisted' : error || 'action_rejected',{defaultValue:t('action_rejected')})}</p>}
-        {board.party && <p className="kelime-matching-hint">{t('kelimeFairMatching')}</p>}
-        {!active && <p className="kelime-draft-hint">{t('kelimeDraftHint')}</p>}
+        {teaching && board.party && <p className="kelime-matching-hint">{t('kelimeFairMatching')}</p>}
+        {teaching && !active && <p className="kelime-draft-hint">{t('kelimeDraftHint')}</p>}
         {active && <button className="quiet-button kelime-skip" disabled={busy} type="button" onClick={()=>{void action({type:'kelime.skip'});}}><SkipForward size={15}/>{t('kelimeSkip')}</button>}
       </form>:<p className={`kelime-wait ${excluded || eliminated?'is-out':''}`} role="status"><Heart size={18} aria-hidden="true"/><span>{(excluded || eliminated) && <strong>{t(eliminated?'kelimeEliminated':'kelimeOutSelf')}</strong>}{t(eliminated?'kelimeEliminatedHint':excluded?'kelimeExcludedHint':'kelimeWaiting')}</span></p>}
-      <small id="kelime-rule" className="kelime-rule">{t(board.party?'kelimePartyRules':'kelimeRuleHint')}</small>
+      <small hidden={!teaching} id="kelime-rule" className="kelime-rule">{t(board.party?'kelimePartyRules':'kelimeRuleHint')}</small>
     </section>
   </div>;
 }

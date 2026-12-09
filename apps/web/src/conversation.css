@@ -167,8 +167,10 @@
  .modern-conversation .chat-log .chat-message { max-width:calc(100% - 80px); }
  .modern-conversation .chat-log .chat-message.mine { max-width:calc(100% - 50px); }
  .modern-conversation .chat-message .message-hover-tools { display:none; }
- .modern-conversation .message-touch-trigger { position:absolute; display:grid; place-items:center; inset:auto auto 0 calc(100% + 4px); width:44px; min-width:44px; height:44px; min-height:44px; color:var(--chat-text,var(--text)); border:1px solid color-mix(in srgb,var(--chat-text,var(--text)) 15%,transparent); border-radius:14px; background:color-mix(in srgb,var(--chat-bg,var(--surface)) 88%,var(--chat-text,var(--text))); }
- .modern-conversation .chat-message.mine .message-touch-trigger { inset-inline:auto calc(100% + 4px); }
+ .modern-conversation .message-touch-trigger { position:absolute; display:grid; place-items:center; inset:auto auto 0 100%; width:44px; min-width:44px; height:44px; min-height:44px; color:var(--chat-text,var(--text)); border:0; border-radius:10px; background:transparent; }
+ .modern-conversation .chat-message.mine .message-touch-trigger { inset-inline:auto 100%; }
+ .modern-conversation .message-touch-trigger svg { width:16px; height:16px; padding:4px; box-sizing:content-box; border-radius:7px; background:color-mix(in srgb,var(--chat-text,var(--text)) 5%,transparent); }
+ .modern-conversation .message-touch-trigger:focus-visible { outline:2px solid var(--accent); outline-offset:-3px; }
  .modern-conversation .chat-log { row-gap:12px; }
  .modern-conversation .chat-message { min-height:44px; align-content:center; }
  .modern-conversation .chat-message.grouped { margin-top:0; }
