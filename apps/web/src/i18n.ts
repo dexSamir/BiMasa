@@ -12,7 +12,10 @@ import { kelimeCopy } from "./kelime-copy";
 
 import {gamePolishCopy} from "./game-polish-copy";
 
+import {redesignCopy} from './redesign-copy';
+
 const copy = {
+  ...redesignCopy,
   profileStatsPrivate:['İstatistikler paylaşılmıyor.','Statistika paylaşılmır.','Statistics are not shared.'],
   cancelReady:['Hazır olmayı iptal et','Hazırlığı ləğv et','Cancel readiness'],
   teachingMode:['Öğretici ipuçları','Öyrədici məsləhətlər','Teaching hints'],

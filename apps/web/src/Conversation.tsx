@@ -1,8 +1,8 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, Fragment, type PointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Ban, ChevronDown, ChevronUp, Ellipsis, Flag, MessageCircle, Palette, Reply, Send, Smile, Zap, X } from 'lucide-react'
+import { Ban, Check, CheckCheck, ChevronDown, ChevronUp, Ellipsis, Flag, MessageCircle, Palette, Reply, Send, Smile, Zap, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { Command, Message, Profile, RoomView } from '@bimasa/shared'
+import type { DirectReceipts, Command, Message, Profile, RoomView } from '@bimasa/shared'
 import { prompts } from '@bimasa/i18n'
 import { challengeById } from '@bimasa/i18n/challenges'
 import { Avatar } from './Avatar'
@@ -37,7 +37,8 @@ export function ReportDialog({ onClose, onReport, error, hint }: { onClose: () =
   </Dialog>
 }
 
-export function Conversation({ recent, player, command, direct, room, promptReply, clearPromptReply, historyRevision = 0, draft, onDraft, visible = true, connected = true, aftergame = false, activity, openProfile }: {
+export function Conversation({ receipts, onReadVisible, recent, player, command, direct, room, promptReply, clearPromptReply, historyRevision = 0, draft, onDraft, visible = true, connected = true, aftergame = false, activity, openProfile }: {
+  receipts?: DirectReceipts; onReadVisible?: () => void;
   recent: Message[]; player: Profile; command: RunCommand; direct?: string; room?: RoomView; promptReply?: number; clearPromptReply?: () => void; historyRevision?: number; draft?: string; onDraft?: (value: string) => void; visible?: boolean; connected?: boolean; aftergame?: boolean; activity?: ReactNode
   openProfile?: (player: Message['author'], anchor: HTMLElement) => void
 }) {
@@ -94,6 +95,12 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
   const messageText = (message: Message) => message.challenge?.choice !== undefined
     ? challengeById[message.challenge.promptId]?.quickAnswers?.[language][message.challenge.choice] ?? message.text
     : message.text
+
+  useEffect(() => {
+    const read=()=>{if(nearBottom.current && document.visibilityState==='visible' && document.hasFocus()) onReadVisible?.()};
+    read(); window.addEventListener('focus',read);document.addEventListener('visibilitychange',read);
+    return()=>{window.removeEventListener('focus',read);document.removeEventListener('visibilitychange',read)};
+  },[onReadVisible,lastId,visible]);
 
   function scrollToLatest() {
     if (log.current) log.current.scrollTop = log.current.scrollHeight
@@ -230,6 +237,7 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
     <div className="chat-log" ref={log} role="log" aria-live="polite" aria-label={t('chat')} onScroll={(event) => {
       const list = event.currentTarget
       nearBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight < 48
+      if(nearBottom.current) onReadVisible?.()
       if (nearBottom.current) setUnread(false)
     }}>
       {(history ?? recent.length >= 40) && <button className="quiet-button history-button" onClick={() => { void loadOlder() }}><ChevronUp size={16}/>{t('olderMessages')}</button>}
@@ -247,7 +255,8 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
             return ok
           } catch { setStatus(t('error')); return false }
         }
-        return <MessageInteraction connected={connected} onReply={() => startReply(message)} onReact={react}
+        const dateBreak=direct && (!previous || new Date(previous.time).toDateString()!==new Date(message.time).toDateString());
+        return <Fragment key={message.id}>{dateBreak && <div className="dm-date"><time dateTime={new Date(message.time).toISOString()}>{new Intl.DateTimeFormat(i18n.language,{day:'numeric',month:'short'}).format(message.time)}</time></div>}<MessageInteraction connected={connected} onReply={() => startReply(message)} onReact={react}
           selectedReactions={reactionList.filter(reaction => message.reactions[reaction].includes(player.id))}
           onReport={mine ? undefined : () => setReport(message)} className={`chat-message ${mine ? 'mine' : ''} ${grouped ? 'grouped' : ''}`} key={message.id} onPointerDown={startSwipe} onPointerMove={moveSwipe}
           onPointerUp={event => finishSwipe(event, message)} onPointerCancel={finishSwipe}
@@ -268,7 +277,8 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
             {message.challenge && (!message.challenge.prediction || message.challenge.id !== quoting?.challenge?.id) &&
               <blockquote>{challengeById[message.challenge.promptId]?.text[language]}</blockquote>}
             {message.challenge?.prediction && <small className="challenge-kicker">{t(message.challenge.prediction.role === 'guess' ? 'challengeGuessLabel' : 'challengePreferenceLabel')}</small>}
-            <p className="message-text"><span className="message-body">{messageText(message)}</span><span className="message-time-space" aria-hidden="true"/><time className="message-time" dateTime={new Date(message.time).toISOString()}>{formatter.format(message.time)}</time></p>
+            <p className="message-text"><span className="message-body">{messageText(message)}</span><span className="message-time-space" aria-hidden="true"/><time className="message-time" dateTime={new Date(message.time).toISOString()}>{formatter.format(message.time)}{direct && mine && <span className="dm-receipt" data-read={Boolean(receipts && receipts.read >= message.time)} role="img" aria-label={t(receipts && receipts.read >= message.time ? 'receiptRead' : receipts && receipts.delivered >= message.time ? 'receiptDelivered' : 'receiptSent')}>
+              {receipts && receipts.delivered >= message.time ? <CheckCheck size={13}/> : <Check size={13}/>}</span>}</time></p>
             {message.challenge && !mine && <div className="challenge-message-actions">
               <button type="button" className="quiet-button challenge-follow-up" onClick={() => {
                 startReply(message)
@@ -279,7 +289,7 @@ export function Conversation({ recent, player, command, direct, room, promptRepl
               {reactionList.map((reaction) => <button key={reaction} aria-pressed={message.reactions[reaction]?.includes(player.id) ?? false} aria-label={`${t('react')} ${reaction}`} disabled={!connected} onClick={() => { void react(reaction) }}>{reaction} {message.reactions[reaction]?.length || ''}</button>)}
             </div>}
           </div>
-        </MessageInteraction>
+        </MessageInteraction></Fragment>
       })}
       {activity}
     </div>

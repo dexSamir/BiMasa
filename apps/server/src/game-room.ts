@@ -204,6 +204,8 @@ export class GameRooms extends Rooms {
       capacity: room.capacity,
       humans: room.players.filter(player=>!player.bot).map(player=>player.id),
       teams: room.mode === "teams",
+      stacking: room.stacking === true,
+      circularSequences: room.circularSequences === true,
       sevenZero: room.game === "renk" && room.sevenZero === true,
       length: room.length ?? (room.game === "goygoy" ? "standard" : "quick"),
       recentSituations: room.recentGoygoySituations,
@@ -324,7 +326,7 @@ export class GameRooms extends Rooms {
     match.version++;
     const after = this.board(room, id)!;
     if (before.turn !== after.turn || action.type === 'play' || after.kind === 'kelime' && action.type !== 'kelime.predict' && !(action.type === 'kelime.jury' && after.party?.jury)) match.turnVersion = match.version;
-    const transfer = after.kind === "renk" && before.kind === "renk" &&
+    const transfer = after.kind === "renk" && before.kind === "renk" && !after.roundResult &&
       (action.type === "chooseSwap" || (action.type === "play" && after.sevenZero && after.top.kind === "number" &&
         (after.top.number === 0 || after.top.number === 7 && !after.swapPending)))
       ? {kind: action.type === "chooseSwap" || after.top.number === 7 ? "swap" as const : "rotate" as const,
@@ -623,7 +625,10 @@ export class GameRooms extends Rooms {
     if (!humans.every(player => votes[player.id] === game)) return;
     if (room.interrupted) room.previousInterruption = {game: room.game, scores: this.board(room, id)?.scores ?? {}};
     room.game = game;
-    if (game !== "renk") delete room.sevenZero;
+    if (game !== "renk") { delete room.sevenZero; delete room.stacking; }
+    else if (room.stacking === undefined) room.stacking=true;
+    if (game !== "okey") delete room.circularSequences;
+    else if(room.circularSequences === undefined) room.circularSequences=true;
     if (game !== "goygoy") delete room.goygoyMode;
     room.capacity = game === "okey" ? 4 : Math.max(humans.length, game === "goygoy" ? goygoyMinPlayers : 2);
     if (game === "kelime") { room.kelime ??= {...defaultKelimeSettings}; room.length="quick"; }

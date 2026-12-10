@@ -46,7 +46,7 @@ export type DailyKelimeView = {date:string; serverNow:number; resetAt:number; st
 export const defaultKelimeSettings: KelimeSettings = {lives:3, turnSeconds:20, difficulty:'mixed'};
 export type QueueOptions = {
   goygoyMode?:'cards'|'writing';
-  sevenZero?: boolean;
+  stacking?: boolean; circularSequences?: boolean; sevenZero?: boolean;
   kelime?: KelimeSettings;
   game: GameId;
   mode: ModeId;
@@ -241,7 +241,7 @@ type GameBase = {
 };
 export type RenkView = GameBase & {
   kind: 'renk';
-  sevenZero?: boolean;
+  stacking?: boolean; circularSequences?: boolean; sevenZero?: boolean;
   teammate?: {player: string; hand: Card[]};
   swapPending?: {actor:string; targets:string[]} | null;
   moves?: TableMove[];
@@ -251,6 +251,7 @@ export type RenkView = GameBase & {
   direction: 1 | -1;
   drawn: string | null;
   penalty: boolean;
+  penaltyCount?: number;
   vulnerable: string | null;
   catchOpensAt?: number;
   declarationUntil?: number;
@@ -272,6 +273,7 @@ export type OkeyWinningHand = {
 };
 export type OkeyView = GameBase & {
   kind: 'okey';
+  circularSequences?: boolean;
   hand: Tile[];
   indicator: Tile;
   joker: Pick<Tile, 'number' | 'color'>;
@@ -378,6 +380,8 @@ export type SessionView = {
   requests: FriendRequest[];
   recent: Friend[];
   unread: Record<string, number>;
+  readReceiptsEnabled?: boolean;
+  directPreviews?: Record<string, Pick<Message, 'text' | 'time'>>;
   mutedDirect?: string[];
   followNotifications?: FollowNotification[];
 };
@@ -403,6 +407,8 @@ export type Command =
   | { type: 'social.notification.read'; notification: string }
   | { type: 'social.like' | 'friend.request' | 'friend.accept' | 'friend.remove' | 'social.block' | 'social.mute' | 'dm.hide' | 'friend.invite'; player: string }
   | { type: 'dm.react'; player: string; message: string; reaction: string }
+  | { type: 'dm.receipts'; enabled: boolean }
+  | { type: 'dm.delivered'; player: string; message: string }
   | { type: 'dm.read'; player: string; message: string }
   | { type: 'dm.mute'; player: string; muted: boolean }
   | { type: 'social.report'; player: string; reason: string; message?: string }
@@ -416,7 +422,8 @@ export type Command =
   | { type: 'dm.send'; player: string; text: string; replyTo?: string }
   | { type: 'analytics'; name: 'landing_visit' | 'game_selected' | 'invitation_shared' | 'pwa_install_accepted' | 'first_match_started' | 'first_match_completed' };
 export type Ack = { ok: true } | { ok: false; error: string };
-export type DirectView = { player: string; messages: Message[] };
+export type DirectReceipts = { delivered: number; read: number };
+export type DirectView = { player: string; messages: Message[]; receipts?: DirectReceipts };
 export type DirectNotice = Pick<Message, 'id' | 'author' | 'text'>;
 export type Invite = { by: string; nickname: string; code: string; roomId: string };
 export type FriendActivity = { player: string; game: GameId; expires: number };

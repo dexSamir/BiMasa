@@ -58,9 +58,10 @@ it('resumes saved legacy hands and historical wording after retiring the old act
   expect(goygoy.project(continued,'a',2).completed).toContain('a')
   expect(playableMemes()).not.toContain(view.hand[0]!.id)
 })
-it('embeds the actual active catalog and unchanged situations in the single local preview gallery',()=>{
+it('embeds the actual active catalog and current approved situations in the single local preview gallery',()=>{
   const html=readFileSync(new URL('../review/index.html',import.meta.url),'utf8')
   const data=JSON.parse(html.match(/<script id="catalog-data" type="application\/json">(.*?)<\/script>/s)![1]!)
   expect(data.memes).toEqual(replacements)
   expect(data.situations.map((card:{id:string})=>card.id)).toEqual(approvedSituations)
+  expect(data.situations).toEqual(situationCatalog.filter(card=>card.status==='approved'))
 })

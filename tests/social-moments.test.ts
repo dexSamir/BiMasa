@@ -268,7 +268,11 @@ describe('verified aftergame challenges', () => {
     act(winner, {type:'finish', id:discard.id});
     expect(view().board?.result?.winners).toEqual([winner, teammate]);
     expect(view().board?.kind === 'okey' && view().board?.result).toBeTruthy();
-    rooms.command(winner, {type:'room.next'});
+    for(const id of [winner,loser,teammate]) rooms.command(id,{type:'room.next'});
+    expect(room.status).toBe('playing');
+    expect(() => rooms.command(loser,{type:'challenge.opt',matchId,participating:true})).toThrow('challenge_unavailable');
+    rooms.command(volunteer,{type:'room.next'});
+    expect(room.status).toBe('aftergame');
     for (const id of [loser, teammate, volunteer]) {
       rooms.command(id, {type:'challenge.opt', matchId, participating:true, volunteer:id === volunteer});
     }

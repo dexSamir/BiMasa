@@ -329,3 +329,6 @@
  .uno-wild-mark i:nth-child(4) { --wild-color:#93b8fb; }
 }
 .renk-flow svg path { stroke-width:9px; }
+.renk-penalty { display:flex; align-items:center; gap:8px 16px; flex-wrap:wrap; border-inline-start:3px solid var(--accent); padding:8px 12px; background:var(--panel); border-radius:8px; }
+.renk-penalty strong { font-variant-numeric:tabular-nums; }
+.renk-penalty small,.renk-penalty span { color:var(--muted); font-size:12px; }

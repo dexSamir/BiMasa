@@ -3,6 +3,7 @@ import {describe, expect, it} from 'vitest';
 import {gameDriver} from '../apps/server/src/game-room';
 import {SocialRooms} from '../apps/server/src/social';
 import {Store} from '../apps/server/src/store';
+import {ordinaryRenkStart} from './renk-fixture';
 import {goygoyFixture as goygoy} from './goygoy-fixture';
 import {createOkeyTiles, okey, type OkeyState} from '../packages/game-okey/src';
 import {renk, type RenkState} from '../packages/game-renk/src';
@@ -10,7 +11,7 @@ import {renk, type RenkState} from '../packages/game-renk/src';
 function completedTable(game: 'renk' | 'okey', capacity: number) {
   const store = new Store();
   const rooms = new SocialRooms(store, Date.now, undefined, {
-    renk:gameDriver(renk), okey:gameDriver(okey), goygoy:gameDriver(goygoy),
+    renk:{...gameDriver(renk),start:ordinaryRenkStart}, okey:gameDriver(okey), goygoy:gameDriver(goygoy),
   });
   const players = Array.from({length:capacity}, (_, index) => {
     const id = randomUUID();

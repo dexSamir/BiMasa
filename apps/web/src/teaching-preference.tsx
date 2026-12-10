@@ -5,7 +5,8 @@ export const teachingPreferenceKey = 'bimasa.teachingHints'
 const changed = 'bimasa:teaching-hints'
 export function teachingEnabled(storage: Pick<Storage,'getItem'>): boolean {
   const preference = storage.getItem(teachingPreferenceKey)
-  return preference === 'on' || preference !== 'off' && storage.getItem('bimasa.okeyGuide') !== 'done'
+  if (preference !== null) return preference === 'on' || preference === 'true'
+  return storage.getItem('bimasa.okeyGuide') !== 'done'
 }
 function subscribe(notify: () => void) {
   window.addEventListener(changed, notify)

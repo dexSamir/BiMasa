@@ -360,6 +360,11 @@ export function RenkBoard({
             </motion.button>)}</div>
         </> : <p role="status">{t('sevenZeroWaiting',{name:room.players.find(seat => seat.id === board.swapPending?.actor)?.nickname})}</p>}
       </section>}
+      {board.penalty && <motion.div className="renk-penalty" role="status" key={`penalty-${board.penaltyCount}`} initial={{opacity:.6,scale:reducedMotion?1:.96}} animate={{opacity:1,scale:1}} transition={{duration:reducedMotion?0:.16}}>
+        <strong>{t('penaltyTotal',{count:board.penaltyCount ?? 4})}</strong>
+        <small>{t('penaltyRespond',{name:room.players.find(seat=>seat.id===board.turn)?.nickname})}</small>
+        {turn && board.playable.length>0 && <span>{t('penaltyStack')}</span>}
+      </motion.div>}
       {notice && <p className="game-receipt" role="status">{t("declarationNotice")}</p>}
       <div className="play-controls uno-controls">
         {board.legal.includes("draw") && <button type="button" className="button secondary thumb-action"
@@ -390,7 +395,7 @@ export function RenkBoard({
             disabled={moveBusy}
             onClick={() => action({ type: "accept" })}
           >
-            {t("acceptPenalty")}
+            {board.penaltyCount ? t("penaltyDraw",{count:board.penaltyCount}) : t("acceptPenalty")}
           </button>
         )}
         {board.legal.includes("challenge") && (

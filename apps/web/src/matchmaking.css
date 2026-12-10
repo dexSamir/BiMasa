@@ -133,3 +133,25 @@
 .house-rule-option>span { display:grid; gap:3px; text-align:start; }
 .house-rule-option strong { font-size:13px; }
 .house-rule-option small { font-size:11px; line-height:1.5; }
+
+/* A compact invitation to a table; rules stay one level behind the fast path. */
+.game-launch { gap:16px; }
+.launch-preview { display:grid; grid-template-columns:minmax(0,1fr) 120px; align-items:center; gap:12px; padding:18px; border-radius:16px; background:var(--panel); border:1px solid var(--border); }
+.launch-preview h2 { font-size:26px; line-height:1.2; margin:6px 0; letter-spacing:-.035em; }
+.launch-preview small { color:var(--muted); font-size:10px; letter-spacing:.08em; font-weight:750; }
+.launch-preview p { font-size:13px; line-height:1.55; margin:0; color:var(--muted); text-wrap:balance; }
+.launch-preview > img { width:120px; height:90px; object-fit:contain; }
+.launch-seats { display:flex; gap:4px; align-items:center; grid-column:1/-1; flex-wrap:wrap; border-top:1px solid var(--border); padding-top:12px; }
+.launch-seats > span { width:25px; height:28px; border-radius:8px; background:var(--surface); display:grid; place-items:center; color:var(--accent); }
+.launch-seats small { margin-inline-start:auto; font-size:11px; letter-spacing:0; }
+.launch-advanced-toggle { display:flex; gap:8px; width:100%; min-height:44px; justify-content:flex-start; border-top:1px solid var(--border); padding-top:12px; }
+.launch-advanced-toggle > svg:last-child { margin-inline-start:auto; }
+.launch-advanced { padding:0 2px 12px; }
+.launch-ready { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:12px; }
+.launch-ready svg { flex:none; color:var(--accent); }
+.game-launch .matchmaking-submit { position:sticky; bottom:0; box-shadow:0 0 0 8px var(--surface); z-index:1; }
+.house-rule-option small { display:block; font-size:12px; color:var(--muted); line-height:1.5; margin-top:5px; }
+@media(min-width:681px) { .matchmaking-dialog:has(.game-launch) { width:min(100% - 40px,560px); } }
+@media(max-width:520px) { .game-launch .matchmaking-submit { bottom:env(safe-area-inset-bottom,0px); } .launch-preview { padding:14px; } }
+.launch-mode { position:relative; }
+.launch-mode-indicator { position:absolute; bottom:2px; width:16px; height:2px; border-radius:2px; background:var(--accent); }

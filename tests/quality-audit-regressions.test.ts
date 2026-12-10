@@ -18,7 +18,7 @@ function fixture(game:'goygoy'|'kelime') {
  rooms.command(ids[0]!,{type:'room.start'});for(const id of ids)rooms.command(id,{type:'room.ready'});
  const action=(id:string,action:GameAction)=>rooms.command(id,{type:'game.action',roomId:room.id,version:room.match!.version,actionId:randomUUID(),action});
  function restrict(id:string){rooms.riskVerification=true;store.data.moderationActions.push(...[0,1].map(()=>({report:randomUUID(),player:id,action:'suspend',time:now-1})));}
- return {store,rooms,room,ids,action,restrict,advance(ms:number){now+=ms;}};
+ return {store,rooms,room,ids,action,restrict,advance(ms:number){now+=ms;},get now(){return now;}};
 }
 
 it('applies repeat-offender verification to captions and unrecognized jury text, preserving catalog answers',()=>{
@@ -44,6 +44,11 @@ it('deduplicates caption reports within a match without suppressing new-match re
   for(const id of f.ids)f.action(id,{type:'goygoy.favorite',entry:state().entries.find(e=>e.owner!==id)!.id});
   if(round<3){f.advance(5000);for(const id of f.ids)f.action(id,{type:'goygoy.ready'});submit('Later');}
  }
+ expect(f.room.status).toBe('playing');expect(state().result).not.toBeNull();
+ expect(()=>f.rooms.command(reporter,{type:'room.rematch'})).toThrow('rematch_unavailable');
+ f.advance(f.rooms.view(f.room,reporter).resultReadyAt!-f.now);
+ for(const id of f.ids)f.action(id,{type:'goygoy.ready'});
+ f.rooms.tick();expect(f.room.status).toBe('aftergame');
  for(const id of f.ids)f.rooms.command(id,{type:'room.rematch'});
  expect(f.room.matchId).not.toBe(firstMatch);submit('New match');
  expect(f.rooms.command(reporter,{type:'goygoy.report',card})).toBe(true);

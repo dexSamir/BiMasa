@@ -1,3 +1,4 @@
+import {motion, useReducedMotion} from 'motion/react'
 import {serverConfiguration} from './api'
 import {TeachingPreference} from './teaching-preference'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type MouseEvent, type FormEvent, type ReactNode } from 'react'
@@ -8,7 +9,7 @@ import { useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import { ChallengeAccept } from './ChallengeAccept'
 import { Avatar } from './Avatar'
 import { GoogleMark } from './GoogleMark'
-import { FriendsPanel } from './FriendsPanel'
+const FriendsPanel=lazy(()=>import('./FriendsPanel').then(module=>({default:module.FriendsPanel})))
 import { Dialog } from './Dialog'
 import { clearRoomInvitation, readRoomInvitation, rememberRoomInvitation } from './room-invite'
 import { BrowserMessageSetting, useDirectAlerts } from './DirectNotification'
@@ -70,6 +71,7 @@ function ProfileForm({ profile, busy, save, google, link, wakeSetting, error }: 
 }
 
 export function App() {
+  const reducedMotion=useReducedMotion()
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const location = useLocation()
@@ -105,7 +107,7 @@ export function App() {
   const [feedbackSent, setFeedbackSent] = useState(false)
   const [google, setGoogle] = useState(false)
   const visited = useRef(false)
-  const { session, connected, connection, rtt, expired, transportLoadFailed, direct, directNotice, invite, setInvite, clockOffset, lobby, friendActivity, setFriendActivity } = useConnection(profile)
+  const { session, connected, connection, rtt, expired, transportLoadFailed, direct, directReceipts, directNotice, invite, setInvite, clockOffset, lobby, friendActivity, setFriendActivity } = useConnection(profile)
   const room = session?.room
   const [discoveryLoaded,setDiscoveryLoaded]=useState(false)
   useEffect(()=>{if(room?.practice)setDiscoveryLoaded(true)},[room?.practice])
@@ -493,7 +495,7 @@ export function App() {
 
   async function findNew() {
     if (!room) return
-    const options: QueueOptions = { game: room.game, mode: room.mode, capacity: room.capacity, goygoyMode:room.goygoyMode, sevenZero:room.sevenZero, kelime:room.kelime, chat: room.chat, challenges: room.challenges, language: room.language, length: room.length, beginner: room.beginner }
+    const options: QueueOptions = { game: room.game, mode: room.mode, capacity: room.capacity, goygoyMode:room.goygoyMode, stacking:room.stacking,circularSequences:room.circularSequences,sevenZero:room.sevenZero, kelime:room.kelime, chat: room.chat, challenges: room.challenges, language: room.language, length: room.length, beginner: room.beginner }
     if (await sendCommand({ type: 'room.leave' }).then(({ ok }) => ok)) {
       await send({ type: 'queue.join', ...options })
     }
@@ -677,9 +679,9 @@ export function App() {
           {google && <button type="button" className="button secondary full-width" disabled={!adult || busy} onClick={() => { void useGoogle(false) }}><GoogleMark/>{t('googleSignIn')}</button>}
         </form>}
         {modal.kind === 'chooser' && <div className="form-stack chooser">
-          {gameIds.filter(game => !modal.beginner || game !== 'goygoy').map((game) => <button className="setup-summary" key={game} disabled={game === "goygoy" && goygoyAvailable === false} onClick={() => setup(game, modal.method, modal.beginner)}>
+          {gameIds.filter(game => !modal.beginner || game !== 'goygoy').map((game) => <motion.button initial={{opacity:0,x:reducedMotion?0:-6}} animate={{opacity:1,x:0}} transition={{duration:reducedMotion?0:.16}} whileTap={reducedMotion?undefined:{scale:.99}} className="setup-summary" key={game} disabled={game === "goygoy" && goygoyAvailable === false} onClick={() => setup(game, modal.method, modal.beginner)}>
             <img src={`/art/${game}.svg`} alt="" width="112" height="70"/><span><strong>{t(game)}</strong><small>{t(game === "goygoy" && goygoyAvailable === false ? "goygoy_deck" : `${game}Players`)}</small></span><ArrowRight size={19}/>
-          </button>)}
+          </motion.button>)}
         </div>}
         {modal.kind === 'setup' && <GameSetup goygoyDeckSize={goygoyDeckSize} game={modal.game} method={modal.method} language={language} defaults={modal.method === 'quick' ? { ...quickOptions(modal.game, language), ...(modal.beginner && { beginner:true }) } : undefined} onStart={start} busy={busy || !connected}/>}
         {modal.kind === 'join' && modal.directChallenge && modal.code && modal.inviteRoom && <ChallengeAccept
@@ -708,11 +710,16 @@ export function App() {
               <button className="quiet-button" onClick={() => { void send({type:'room.join',code:currentInvite.code,inviteRoom:currentInvite.roomId}).then(ok=>{if(ok) setInvite(null)}) }}>{t('acceptInvite')}</button>
               <button className="quiet-button" onClick={()=>setInvite(null)}>{t('surveySkip')}</button>
             </section>}
-            <FriendsPanel session={session} selected={modal.kind === 'direct' ? modal.player.id : undefined} command={send} openDirect={(player) => show({ kind: 'direct', player })} openProfile={(player) => show({ kind: 'contact', player })}/>
+            <Suspense fallback={<p role="status">{t('loading')}</p>}><FriendsPanel session={session} selected={modal.kind === 'direct' ? modal.player.id : undefined} command={send} openDirect={(player) => show({ kind: 'direct', player })} openProfile={(player) => show({ kind: 'contact', player })}/></Suspense>
+            <details className="social-secondary"><summary>{t('socialConnections')}</summary>
             <FollowInbox notices={session?.followNotifications} command={send} openProfile={player => show({kind:'contact', player})}/>
             {session && <FollowingList viewer={session.profile.id}
               revision={session.followNotifications?.filter(notice => notice.following).map(notice => notice.id).join(',') ?? ''}
               openProfile={player => show({kind:'contact', player})}/>}
+            </details>
+            <details className="social-settings"><summary>{t('socialSettings')}</summary>
+            <label className="checkbox-row"><input type="checkbox" checked={session?.readReceiptsEnabled !== false} disabled={busy || !connected} onChange={event=>{void send({type:'dm.receipts',enabled:event.currentTarget.checked})}}/>{t('readReceiptSetting')}</label>
+            <p className="muted">{t('readReceiptDescription')}</p>
             <div className="browser-message-setting">
               <label className="checkbox-row">
                 <input type="checkbox" checked={session?.friendActivityEnabled === true} disabled={busy || !connected}
@@ -726,10 +733,11 @@ export function App() {
             </div>
             {session && <LiveTablePreference key={session.profile.id} player={session.profile.id}/>}
             <BrowserMessageSetting/>
+            </details>
           </aside>
           <section className="social-thread" aria-label={t('directMessage')} tabIndex={-1} ref={modal.kind === 'direct' ? socialFocus : undefined}>
             {modal.kind === 'direct' && current && directFriend ? <Suspense fallback={<p role="status">{t('loading')}</p>}>
-              <DirectConversation key={modal.player.id} player={current} friend={directFriend} incoming={direct[modal.player.id]} connected={connected} command={send} onBack={() => show({ kind: 'friends' })}
+              <DirectConversation key={modal.player.id} player={current} friend={directFriend} incoming={direct[modal.player.id]} receiptUpdate={directReceipts[modal.player.id]} receiptsEnabled={session?.readReceiptsEnabled} connected={connected} command={send} onBack={() => show({ kind: 'friends' })}
                 openProfile={() => show({kind:'contact', player:modal.player})}
                 muted={Boolean(session?.mutedDirect?.includes(modal.player.id))} busy={busy} unread={session?.unread[modal.player.id] ?? 0}
                 draft={drafts[modal.player.id] ?? ''} onDraft={(value) => { const id = modal.player.id; setDrafts(previous => ({...previous, [id]:value})) }}/>
@@ -742,7 +750,7 @@ export function App() {
         </div>}
         {modal.kind === 'rules' && <div className="form-stack rules-copy">{gameIds.map(game =>
           <section key={game}><img src={`/art/${game}.svg`} width="54" height="40" alt=""/>
-            <div><h3>{t(game)}</h3><p>{t(`${game}Rules`)}</p></div></section>)}</div>}
+            <div><h3>{t(game)}</h3><p>{t(`${game}Rules`)}</p>{game==='renk' && <p>{t(room?.game==='renk' && room.board?.kind==='renk' && !room.board.stacking ? 'stackingOff' : 'stackingDescription')}</p>}{game==='okey' && <p>{t(room?.game==='okey' && room.board?.kind==='okey' && !room.board.circularSequences ? 'circularTraditional' : 'circularDescription')}</p>}</div></section>)}</div>}
         {errorMessage && <p className="form-error" role="alert">{errorMessage}</p>}
       </Dialog>}
     </>

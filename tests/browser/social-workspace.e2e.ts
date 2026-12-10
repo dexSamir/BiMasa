@@ -44,7 +44,7 @@ test('an opponent avatar opens a compact profile while the turn timer keeps runn
     await openPeer.click()
     const peerProfile = owner.page.getByRole('dialog', { name:"Profile Opponent's profile" })
     await expect(peerProfile.getByText(details.bio)).toBeVisible()
-    await expect(peerProfile.getByText('No recorded results yet.')).toBeVisible()
+    await expect(peerProfile.locator('.profile-stats-empty > p').filter({hasText:'No recorded results yet.'})).toBeVisible()
     expect((await peerProfile.boundingBox())!.y).toBeGreaterThan(140)
     await expect.poll(async () => {
       const box = await peerProfile.boundingBox()
@@ -65,7 +65,7 @@ test('an opponent avatar opens a compact profile while the turn timer keeps runn
     expect(await peer.wire.command({ type:'dm.send', player:ownerId, text:'One more round?' })).toEqual({ ok:true })
     await peerProfile.getByRole('button', { name:'Open conversation with Profile Opponent' }).click()
     const direct = owner.page.getByRole('dialog', { name:'Direct message' })
-    await expect(direct.getByText('One more round?')).toBeVisible()
+    await expect(direct.getByRole('log').getByText('One more round?',{exact:true})).toBeVisible()
     expect(owner.wire.view.room?.deadline).toBe(initial.deadline)
   } finally {
     for (const { wire, context } of [owner, peer]) { wire.close(); await context.close() }

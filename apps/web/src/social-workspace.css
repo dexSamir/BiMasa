@@ -89,3 +89,26 @@
   .direct-header { animation: direct-appear 140ms ease-out; }
   @keyframes direct-appear { from { opacity: .3; transform: translateX(6px); } to { opacity: 1; transform: translateX(0); } }
 }
+
+.social-columns { grid-template-columns:minmax(240px,.65fr) minmax(0,1.35fr); }
+.social-front { padding-inline-end:16px; }
+.social-search { display:flex; align-items:center; gap:8px; padding:0 10px; min-height:44px; background:var(--bg); border:1px solid var(--field-border); border-radius:12px; color:var(--muted); }
+.social-search input { width:100%; min-width:0; border:0; background:transparent; padding:10px 0; color:var(--text); font-size:13px; }
+.social-search:focus-within { outline:2px solid var(--accent); outline-offset:2px; }
+.friend-thread-open small { display:block; max-width:220px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.thread-meta { display:grid; gap:6px; justify-items:end; flex:none; font-size:11px; color:var(--muted); }
+.thread-meta .unread { color:var(--on-accent); background:var(--accent); }
+.social-settings,.social-secondary { margin-top:12px; border-top:1px solid var(--border); font-size:12px; }
+.social-settings > summary,.social-secondary > summary { cursor:pointer; padding:12px 2px; min-height:44px; color:var(--muted); }
+.social-settings .checkbox-row { font-size:13px; }
+.social-settings > p { font-size:12px; }
+.direct-context-actions + .modern-conversation { min-height:0; }
+.social-workspace .safety-explanation { display:none; }
+.direct-conversation .message-time { display:inline-flex; align-items:center; gap:4px; }
+.dm-receipt { display:inline-flex; color:var(--muted); }
+.dm-receipt[data-read=true] { color:var(--accent); }
+.dm-date { display:flex; justify-content:center; margin:14px 0; font-size:11px; color:var(--muted); }
+.dm-date time { background:var(--surface); border-radius:20px; padding:4px 10px; }
+@media(min-width:681px) { .direct-header > .icon-button:first-child { display:none; } }
+@media(max-width:680px) { .social-columns { display:flex; } .social-front { padding-inline:0; } .social-search { position:sticky; top:0; z-index:1; } }
+.direct-conversation .mine .message-time-space { width:5.6em; }

@@ -28,9 +28,9 @@ describe('Seven-O', () => {
   expect(after.hands.flat().length+after.discards.length).toBe(before.hands.flat().length+before.discards.length);
   expect(after.turn).toBe((direction+3)%3);
  });
- it.each([0,7])('transfers an empty final hand before awarding victory for %s',number => {
+ it.each([0,7])('awards final %s to its player without transferring an empty hand',number => {
   const before=state(number,['a','b']); before.hands[0]=[card(number)];
-  const after=play(before); expect(after.result?.winners).toEqual(['b']);
+  const after=play(before); expect(after.result?.winners).toEqual(['a']);expect(after.hands[1]).toEqual(before.hands[1]);
  });
  it('resolves timeout and bot target deterministically using public counts', () => {
   const before=state(7); before.hands[1].push(card(5)); const pending=play(before);
@@ -57,9 +57,9 @@ it.each([0,7])('does not activate Seven-O when disabled for %s',number=>{
  expect(after.hands[1]).toEqual(before.hands[1]);expect(after.hands[2]).toEqual(before.hands[2]);expect(after.swapPending).toBeNull();
 });
 
-it('does not finish a multiplayer final seven until the empty hand has a chosen recipient',()=>{
- const before=state(7);before.hands[0]=[card(7)];const pending=play(before);
- expect(pending.result).toBeNull();expect(pending.swapPending).toBe(0);
- const after=renk.apply(pending,'a',{type:'chooseSwap',player:'c'},random);
- expect(after.result?.winners).toEqual(['c']);expect(after.hands[0]).toEqual(before.hands[2]);
+it('finishes a multiplayer final seven without a target or pending effects',()=>{
+ const before=state(7);before.hands[0]=[card(7)];const after=play(before);
+ expect(after.result?.winners).toEqual(['a']);expect(after.swapPending).toBeNull();
+ expect(()=>renk.apply(after,'a',{type:'chooseSwap',player:'c'},random)).toThrow('round_over');
+ expect(after.hands[2]).toEqual(before.hands[2]);
 });

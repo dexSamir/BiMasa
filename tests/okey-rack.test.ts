@@ -90,3 +90,13 @@ test('practice suggestions use a true joker as a wildcard and keep the false jok
   expect(groups).toHaveLength(1)
   expect(groups[0].map(piece => piece.id)).toEqual(['red11', 'wild', 'red13'])
 })
+
+test('sorting and suggestions share the circular rule without losing tile identities',()=>{
+ for(const color of ['red','yellow','blue','black'] as const){
+  const hand=[tile('thirteen',13,color),tile('one',1,color),tile('two',2,color)];
+  const joker={color:'black',number:8} as const;
+  expect(okeyPracticeGroups(hand,joker,false)).toEqual([]);
+  expect(okeyPracticeGroups(hand,joker,true).flat().map(t=>t.id)).toEqual(['thirteen','one','two']);
+  expect(arrangeRack(hand,joker,'sets',true).filter(Boolean)).toEqual(['thirteen','one','two']);
+ }
+});

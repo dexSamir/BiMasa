@@ -134,6 +134,7 @@ function deleteProfile(store:Store, player:string) {
     data.deletedProviderUsers[providerMarker(provider)] = true;
     delete data.authUsers[provider];
   }
+  delete data.dmReceiptsDisabled?.[player];
   store.clearRequests(player);
   store.clearFollows(player);
   for (const entries of [data.friends,data.recent,data.blocks]) {
@@ -141,7 +142,7 @@ function deleteProfile(store:Store, player:string) {
     for (const [id, values] of Object.entries(entries)) entries[id] = values.filter(value => value !== player);
   }
   for (const key of Object.keys(data.dm)) if (key.split(':').includes(player)) delete data.dm[key];
-  for (const cursors of [data.dmRead, data.dmHidden, data.dmMuted ?? {}]) {
+  for (const cursors of [data.dmRead, data.dmHidden, data.dmMuted ?? {}, data.dmDelivered ?? {}, data.dmReadReceipts ?? {}]) {
     for (const key of Object.keys(cursors)) if (key.split(':').includes(player)) delete cursors[key];
   }
   // Reports, bans and attributed evidence retain their existing operational purpose.

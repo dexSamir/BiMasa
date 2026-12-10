@@ -14,6 +14,8 @@ const color = z.enum(['red', 'yellow', 'green', 'blue']);
 const challengeAnswer = {type: z.literal('challenge.answer'), matchId: sid, challengeId: sid};
 const options = {
   goygoyMode:z.enum(['cards','writing']).optional(),
+  stacking: z.boolean().optional(),
+  circularSequences: z.boolean().optional(),
   sevenZero: z.boolean().optional(),
   game: z.enum(gameIds),
   mode: z.enum(['duel', 'trio', 'classic', 'teams']),
@@ -67,6 +69,8 @@ export const commandSchema = z.union([
   z.object({type: z.literal('social.notification.read'), notification: sid}),
   z.object({type: z.enum(['social.like', 'friend.request', 'friend.accept', 'friend.remove', 'social.block', 'social.mute', 'dm.hide', 'friend.invite', 'revenge.nominate']), player: sid}),
   z.object({type: z.literal('dm.react'), player: sid, message: sid, reaction: z.enum(['👏', '💚', '😄', '✨'])}),
+  z.object({type: z.literal('dm.receipts'), enabled:z.boolean()}),
+  z.object({type: z.literal('dm.delivered'), player:sid, message:sid}),
   z.object({type: z.literal('dm.read'), player: sid, message: sid}),
   z.object({type: z.literal('dm.mute'), player: sid, muted: z.boolean()}),
   z.object({type: z.literal('social.report'), player: sid, reason: z.enum(['harassment', 'spam', 'underage', 'other']), message: sid.optional()}),

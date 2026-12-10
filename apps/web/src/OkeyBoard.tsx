@@ -175,7 +175,7 @@ function loadRack(key: string, board: OkeyView): Rack {
     const value = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null')
     if (value?.key === key && Array.isArray(value?.slots)) return migrateRack(value.slots)
   } catch { /* An unavailable browser store does not prevent arranging tiles. */ }
-  return initialRack(board.hand, board.joker)
+  return initialRack(board.hand, board.joker, board.circularSequences === true)
 }
 
 export function OkeyBoard({ board, room, player, action, busy, seats }: {
@@ -213,12 +213,13 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
 
   function closeGuide() {
     setGuide(null)
+    setManualGuide(false)
     localStorage.setItem(guidePreference, 'done')
   }
 
   function suggestGroups() {
     const groups = new Map<string, number>()
-    okeyPracticeGroups(board.hand, board.joker).forEach((group, index) => {
+    okeyPracticeGroups(board.hand, board.joker, board.circularSequences === true).forEach((group, index) => {
       for (const tile of group) groups.set(tile.id, index + 1)
     })
     setSuggestions({ hand, groups })
@@ -242,9 +243,9 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
   const canFinish = !shownPending && !busy && board.legal.includes('finish')
   const finishTiles = board.hand.filter(tile => tile.id !== current)
   const numberedIndicator = {id:board.indicator.id, color:board.indicator.color!, number:board.indicator.number!}
-  const finishValid = Boolean(current && groupOkeyHand(finishTiles.map(tile => tile.color === null ? {id:tile.id,color:null,number:null} : {id:tile.id,color:tile.color,number:tile.number!}), numberedIndicator))
+  const finishValid = Boolean(current && groupOkeyHand(finishTiles.map(tile => tile.color === null ? {id:tile.id,color:null,number:null} : {id:tile.id,color:tile.color,number:tile.number!}), numberedIndicator, board.circularSequences === true))
   const grouped = current && board.hand.length === 15 && !finishValid
-    ? suggestOkeyGroups(finishTiles, {color:board.joker.color!, number:board.joker.number!}).filter(group => group.length >= 3) : []
+    ? suggestOkeyGroups(finishTiles, {color:board.joker.color!, number:board.joker.number!}, board.circularSequences === true).filter(group => group.length >= 3) : []
   const groupedIds = new Set(grouped.flat().map(tile => tile.id))
   const leftovers = finishTiles.filter(tile => !groupedIds.has(tile.id))
   const previous = board.discards[board.takingFrom]?.at(-1)
@@ -444,7 +445,7 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
     dragSize.current = box && { width: box.width, height: box.height }
     setDrag(id)
   }} onDragMove={previewDrag} onDragOver={previewDrag} onDragEnd={onDragEnd} onDragCancel={clearDrag} accessibility={{
-    screenReaderInstructions: { draggable: t('okeyRackHelp') },
+    screenReaderInstructions: { draggable: teaching ? t('okeyRackHelp') : '' },
     announcements: {
       onDragStart: () => t('okeyTileLifted'),
       onDragOver: () => undefined,
@@ -493,14 +494,14 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
     {canDiscard && teaching && <section className="okey-finish-help" aria-live="polite">
       <p>{t(!current ? 'okeyChooseFinishTile' : finishValid ? 'okeyFinishReady' : 'okeyFinishIncomplete',{count:leftovers.length})}</p>
       {current && !finishValid && <details><summary>{t('okeyWhyNot')}</summary>
-        <p>{t('okeyFinishRules')}</p><p>{t('okeyFalseJokerRule',{color:t(board.joker.color!),number:board.joker.number})}</p>
+        <p>{t(board.circularSequences ? 'circularFinishRules' : 'okeyFinishRules')}</p><p>{t('okeyFalseJokerRule',{color:t(board.joker.color!),number:board.joker.number})}</p>
         <small>{t('okeyUngrouped')}</small><div className="okey-leftovers">{leftovers.map(tile => <TileView key={tile.id} tile={tile} joker={board.joker}/>)}</div>
       </details>}
     </section>}
     <div className="okey-rack-tools hand-heading">
       <h3>{t('yourRack')} <span className="piece-total">{board.hand.length}</span></h3>
       <div className="rack-tools">
-        <button type="button" className="quiet-button" disabled={Boolean(shownPending)} onClick={() => updateRack(arrangeRack(board.hand, board.joker, 'sets'))}>{t('okeyArrangeSets')}</button>
+        <button type="button" className="quiet-button" disabled={Boolean(shownPending)} onClick={() => updateRack(arrangeRack(board.hand, board.joker, 'sets', board.circularSequences === true))}>{t('okeyArrangeSets')}</button>
         <button type="button" className="quiet-button" disabled={Boolean(shownPending)} onClick={() => updateRack(arrangeRack(board.hand, board.joker, 'pairs'))}>{t('okeyArrangePairs')}</button>
         {undo?.hand === hand && <button type="button" className="icon-button" aria-label={t('undoRack')} title={t('undoRack')}
           disabled={Boolean(shownPending)} onClick={() => updateRack(undo.slots, false)}><Undo2 size={17}/></button>}
@@ -563,9 +564,9 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
       {board.legal.includes('indicator') && <button type="button" className="button secondary" disabled={busy} onClick={() => action({ type: 'indicator' })}>{t('showIndicator')}</button>}
     </div>
     <div className="actions okey-practice-tools">
-        <button type="button" className="quiet-button" disabled={Boolean(shownPending)} onClick={() => updateRack(initialRack(board.hand, board.joker))}>{t('okeyAutoArrange')}</button>
+        <button type="button" className="quiet-button" disabled={Boolean(shownPending)} onClick={() => updateRack(initialRack(board.hand, board.joker, board.circularSequences === true))}>{t('okeyAutoArrange')}</button>
       {assisted && <button type="button" className="quiet-button" disabled={Boolean(shownPending)} onClick={suggestGroups}>{t('okeySuggestGroups')}</button>}
-      {!teaching && canDiscard && <details className="okey-finish-help"><summary>{t('okeyWhyNot')}</summary><p>{t('okeyFinishRules')}</p><p>{t('okeyFalseJokerRule',{color:t(board.joker.color!),number:board.joker.number})}</p></details>}
+      {!teaching && canDiscard && <details className="okey-finish-help"><summary>{t('okeyWhyNot')}</summary><p>{t(board.circularSequences ? 'circularFinishRules' : 'okeyFinishRules')}</p><p>{t('okeyFalseJokerRule',{color:t(board.joker.color!),number:board.joker.number})}</p></details>}
       {!guideStep && <button type="button" className="quiet-button" onClick={() => { setManualGuide(true); setGuide(0) }}>{t('okeyGuideReplay')}</button>}
     </div>
     {groups && <p role="status" className="okey-turn-help muted">{t(groups.size ? 'okeyGroupsFound' : 'okeyNoGroups')}</p>}

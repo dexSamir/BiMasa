@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Archive, Bell, BellOff, UserRoundMinus, Ellipsis } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { DirectView, Friend, Message, Profile } from "@bimasa/shared";
@@ -19,7 +19,11 @@ export default function DirectConversation({
   draft,
   onDraft,
   openProfile,
+  receiptsEnabled,
+  receiptUpdate,
 }: {
+  receiptUpdate?: DirectView['receipts'];
+  receiptsEnabled?: boolean;
   player: Profile;
   friend: Friend;
   incoming?: DirectView;
@@ -35,8 +39,11 @@ export default function DirectConversation({
 }) {
   const { t } = useTranslation();
   const live = useRef(incoming);
+  const run=useRef(command);
+  useEffect(()=>{run.current=command},[command]);
   const [page, setPage] = useState<{
     messages: Message[];
+    receipts?: DirectView['receipts'];
     atRequest?: DirectView;
   } | null>(null);
   const [error, setError] = useState(false);
@@ -70,8 +77,10 @@ export default function DirectConversation({
     void fetch("/api/dm/" + encodeURIComponent(id), { signal: aborter.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error("error");
-        const result = (await response.json()) as { messages: Message[] };
-        setPage({ messages: result.messages, atRequest });
+        const result = (await response.json()) as DirectView;
+        setPage({ messages: result.messages, receipts:result.receipts, atRequest });
+        const last=result.messages.at(-1);
+        if(last) void run.current({type:'dm.delivered',player:id,message:last.id});
       })
       .catch(() => {
         if (!aborter.signal.aborted) setError(true);
@@ -79,22 +88,26 @@ export default function DirectConversation({
     return () => aborter.abort();
   }, [connected, id]);
 
-  useEffect(() => {
-    if (!connected || !messageId || error || !unread) return;
-    const message = messageId;
-    function readVisibleThread() {
-      if (document.visibilityState === "visible" && document.hasFocus()) {
-        void command({ type: "dm.read", player: id, message });
-      }
-    }
-    readVisibleThread();
-    window.addEventListener("focus", readVisibleThread);
-    document.addEventListener("visibilitychange", readVisibleThread);
-    return () => {
-      window.removeEventListener("focus", readVisibleThread);
-      document.removeEventListener("visibilitychange", readVisibleThread);
-    };
-  }, [command, connected, error, id, messageId, unread]);
+  const receipts=receiptUpdate ?? (incoming && incoming !== page?.atRequest ? incoming.receipts : page?.receipts);
+  const readState=useRef({connected,messageId,error,unread});
+  useEffect(()=>{readState.current={connected,messageId,error,unread}},[connected,messageId,error,unread]);
+  const readTimer=useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(()=>()=>{if(readTimer.current)clearTimeout(readTimer.current)},[]);
+  const readVisibleThread=useCallback(()=>{
+    if(readTimer.current) return;
+    readTimer.current=setTimeout(()=>{
+      readTimer.current=undefined;
+      const current=readState.current;
+      const log=viewportPanel.current?.querySelector('.chat-log');
+      const workspace=viewportPanel.current?.closest('dialog');
+      if(workspace && [...document.querySelectorAll('dialog[open]')].at(-1)!==workspace) return;
+      if(current.connected && current.messageId && !current.error && current.unread &&
+        document.visibilityState==='visible' && document.hasFocus() && log &&
+        log.scrollHeight-log.scrollTop-log.clientHeight<48)
+        void run.current({type:'dm.read',player:id,message:current.messageId});
+    },250);
+  },[id]);
+  useEffect(()=>{readVisibleThread()},[connected,error,messageId,unread,readVisibleThread]);
 
   return (
     <div className="direct-conversation" ref={viewportPanel}>
@@ -119,6 +132,8 @@ export default function DirectConversation({
       ) : (
         <Conversation
           recent={messages}
+          receipts={receipts && receiptsEnabled !== false ? receipts : receipts && {...receipts,read:0}}
+          onReadVisible={readVisibleThread}
           connected={connected}
           player={player}
           direct={id}

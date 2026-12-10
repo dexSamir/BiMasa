@@ -417,7 +417,7 @@ export async function createServer(options: ServerOptions) {
           const mutating = observe && performance.now();
           const result = rooms.command(id, command);
           measure('mutation', mutating);
-          if (result === false && ['dm.read', 'social.follow', 'social.unfollow', 'social.notification.read', 'goygoy.report'].includes(command.type)) return;
+          if (result === false && ['dm.read', 'dm.delivered', 'social.follow', 'social.unfollow', 'social.notification.read', 'goygoy.report'].includes(command.type)) return;
           const currentRoom = rooms.roomFor(id);
           for (const player of currentRoom?.players ?? []) cohort.add(player.id);
           if (command.type === 'room.spectators' && currentRoom) {
@@ -444,6 +444,15 @@ export async function createServer(options: ServerOptions) {
             const jobs=push.prepare(to,id,'invites',`invite:${id}:${to}:${Math.floor(now()/60_000)}`);
             if(jobs.length) void serialize(async()=>{await persist();push.deliver(jobs)}).catch(()=>{});
           }
+          if(command.type==='dm.receipts') {
+            for(const peer of rooms.session(id).friends) for(const [viewer,other] of [[id,peer.id],[peer.id,id]]) {
+              for(const socketId of clients.get(viewer) ?? []) activeSocket(socketId)?.emit('dmReceipt',{player:other,receipts:rooms.directReceipts(viewer,other)});
+            }
+          }
+          if(command.type==='dm.read' || command.type==='dm.delivered') {
+            for(const [viewer,other] of [[id,command.player],[command.player,id]])
+              for(const socketId of clients.get(viewer) ?? []) activeSocket(socketId)?.emit('dmReceipt',{player:other,receipts:rooms.directReceipts(viewer,other)});
+          }
           if (command.type === 'dm.send' || command.type === 'dm.hide' || command.type === 'dm.react') {
             const peer = command.player;
             for (const [viewer, other] of [[id, peer], [peer, id]]) {
@@ -461,7 +470,7 @@ export async function createServer(options: ServerOptions) {
                 : undefined;
               for (const socketId of clients.get(viewer!) ?? []) {
                 const recipient = activeSocket(socketId);
-                recipient?.emit('dm', {player: other, messages});
+                recipient?.emit('dm', {player: other, messages, receipts:rooms.directReceipts(viewer!,other!)});
                 if (notice) recipient?.emit('dmNotice', notice);
               }
             }
@@ -922,7 +931,7 @@ export async function createServer(options: ServerOptions) {
     try {
       return await serialize(async () => {
         if (!profileFor(request.cookies[sessionCookie])) return reply.code(401).send({error:'unauthorized'});
-        return page(rooms.direct(profile.id, request.params.player), request.query.before);
+        return {...page(rooms.direct(profile.id, request.params.player), request.query.before), receipts:rooms.directReceipts(profile.id,request.params.player)};
       });
     } catch {
       return reply.code(403).send({error: 'friend_required'});

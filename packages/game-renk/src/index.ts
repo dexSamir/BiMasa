@@ -5,12 +5,20 @@ const colors = ['red', 'yellow', 'green', 'blue'] as const;
 const classicRule = 'renk-classic-v1';
 const partnershipRule = 'renk-partnership-v1';
 
-type Penalty =
-  | { kind: 'draw2'; actor: number }
-  | { kind: 'wild4'; actor: number; hadMatchingColor: boolean };
+type Penalty = ({ kind: 'draw2'; actor: number }
+  | { kind: 'wild4'; actor: number; hadMatchingColor: boolean }) & { amount?: number; previous?: Penalty; challengeable?: boolean };
+
+function penaltyCount(penalty: Penalty): number {
+  return penalty.amount ?? (penalty.kind === 'draw2' ? 2 : 4);
+}
+function stacks(state: RenkState, card: Card): boolean {
+  return state.stacking === true && state.pending !== null &&
+    (card.kind === 'wild4' || card.kind === 'draw2' && state.pending.kind === 'draw2');
+}
 
 export type RenkState = {
   players: string[];
+  stacking?: boolean;
   sevenZero?: boolean;
   swapPending?: number | null;
   teams: boolean;
@@ -73,7 +81,7 @@ function matches(state: RenkState, card: Card): boolean {
 
 function eligibleCards(state: RenkState): Card[] {
   return state.hands[state.turn].filter((card) =>
-    (!state.drawn || card.id === state.drawn) && matches(state, card));
+    (!state.drawn || card.id === state.drawn) && (state.pending ? stacks(state, card) : matches(state, card)));
 }
 
 function canDraw(state: RenkState): boolean {
@@ -124,6 +132,7 @@ function startRound(
 
   const state: RenkState = {
     players: [...config.players],
+    stacking: config.stacking === true,
     sevenZero: config.sevenZero === true,
     swapPending: null,
     length: config.length,
@@ -151,6 +160,7 @@ function startRound(
     case 'skip':
       return { ...state, turn: offset(state) };
     case 'draw2':
+      if(state.stacking) return {...state,pending:{kind:'draw2',actor:dealer,amount:2}};
       return { ...drawCards(state, state.turn, 2, random), turn: offset(state) };
     default:
       return state;
@@ -190,7 +200,7 @@ function finish(state: RenkState, winner: number | null): RenkState {
     ...(winner === null ? {} : { roundWinner: state.players[winner] }),
   };
   const matchOver = state.length === 'quick' || scores.some((total) => total >= 500);
-  return { ...state, scores, roundResult, result: matchOver ? roundResult : null, vulnerable: null, drawn: null };
+  return { ...state, scores, roundResult, result: matchOver ? roundResult : null, vulnerable: null, drawn: null, swapPending: null, pending: null };
 }
 
 function next(state: RenkState, random: Random): RenkState {
@@ -219,7 +229,7 @@ function applyCard(
   const actor = state.turn;
   const card = state.hands[actor].find(({ id }) => id === action.id);
   if (!card) throw new RuleError('card_not_owned');
-  if ((state.drawn && card.id !== state.drawn) || !matches(state, card)) throw new RuleError('invalid_card');
+  if ((state.drawn && card.id !== state.drawn) || !(state.pending ? stacks(state, card) : matches(state, card))) throw new RuleError('invalid_card');
   if (card.color === null && !isColor(action.color)) throw new RuleError('color_required');
 
   const hand = state.hands[actor].filter(({ id }) => id !== card.id);
@@ -236,6 +246,8 @@ function applyCard(
     turn: offset(state),
   };
 
+  if (!hand.length && card.kind === 'number' && (card.number === 0 || card.number === 7)) return finish(nextState, actor);
+
   if (state.sevenZero && card.kind === 'number' && (card.number === 7 || card.number === 0)) {
     const transferring = {...nextState, turn:actor, vulnerable:null};
     if (card.number === 0) return transferHands(transferring);
@@ -245,10 +257,11 @@ function applyCard(
 
   if (card.kind === 'wild4') {
     const hadMatchingColor = hand.some((other) => other.color !== null && other.color === state.color);
-    return { ...nextState, pending: { kind: 'wild4', actor, hadMatchingColor } };
+    return { ...nextState, pending: { kind: 'wild4', actor, hadMatchingColor, ...(state.stacking && {amount: (state.pending ? penaltyCount(state.pending) : 0) + 4, previous: state.pending ? {...state.pending,challengeable:false} : undefined}) } };
   }
 
   if (card.kind === 'draw2') {
+    if (state.stacking) return {...nextState, pending:{kind:'draw2', actor, amount:(state.pending ? penaltyCount(state.pending) : 0) + 2}};
     if (vulnerable !== null) return { ...nextState, pending: { kind: 'draw2', actor } };
     const penalized = drawCards(nextState, nextState.turn, 2, random);
     return hand.length ? { ...penalized, turn: offset(penalized) } : finish(penalized, actor);
@@ -268,10 +281,11 @@ function settlePenalty(state: RenkState, penalty: Penalty, challenge: boolean, r
   const target = state.turn;
   const success = challenge && penalty.kind === 'wild4' && penalty.hadMatchingColor;
   const recipient = success ? penalty.actor : target;
-  const count = penalty.kind === 'draw2' ? 2 : challenge && !success ? 6 : 4;
+  // A successful challenge removes only the latest +4; the earlier stack still needs a response.
+  const count = success ? 4 : penaltyCount(penalty) + (challenge ? 2 : 0);
   const settled: RenkState = {
     ...drawCards(state, recipient, count, random),
-    pending: null,
+    pending: success ? penalty.previous ?? null : null,
     vulnerable: null,
     turn: success ? target : offset(state),
     lastChallenge: challenge ? {
@@ -280,7 +294,8 @@ function settlePenalty(state: RenkState, penalty: Penalty, challenge: boolean, r
       succeeded: success,
     } : null,
   };
-  return settled.hands[penalty.actor].length ? settled : finish(settled, penalty.actor);
+  const winner = settled.hands.findIndex(hand => hand.length === 0);
+  return settled.pending || winner < 0 ? settled : finish(settled, winner);
 }
 
 function takeTurnDraw(state: RenkState, random: Random): RenkState {
@@ -327,8 +342,9 @@ function apply(state: RenkState, player: string, action: GameAction, random: Ran
   if (seat !== state.turn) throw new RuleError('not_your_turn');
 
   if (state.pending) {
+    if (action.type === 'play' && state.stacking) return applyCard(state, action, random);
     if (action.type === 'accept') return settlePenalty(state, state.pending, false, random);
-    if (action.type === 'challenge' && state.pending.kind === 'wild4') {
+    if (action.type === 'challenge' && state.pending.kind === 'wild4' && state.pending.challengeable !== false) {
       return settlePenalty(state, state.pending, true, random);
     }
     throw new RuleError('penalty_pending');
@@ -368,8 +384,10 @@ function project(state: RenkState, player: string, version: number): RenkView {
     if (state.swapPending !== undefined && state.swapPending !== null) {
       legal.push('chooseSwap');
     } else if (state.pending) {
+      playable = eligibleCards(state).map(card => card.id);
+      if (playable.length) legal.push('play');
       legal.push('accept');
-      if (state.pending.kind === 'wild4') legal.push('challenge');
+      if (state.pending.kind === 'wild4' && state.pending.challengeable !== false) legal.push('challenge');
     } else if (state.color === null) {
       legal.push('chooseColor');
     } else {
@@ -382,6 +400,8 @@ function project(state: RenkState, player: string, version: number): RenkView {
 
   return {
     kind: 'renk',
+    stacking: state.stacking === true,
+    penaltyCount: state.pending ? penaltyCount(state.pending) : 0,
     sevenZero: state.sevenZero === true,
     swapPending: state.swapPending !== undefined && state.swapPending !== null
       ? {actor:state.players[state.swapPending], targets:state.players.filter((_,i) => i !== state.swapPending)} : null,
@@ -452,6 +472,7 @@ function timeout(state: RenkState): CardAction | null {
 }
 
 function bot(state: RenkState): CardAction | null {
+  if (state.pending && state.stacking) return botPlay(state) ?? timeout(state);
   if (state.roundResult || state.pending || state.swapPending != null || state.color === null) return timeout(state);
   return botPlay(state) ?? timeout(state);
 }

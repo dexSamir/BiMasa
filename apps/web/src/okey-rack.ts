@@ -55,19 +55,19 @@ export function moveRackTile(rack: Rack, id: string, to: number, side?: Insertio
   return next
 }
 
-export function okeyPracticeGroups(hand: readonly Tile[], joker: OkeyView['joker']): Tile[][] {
+export function okeyPracticeGroups(hand: readonly Tile[], joker: OkeyView['joker'], circular = false): Tile[][] {
   if (joker.color === null || joker.number === null) return []
-  return suggestOkeyGroups(hand, { color: joker.color, number: joker.number }).filter(group => group.length >= 3)
+  return suggestOkeyGroups(hand, { color: joker.color, number: joker.number }, circular).filter(group => group.length >= 3)
 }
 
-export function initialRack(hand: readonly Tile[], joker: OkeyView['joker']): Rack {
+export function initialRack(hand: readonly Tile[], joker: OkeyView['joker'], circular = false): Rack {
   if (joker.color === null || joker.number === null) return reconcileRack([], hand)
   const sorted = [...hand].sort((a, b) => {
     const first = actualFace(a, joker), second = actualFace(b, joker)
     return tileColors.indexOf(first.color ?? 'black') - tileColors.indexOf(second.color ?? 'black') ||
       (first.number ?? 0) - (second.number ?? 0) || a.id.localeCompare(b.id)
   })
-  const groups = suggestOkeyGroups(sorted, { color: joker.color, number: joker.number })
+  const groups = suggestOkeyGroups(sorted, { color: joker.color, number: joker.number }, circular)
   const grouped = new Set(groups.flat())
   const rack = Array<string | null>(rackSize).fill(null)
   let position = 0
@@ -81,7 +81,8 @@ export function initialRack(hand: readonly Tile[], joker: OkeyView['joker']): Ra
   return rack
 }
 
-export function arrangeRack(hand: readonly Tile[], joker: OkeyView['joker'], by: 'sets' | 'pairs'): Rack {
+export function arrangeRack(hand: readonly Tile[], joker: OkeyView['joker'], by: 'sets' | 'pairs', circular = false): Rack {
+  if(by==='sets' && circular) return initialRack(hand,joker,true)
   const rank = (tile: Tile) => actualFace(tile, joker).number ?? 0
   const color = (tile: Tile) => actualFace(tile, joker).color ?? 'black'
   const order = (tile: Tile) => tileColors.indexOf(color(tile))

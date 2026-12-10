@@ -436,3 +436,67 @@ it.each([2, 3, 4, 5, 6, 7, 8, 9, 10])('deals and advances a %i-player free-for-a
   }
   expect(seen.size).toBeGreaterThan(1);
 });
+
+describe('BiMasa stacking and final 0/7', () => {
+  const plus = (id:string, kind:'draw2'|'wild4'): Card => ({id,kind,color:kind==='draw2'?'red':null});
+  it.each([[0,false],[7,false],[0,true],[7,true]])('finishes final %s before transfer, teams=%s', (rank, teams) => {
+    const state = fixture({sevenZero:true, teams:Boolean(teams), hands:[[number('last','red',Number(rank))],[number('b','blue',1)],[number('c','green',2)],[number('d','yellow',3)]]});
+    const won = play(state,'a',{type:'play',id:'last'});
+    expect(won.result?.winners).toEqual(teams?['a','c']:['a']);
+    expect(won.swapPending).toBeNull();expect(won.pending).toBeNull();expect(won.hands[0]).toEqual([]);
+    expect(won.hands[1]).toEqual(state.hands[1]);
+    expect(()=>play(won,'a',{type:'play',id:'last'})).toThrow('round_over');
+  });
+  it.each([['draw2','draw2',4],['draw2','wild4',6],['wild4','wild4',8]] as const)('accumulates %s → %s', (first,second,count) => {
+    let state=fixture({stacking:true,hands:[[plus('a+',first),number('a','blue',1)],[plus('b+',second),number('b','green',1)],[number('c','green',2)],[number('d','yellow',3)]]});
+    state=play(state,'a',{type:'play',id:'a+',color:'red',declare:true});
+    expect(view(state,'b').playable).toContain('b+');
+    state=play(state,'b',{type:'play',id:'b+',color:'red',declare:true});
+    expect(view(state,'c').penaltyCount).toBe(count);expect(view(state,'c').playable).toEqual([]);
+    const before=state.hands[2].length;
+    state=play(state,'c',{type:'accept'});
+    expect(state.hands[2].length).toBe(before+Math.min(count,8));expect(state.pending).toBeNull();expect(state.turn).toBe(3);
+  });
+  it('rejects +2 over +4 and unrelated cards; bots stack only legal cards',()=>{
+    const state=fixture({stacking:true,color:'green',pending:{kind:'wild4',actor:3,hadMatchingColor:false,amount:8},hands:[[plus('two','draw2'),number('a','red',7),plus('four','wild4')],...fixture().hands.slice(1)]});
+    expect(()=>play(state,'a',{type:'play',id:'two'})).toThrow('invalid_card');
+    expect(()=>play(state,'a',{type:'play',id:'a'})).toThrow('invalid_card');
+    expect(renk.bot(state)).toMatchObject({type:'play',id:'four'});
+    expect(renk.timeout(state)).toEqual({type:'accept'});
+    expect(JSON.stringify(view(state,'b'))).not.toContain('hadMatchingColor');
+  });
+  it('successful latest +4 challenge restores earlier penalty; failed challenge draws total plus two',()=>{
+    const previous={kind:'draw2' as const,actor:3,amount:2};
+    const state=fixture({stacking:true,pending:{kind:'wild4',actor:3,hadMatchingColor:true,amount:6,previous}});
+    const success=play(state,'a',{type:'challenge'});
+    expect(success.pending).toEqual(previous);expect(success.turn).toBe(0);expect(success.hands[3]).toHaveLength(state.hands[3].length+4);
+    const failed=play({...state,pending:{...state.pending!,kind:'wild4',actor:3,hadMatchingColor:false}},'a',{type:'challenge'});
+    expect(failed.pending).toBeNull();expect(failed.turn).toBe(1);
+  });
+  it('keeps legacy matches non-stacking across rounds',()=>{
+    const state=fixture();expect(view(state).stacking).toBe(false);
+    expect(renk.start({players:seats,length:'quick',teams:true,stacking:true},unchanged).stacking).toBe(true);
+  });
+});
+
+it('reaches +12, reshuffles only covered discards and terminates the chain when the deck is exhausted',()=>{
+ const four=(id:string):Card=>({id,kind:'wild4',color:null});
+ let state=fixture({stacking:true,hands:[[four('f1'),number('a1','blue',1),number('a2','green',2)],[four('f2'),number('b1','blue',3),number('b2','green',4)],[four('f3'),number('c1','blue',5),number('c2','green',6)],[number('d','yellow',7)]]});
+ for(const [seat,id] of [['a','f1'],['b','f2'],['c','f3']])state=play(state,seat,{type:'play',id,color:'red'});
+ expect(view(state,'d').penaltyCount).toBe(12);
+ const available=state.stock.length+state.discards.length-1;
+ state=play(state,'d',{type:'accept'});
+ expect(state.hands[3]).toHaveLength(1+available);expect(state.pending).toBeNull();expect(state.discards.at(-1)?.id).toBe('f3');
+ const all=[...state.hands.flat(),...state.stock,...state.discards];expect(new Set(all.map(c=>c.id)).size).toBe(all.length);
+});
+
+it('allows an opening +2 to be stacked only in an explicitly stacking match',()=>{
+ for(let seed=1;seed<=400;seed++){
+  const state=renk.start({players:seats,length:'quick',teams:false,stacking:true},seeded(seed));
+  if(state.discards[0].kind!=='draw2')continue;
+  expect(state.hands.every(hand=>hand.length===7)).toBe(true);
+  expect(state.pending).toMatchObject({kind:'draw2',amount:2});
+  expect(state.turn).toBe((state.dealer+1)%4);return;
+ }
+ throw Error('No seeded opening +2');
+});

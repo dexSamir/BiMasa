@@ -348,3 +348,49 @@ describe('Okey finish, showing, scoring and recovery', () => {
     expect(wins).toBeGreaterThan(0);
   }, 12_000);
 });
+
+describe('BiMasa circular sequences',()=>{
+  const rack=()=>[...run('red',9,13,1,2),...run('yellow',9,3,4,5,6),...run('black',9,1),...run('blue',1,2,3,4)];
+  it('validates the exact 15-tile regression only under circular rules after discarding black 1',()=>{
+    const hand=rack(),remaining=hand.filter(t=>t.id!==tile('black',1).id);
+    expect(validateOkeyHand(remaining,indicator)).toBeNull();
+    expect(validateOkeyHand(remaining,indicator,true)).toBe('melds');
+    for(const circularSequences of [false,true]){
+      const state=okey.start({...config,circularSequences},zero),player=seats[state.turn];
+      state.indicator=indicator;state.hands[player]=hand;
+      if(!circularSequences)expect(()=>okey.apply(state,player,{type:'finish',id:tile('black',1).id},zero)).toThrow('invalid_winning_hand');
+      else expect(okey.apply(state,player,{type:'finish',id:tile('black',1).id},zero).result?.winners).toEqual([player]);
+    }
+  });
+  it('supports joker substitution without physical tile reuse and retains seven pairs',()=>{
+    const hand=rack().filter(t=>t.id!==tile('black',1).id);
+    hand[hand.findIndex(t=>t.color==='red'&&t.number===2)]=tile('red',5);
+    expect(validateOkeyHand(hand,indicator,true)).toBe('melds');
+    expect(validateOkeyHand([...hand.slice(1),hand[1]],indicator,true)).toBeNull();
+    expect(validateOkeyHand(sevenPairs(),indicator,true)).toBe('pairs');
+    expect(okey.project(okey.start(config,zero),seats[3],0).circularSequences).toBe(false);
+  });
+});
+
+describe('circular complete-hand matrix',()=>{
+  const rest=(size:number)=> size===3
+    ? [...run('yellow',3,4,5,6),...run('blue',1,2,3,4),...['red','yellow','black'].map(c=>tile(c as TileColor,9))]
+    : [...run('yellow',3,4,5,6),...run('blue',1,2,3),...['red','yellow','black'].map(c=>tile(c as TileColor,9))];
+  it.each([[12,13,1],[13,1,2],[12,13,1,2],[13,1,2,3],[1,2,3]])('partitions a full hand containing %j with no rank repeated in the run',(...ranks)=>{
+    const hand=[...run('red',...ranks),...rest(ranks.length)];
+    expect(hand).toHaveLength(14);expect(validateOkeyHand(hand,indicator,true)).toBe('melds');
+  });
+  it('rejects gaps, mixed colors and repeated ranks as a required final group',()=>{
+    const base=rest(3);
+    for(const group of [run('red',13,2,3),[tile('red',13),tile('yellow',1),tile('red',2)],[tile('red',13),tile('red',1),tile('red',1,1)]])
+      expect(validateOkeyHand([...base,...group],indicator,true)).toBeNull();
+  });
+  it('treats the false joker as its printed face in a circular run and uses the same rule in bot finish detection',()=>{
+    const indicator=tile('red',12);
+    const hand=[falseJoker(),...run('red',1,2),...rest(3)];
+    expect(validateOkeyHand(hand,indicator,true)).toBe('melds');
+    const state=okey.start({...config,circularSequences:true},zero),player=seats[state.turn];
+    state.indicator=indicator;state.hands[player]=[...hand,tile('black',1)];
+    expect(okey.bot(state)).toMatchObject({type:'finish',id:tile('black',1).id});
+  });
+});

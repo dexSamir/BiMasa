@@ -178,7 +178,7 @@ function discard(state: OkeyState, player: string, id: string, finishing: boolea
       : advanced;
   }
 
-  const grouping = groupOkeyHand(remaining, state.indicator);
+  const grouping = groupOkeyHand(remaining, state.indicator, state.config.circularSequences === true);
   if (!grouping) throw new RuleError('invalid_winning_hand');
   const joker = jokerFace(state.indicator);
   const jokerDiscard = isOkey(tile, joker);
@@ -252,6 +252,7 @@ function project(state: OkeyState, player: string, version: number): OkeyView {
 
   return {
     kind: 'okey',
+    circularSequences: state.config.circularSequences === true,
     rule: state.config.teams ? partnershipRule : classicRule,
     version,
     turn,
@@ -278,7 +279,7 @@ function next(state: OkeyState, random: Random): OkeyState {
   return deal(state.config, random, rightOf(state.dealer), state.round + 1, state.scores);
 }
 
-function bestFinish(hand: readonly PhysicalTile[], indicator: NumberedTile): PhysicalTile | null {
+function bestFinish(hand: readonly PhysicalTile[], indicator: NumberedTile, circular = false): PhysicalTile | null {
   let best: PhysicalTile | null = null;
   let score = 0;
   const joker = jokerFace(indicator);
@@ -290,7 +291,7 @@ function bestFinish(hand: readonly PhysicalTile[], indicator: NumberedTile): Phy
 
     const jokerDiscard = isOkey(tile, joker);
     if (score >= (jokerDiscard ? 8 : 4)) continue;
-    const kind = validateOkeyHand(hand.filter(other => other.id !== tile.id), indicator);
+    const kind = validateOkeyHand(hand.filter(other => other.id !== tile.id), indicator, circular);
     if (!kind) continue;
     const awarded = finishDebit(kind, jokerDiscard);
     if (awarded > score) {
@@ -344,7 +345,7 @@ function bot(state: OkeyState): GameAction | null {
   if (mayClaimIndicator(state, player)) return { type: 'indicator' };
   const hand = state.hands[player]!;
   if (state.stage === 'discard') {
-    const finish = bestFinish(hand, state.indicator);
+    const finish = bestFinish(hand, state.indicator, state.config.circularSequences === true);
     return finish ? { type: 'finish', id: finish.id }
       : { type: 'discard', id: weakestTile(hand, state.indicator).id };
   }

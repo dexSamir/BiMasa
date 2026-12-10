@@ -20,6 +20,7 @@ type ServerEvents = {
   session: (view: SessionView) => void
   lobby: (tables: PublicTable[]) => void
   dm: (view: DirectView) => void
+  dmReceipt: (value: Pick<DirectView,'player'|'receipts'>) => void
   dmNotice: (notice: DirectNotice) => void
   invite: (invite: Invite) => void
   friendActivity: (notice: FriendActivity) => void
@@ -56,6 +57,7 @@ export function useConnection(profile: Profile | null) {
       window.removeEventListener('offline', onNetwork)
     }
   }, [])
+  const [directReceipts,setDirectReceipts]=useState<Record<string,DirectView['receipts']>>({})
   const [direct, setDirect] = useState<Record<string, DirectView>>({})
   const [directNotice, setDirectNotice] = useState<DirectNotice | null>(null)
   const [invite, setInvite] = useState<Invite | null>(null)
@@ -100,6 +102,8 @@ export function useConnection(profile: Profile | null) {
           setRtt(null)
         } else {
           previousSequence = -Infinity
+          setDirectReceipts({})
+          flushDeliveries()
           setExpired(false)
           engine = socket.io.engine
           engine.on('ping', sampleClock)
@@ -109,6 +113,7 @@ export function useConnection(profile: Profile | null) {
       function refreshExpired() {
         setSession(null)
         setDirect({})
+        setDirectReceipts({})
         setDirectNotice(null)
         setInvite(null)
         setFriendActivity(null)
@@ -117,7 +122,27 @@ export function useConnection(profile: Profile | null) {
           if (active && result?.profile?.id === id) socket.connect()
         }).catch(() => {})
       }
+      const deliveries=new Map<string,{id:string;time:number}>();
+      const acknowledged=new Map<string,string>();
+      let deliveryTimer:ReturnType<typeof setTimeout> | undefined;
+      function flushDeliveries() {
+        deliveryTimer=undefined;
+        if(!socket.connected) return;
+        for(const [player,message] of deliveries) {
+          socket.emit('command',{type:'dm.delivered',player,message:message.id},(ack)=>{
+            if(ack.ok) acknowledged.set(player,message.id);
+            if(deliveries.get(player)?.id===message.id) deliveries.delete(player);
+          });
+        }
+      }
       function updateDirect(value: DirectView) {
+        const last=value.messages.at(-1);
+        if(last && acknowledged.get(value.player)!==last.id) {
+          const previous=deliveries.get(value.player);
+          if(!previous || last.time>previous.time) deliveries.set(value.player,last);
+          deliveryTimer ??= setTimeout(flushDeliveries,150);
+        }
+        if(value.receipts) setDirectReceipts(current=>({...current,[value.player]:value.receipts}));
         setDirect((current) => ({ ...current, [value.player]: value }))
       }
       function updateSession(view: SessionView) {
@@ -128,6 +153,8 @@ export function useConnection(profile: Profile | null) {
         if (!hasClock) setClockOffset(view.serverNow - Date.now())
         setSession(view)
         setConnected(socket.connected)
+        setDirectReceipts(current=>Object.fromEntries(Object.entries(current).filter(([player])=>view.friends.some(friend=>friend.id===player))))
+        for(const player of deliveries.keys()) if(!view.friends.some(friend=>friend.id===player)) deliveries.delete(player)
         setDirect((current) => {
           const friendIds = new Set(view.friends.map(({ id }) => id))
           const entries = Object.entries(current)
@@ -140,6 +167,8 @@ export function useConnection(profile: Profile | null) {
       socket.on('connect_error', status)
       socket.on('session', updateSession)
       socket.on('lobby', setLobby)
+      const updateReceipt=(value:Pick<DirectView,'player'|'receipts'>)=>setDirectReceipts(current=>({...current,[value.player]:value.receipts}))
+      socket.on('dmReceipt',updateReceipt)
       socket.on('dm', updateDirect)
       socket.on('dmNotice', setDirectNotice)
       socket.on('invite', setInvite)
@@ -147,12 +176,14 @@ export function useConnection(profile: Profile | null) {
       socket.on('session_expired', refreshExpired)
       socket.connect()
       return () => {
+        if(deliveryTimer) clearTimeout(deliveryTimer)
         engine?.off('ping', sampleClock)
         socket.off('connect', status)
         socket.off('disconnect', status)
         socket.off('connect_error', status)
         socket.off('session', updateSession)
         socket.off('lobby', setLobby)
+        socket.off('dmReceipt',updateReceipt)
         socket.off('dm', updateDirect)
         socket.off('dmNotice', setDirectNotice)
         socket.off('invite', setInvite)
@@ -165,7 +196,7 @@ export function useConnection(profile: Profile | null) {
   const connection: ConnectionState = connected ? rtt === null ? 'connected' : rtt >= 300 ? 'weak' : 'good'
     : online && canReconnect && !expired ? 'reconnecting' : 'offline'
   const current = session?.profile.id === id ? session : null
-  return { session: current, connected: Boolean(current && connected), connection, rtt, expired, transportLoadFailed, direct, directNotice, invite, setInvite, clockOffset, lobby, friendActivity, setFriendActivity }
+  return { session: current, connected: Boolean(current && connected), connection, rtt, expired, transportLoadFailed, direct, directReceipts, directNotice, invite, setInvite, clockOffset, lobby, friendActivity, setFriendActivity }
 }
 
 export function sendCommand(command: Command): Promise<Ack> {

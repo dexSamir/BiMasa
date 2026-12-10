@@ -21,6 +21,7 @@ test('table conversations show only eligible live previews and preserve the mobi
     await expect(preview).toBeVisible();
     await expect(preview).toHaveText('Good to see you!');
     await expect(transcript.getByText('Good to see you!')).toBeVisible();
+    await expect(transcript.locator('.dm-receipt')).toHaveCount(0);
     await expect.poll(async () => (await host.wire.command({ type:'chat.send', text:'Ready for the next game?' })).ok).toBe(true);
     await expect(preview).toHaveText('Ready for the next game?');
     await expect(transcript.getByText('Good to see you!')).toBeVisible();

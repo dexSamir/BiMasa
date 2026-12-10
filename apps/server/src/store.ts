@@ -55,6 +55,9 @@ export type SocialData = {
   recent: Record<string, string[]>;
   dm: Record<string, Message[]>;
   dmRead: Record<string, number>;
+  dmDelivered?: Record<string, number>;
+  dmReadReceipts?: Record<string, number>;
+  dmReceiptsDisabled?: Record<string, true>;
   dmMuted?: Record<string, true>;
   friendActivity?: Record<string, true>;
   dmHidden: Record<string, number>;

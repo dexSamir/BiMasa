@@ -1,8 +1,11 @@
+import {randomUUID} from 'node:crypto';
+import {renk} from '../packages/game-renk/src';
+import {ordinaryRenkStart} from './renk-fixture';
 import {createGoygoy} from '../packages/game-goygoy/src';
 import {approvedMemes} from '../packages/game-goygoy/src/content';
 import {goygoyFixture} from './goygoy-fixture';
 import {createModeratorCredential} from '../apps/server/src/moderation';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { io } from 'socket.io-client';
 import { createServer, type ServerOptions } from '../apps/server/src/server';
 import type { Ack, Command, DirectNotice, DirectView, SessionView } from '../packages/shared/src';
@@ -12,7 +15,11 @@ afterEach(async () => {
   for (const dispose of cleanup.splice(0).reverse()) await dispose();
 });
 
-async function fixture(options: Partial<ServerOptions> = {}) {
+async function fixture(options: Partial<ServerOptions> = {}, ordinaryOpening = false) {
+  if(ordinaryOpening) {
+    const start=vi.spyOn(renk,'start').mockImplementation(ordinaryRenkStart);
+    cleanup.push(()=>{start.mockRestore();});
+  }
   const app = await createServer({ secret: 'test-only-secret-with-at-least-32-characters', goygoyGame:goygoyFixture, ...options });
   cleanup.push(() => app.close());
   const url = await app.listen({ port: 0, host: '127.0.0.1' });
@@ -503,7 +510,7 @@ describe('durable game batches', () => {
         async close() {},
       },
       observe() { throw new Error('observer unavailable'); },
-    });
+    },true);
     const a = await guest();
     const clients = [await connect(a.cookie), await connect((await guest()).cookie)];
     for (const client of clients) await client.send({type:'queue.join',game:'renk',mode:'duel',chat:false,language:'tr'});
@@ -512,11 +519,12 @@ describe('durable game batches', () => {
     const active = clients.find(client => client.view().room?.board?.turn === client.view().profile.id)!;
     const room = active.view().room!;
     const version = room.board!.version;
+    expect(room.board!.legal).toContain('draw');
     unavailable = true;
     expect(await active.send({
       type: 'game.action', roomId: room.id, version,
       actionId: '00000000-0000-4000-8000-000000000095',
-      action: room.board!.legal.includes('chooseColor') ? {type: 'chooseColor', color: 'green'} : {type: 'draw'},
+      action: {type: 'draw'},
     })).toEqual({ok: false, error: 'storage_unavailable'});
     expect(clients.map(client => client.view().room?.board?.version)).toEqual([version, version]);
     expect((await app.inject('/api/ready')).statusCode).toBe(503);
@@ -587,7 +595,7 @@ describe('durable game batches', () => {
 describe('live matchmaking lobbies', () => {
   it.each([{ humans: 2, capacity: 6 }, { humans: 5, capacity: 6 }, { humans: 10, capacity: 10 }])(
     'starts with $humans humans in a $capacity-seat UNO lobby', async ({ humans, capacity }) => {
-      const { guest, connect } = await fixture();
+      const { guest, connect } = await fixture({},true);
       const players: Awaited<ReturnType<typeof connect>>[] = [];
       const options = { type: 'queue.join', game: 'renk', mode: 'classic', capacity, chat: false, language: 'tr' } as const;
       for (let index = 0; index < humans; index++) {
@@ -616,7 +624,8 @@ describe('live matchmaking lobbies', () => {
       const current = host!.view().room!;
       const actor = players.find(peer => peer.view().profile.id === current.board!.turn)!;
       const live = actor.view().room!.board!;
-      const action = live.legal.includes('chooseColor') ? { type: 'chooseColor', color: 'blue' } as const : { type: 'draw' } as const;
+      expect(live.legal).toContain('draw');
+      const action = {type:'draw'} as const;
       expect(await actor.send({ type: 'game.action', roomId: current.id, version: live.version, actionId: crypto.randomUUID(), action })).toEqual({ ok: true });
       await expect.poll(() => host!.view().room!.board!.version).toBe(live.version + 1);
       const late = await connect((await guest()).cookie);
@@ -921,7 +930,7 @@ describe('public Goygoy rooms', () => {
     expect(snapshot?.reports).toMatchObject([{reason:'goygoy_content',contentId:firstHand[0]}]);
 
     const send = (client: typeof host, version: number, action: import('../packages/shared/src').GoygoyAction) =>
-      client.send({type:'game.action',roomId,version,actionId:crypto.randomUUID(),action});
+      client.send({type:'game.action',roomId,version,actionId:randomUUID(),action});
     for (let round = 1; round <= 3; round++) {
       for (const client of clients) await expect.poll(() => read(client)).toMatchObject({phase:'selection',round});
       const selectionVersion = read(clients[0]!).version;
@@ -965,7 +974,13 @@ describe('public Goygoy rooms', () => {
     now += 1000;
     const restarted = await fixture({database, now:() => now});
     const rejoined = await Promise.all(identities.map(({cookie}) => restarted.connect(cookie)));
-    expect(rejoined[0]!.view().room).toMatchObject({id:roomId,status:'aftergame'});
+    expect(rejoined[0]!.view().room).toMatchObject({id:roomId,status:'playing'});
+    // Recovery must retain the final reveal, not bypass its minimum or readiness.
+    const revealVersion=read(rejoined[0]!).version;
+    expect(await rejoined[0]!.send({type:'game.action',roomId,version:revealVersion,actionId:randomUUID(),action:{type:'goygoy.ready'}})).toEqual({ok:false,error:'goygoy_phase'});
+    now=rejoined[0]!.view().room!.resultReadyAt!;
+    for(const client of rejoined) expect(await client.send({type:'game.action',roomId,version:revealVersion,actionId:randomUUID(),action:{type:'goygoy.ready'}})).toEqual({ok:true});
+    for(const client of rejoined) await expect.poll(()=>client.view().room?.status).toBe('aftergame');
     expect(read(rejoined[0]!).result).toEqual(result);
     expect(snapshot?.statistics?.[identities[0]!.profile.id]?.goygoy).toEqual({played:1,wins:1});
     for (const client of rejoined) expect(await client.send({type:'room.rematch'})).toEqual({ok:true});

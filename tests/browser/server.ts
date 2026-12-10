@@ -42,11 +42,12 @@ try {
   const fixturePlayers = new Set<string>();
   const preparedRounds = new Map<string, number>();
   const okeyFinishPlayers = new Set<string>();
+  const circularPlayers = new Set<string>();
   const preparedOkeyRooms = new Set<string>();
   const app = await createServer({ secret: randomBytes(48).toString('hex'), webRoot, goygoyGame:goygoyFixture, trustProxy:'127.0.0.1', database:{
     load:async () => undefined,
     save:async ({rooms}) => {
-      if (!fixturePlayers.size && !okeyFinishPlayers.size && !polishPlayers.size) return;
+      if (!fixturePlayers.size && !okeyFinishPlayers.size && !circularPlayers.size && !polishPlayers.size) return;
       for (const room of rooms) {
         if(room.game === 'renk' && room.match && polishPlayers.has(room.host) && !polishRooms.has(room.id)) {
           const state=room.match.state as RenkState;
@@ -70,13 +71,13 @@ try {
           state.stock=stock;state.indicator=indicator;state.indicatorEligible=[];state.turn=state.config.players.indexOf(room.host);state.stage='discard';
           polishRooms.add(room.id);
         }
-        if (room.game === 'okey' && room.match && okeyFinishPlayers.has(room.host) && !preparedOkeyRooms.has(room.id)) {
+        if (room.game === 'okey' && room.match && (okeyFinishPlayers.has(room.host) || circularPlayers.has(room.host)) && !preparedOkeyRooms.has(room.id)) {
           const state = room.match.state as OkeyState;
           const tiles = createOkeyTiles();
           const indicator = tiles.find((tile): tile is NumberedTile => tile.color === 'red' && tile.number === 4)!;
-          const pairs = tiles.filter(tile => tile.color === 'red' && [1, 2, 3, 6].includes(tile.number!) ||
+          const pairs = circularPlayers.has(room.host) ? ([['red',[9,13,1,2]],['yellow',[9,3,4,5,6]],['black',[9]],['blue',[1,2,3,4]]] as const).flatMap(([color,ranks])=>ranks.map(number=>tiles.find(tile=>tile.color===color&&tile.number===number)!)) : tiles.filter(tile => tile.color === 'red' && [1, 2, 3, 6].includes(tile.number!) ||
             tile.color === 'yellow' && [8, 10, 12].includes(tile.number!));
-          const discard = tiles.find(tile => tile.color === 'red' && tile.number === 5)!;
+          const discard = tiles.find(tile => circularPlayers.has(room.host) ? tile.color==='black' && tile.number===1 : tile.color === 'red' && tile.number === 5)!;
           const dealt = new Set([indicator.id, discard.id, ...pairs.map(tile => tile.id)]);
           const stock = tiles.filter(tile => !dealt.has(tile.id));
           state.hands = Object.fromEntries(state.config.players.map(id => [id,
@@ -102,6 +103,7 @@ try {
     fixturePlayers.add(request.body.player);
     return reply.code(204).send();
   });
+  app.post<{Body:{player:string}}>('/__fixtures/okey-circular',async(request,reply)=>{circularPlayers.add(request.body.player);return reply.code(204).send();});
   app.post<{Body:{player:string}}>('/__fixtures/okey-finish', async (request, reply) => {
     okeyFinishPlayers.add(request.body.player);
     return reply.code(204).send();

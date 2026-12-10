@@ -1,3 +1,4 @@
+import {AnimatePresence, motion, useReducedMotion} from 'motion/react';
 import {serverConfiguration} from './api'
 import { useEffect, useState } from "react";
 import { buildRoomInvitationURL, copyRoomInvitation } from "./room-invite";
@@ -103,6 +104,10 @@ export function GameSetup({
     defaults?.mode ?? (game === "renk" || game === "kelime" ? "duel" : game === "goygoy" ? "trio" : "classic"),
   );
   const [capacity, setCapacity] = useState(defaults?.capacity ?? seatCount[mode]);
+  const reduceMotion=useReducedMotion();
+  const [advanced,setAdvanced]=useState(false);
+  const [stacking,setStacking]=useState(defaults?.stacking !== false);
+  const [circularSequences,setCircularSequences]=useState(defaults?.circularSequences !== false);
   const [sevenZero,setSevenZero]=useState(defaults?.sevenZero===true);
   const [chat, setChat] = useState(defaults?.chat ?? method !== "practice");
   const [chatLanguage, setChatLanguage] = useState(defaults?.language ?? language);
@@ -121,19 +126,23 @@ export function GameSetup({
   const unavailable = !fits(capacity, length) || partyUnavailable;
 
   return (
-    <form
-      className="form-stack matchmaking-form"
+    <motion.form initial={{opacity:0}} animate={{opacity:1}} transition={{duration:reduceMotion ? 0 : .16}}
+      className="form-stack matchmaking-form game-launch"
       aria-busy={busy}
       onSubmit={(event) => {
         event.preventDefault();
         if (busy || unavailable) return;
-        onStart({ game, mode, chat, ...(goygoy&&{goygoyMode}), ...(game==='renk' && {sevenZero}), language: chatLanguage, length, beginner:!goygoy && !kelime && beginner, ...(kelime && {kelime:wordSettings}),
+        onStart({ game, mode, chat, ...(goygoy&&{goygoyMode}), ...(game==='renk' && {sevenZero,stacking}), ...(game==='okey' && {circularSequences}), language: chatLanguage, length, beginner:!goygoy && !kelime && beginner, ...(kelime && {kelime:wordSettings}),
           ...((goygoy || kelime || game === "renk" && mode !== "teams") && { capacity }) });
       }}
     >
-      <div className="matchmaking-game">
-        <img src={`/art/${game}.svg`} width="112" height="70" alt="" />
-        <strong>{t(game)}</strong>
+      <div className={`launch-preview launch-${game}`}>
+        <div><small>{t('launchEyebrow')}</small><h2>{t(game)}</h2><p>{t(`launch_${game}`)}</p></div>
+        <motion.img key={game} initial={{opacity:0,scale:reduceMotion?1:.94}} animate={{opacity:1,scale:1}} src={`/art/${game}.svg`} width="140" height="92" alt="" />
+        <div className="launch-seats" aria-label={t('launchSeats',{count:capacity})}>
+          <AnimatePresence initial={false}>{Array.from({length:capacity},(_,seat)=><motion.span key={seat} initial={{opacity:0,scale:reduceMotion?1:.6}} animate={{opacity:1,scale:1}} exit={{opacity:0}} transition={{duration:reduceMotion?0:.16}}><UserRound size={16}/></motion.span>)}</AnimatePresence>
+          <small>{t('launchSeats',{count:capacity})}{mode==='teams'?' · 2v2':''}</small>
+        </div>
       </div>
       <fieldset>
         <legend>{t("mode")}</legend>
@@ -147,7 +156,7 @@ export function GameSetup({
                 checked={mode === option && (game === "okey" || capacity === seatCount[option])}
                 onChange={() => { setMode(option); setCapacity(seatCount[option]); }}
               />
-              <span><SeatingPreview mode={option} />{t(option)}</span>
+              <span className="launch-mode"><SeatingPreview mode={option} />{t(option)}{mode===option && <motion.i className="launch-mode-indicator" layoutId="launch-mode-indicator" transition={{duration:reduceMotion?0:.16}}/>}</span>
             </label>
           ))}
         </div>}
@@ -174,6 +183,7 @@ export function GameSetup({
         </label>}
         </fieldset>
       {goygoy&&<fieldset><legend>{t('kelimeMode')}</legend><div className="segmented">{(['cards','writing'] as const).map(value=><label key={value}><input type="radio" name="goygoy-mode" checked={goygoyMode===value} onChange={()=>setGoygoyMode(value)}/><span>{t(`goygoyMode_${value}`)}</span></label>)}</div></fieldset>}
+      {kelime && <fieldset><legend>{t('kelimeMode')}</legend><div className="segmented">{(['classic','party'] as const).map(wordMode=><label key={wordMode}><input type="radio" name="kelime-mode" disabled={wordMode==='party' && partyEnabled!==true} checked={(wordSettings.mode??'classic')===wordMode} onChange={()=>{setWordSettings({...wordSettings,mode:wordMode,...(wordMode==='party'?{lives:2}:{})});if(wordMode==='party' && capacity<3){setCapacity(3);setMode('trio');}}}/><span>{t(`kelimeMode_${wordMode}`)}</span></label>)}</div>{wordSettings.mode==='party' && <p className="muted">{t('kelimePartyRules')}</p>}</fieldset>}
       {!kelime && <fieldset>
         <legend>{t("length")}</legend>
         <div className="segmented">
@@ -193,7 +203,9 @@ export function GameSetup({
         </div>
       </fieldset>
       }
-      {kelime && <><p className="muted" role="status">{partyEnabled===null ? t('loading') : !partyEnabled ? t('partyReleaseGate') : ''}</p><fieldset><legend>{t('kelimeMode')}</legend><div className="segmented">{(['classic','party'] as const).map(wordMode=><label key={wordMode}><input type="radio" name="kelime-mode" disabled={wordMode==='party' && partyEnabled!==true} checked={(wordSettings.mode??'classic')===wordMode} onChange={()=>{setWordSettings({...wordSettings,mode:wordMode,...(wordMode==='party'?{lives:2}:{})});if(wordMode==='party' && capacity<3){setCapacity(3);setMode('trio');}}}/><span>{t(`kelimeMode_${wordMode}`)}</span></label>)}</div>{wordSettings.mode==='party' && <p className="muted">{t('kelimePartyRules')}</p>}</fieldset><fieldset><legend>{t("kelimeLives")}</legend><div className="segmented seat-options">{[1,2,3,4,5].map(lives => <label key={lives}><input type="radio" name="kelime-lives" checked={wordSettings.lives === lives} onChange={() => setWordSettings({...wordSettings,lives})}/><span>{lives} ♥</span></label>)}</div></fieldset>
+      <button type="button" className="quiet-button launch-advanced-toggle" aria-expanded={advanced} aria-controls="launch-advanced" onClick={()=>setAdvanced(!advanced)}><Settings2 size={17}/>{t('launchSettings')}<ChevronDown size={16}/></button>
+      <AnimatePresence initial={false}>{advanced && <motion.div id="launch-advanced" className="launch-advanced form-stack" initial={{opacity:0,y:reduceMotion?0:-4}} animate={{opacity:1,y:0}} exit={{opacity:0}} transition={{duration:reduceMotion?0:.16}}>
+      {kelime && <><p className="muted" role="status">{partyEnabled===null ? t('loading') : !partyEnabled ? t('partyReleaseGate') : ''}</p><fieldset><legend>{t("kelimeLives")}</legend><div className="segmented seat-options">{[1,2,3,4,5].map(lives => <label key={lives}><input type="radio" name="kelime-lives" checked={wordSettings.lives === lives} onChange={() => setWordSettings({...wordSettings,lives})}/><span>{lives} ♥</span></label>)}</div></fieldset>
         {wordSettings.mode!=='party' && <fieldset><legend>{t("kelimeTime")}</legend><div className="segmented seat-options">{([5,10,15,20,30] as const).map(turnSeconds => <label key={turnSeconds}><input type="radio" name="kelime-time" checked={wordSettings.turnSeconds === turnSeconds} onChange={() => setWordSettings({...wordSettings,turnSeconds})}/><span>{turnSeconds} s</span></label>)}</div></fieldset>}
         <fieldset><legend>{t("kelimeDifficulty")}</legend><div className="segmented">{(["easy","medium","hard","mixed"] as const).map(difficulty => <label key={difficulty}><input type="radio" name="kelime-difficulty" checked={wordSettings.difficulty === difficulty} onChange={() => setWordSettings({...wordSettings,difficulty})}/><span>{t(`kelime_${difficulty}`)}</span></label>)}</div></fieldset></>}
       {!goygoy && !kelime && <label className="checkbox-row beginner-option">
@@ -254,6 +266,10 @@ export function GameSetup({
         </>
       )}
       {game==='renk' && <label className="checkbox-row house-rule-option"><input type="checkbox" checked={sevenZero} onChange={event=>setSevenZero(event.currentTarget.checked)}/><span><strong>{t('sevenZeroLabel')}</strong><small className="muted">{t('sevenZeroDescription')}</small></span></label>}
+      {game==='renk' && <label className="checkbox-row house-rule-option"><input type="checkbox" checked={stacking} onChange={event=>setStacking(event.currentTarget.checked)}/><span><strong>{t('stackingLabel')}</strong><small>{t('stackingDescription')}</small></span></label>}
+      {game==='okey' && <label className="checkbox-row house-rule-option"><input type="checkbox" checked={circularSequences} onChange={event=>setCircularSequences(event.currentTarget.checked)}/><span><strong>{t('circularLabel')}</strong><small>{t('circularDescription')}</small></span></label>}
+      </motion.div>}</AnimatePresence>
+      <div className="launch-ready" role="status"><Check size={16}/>{busy ? t('tablePreparing') : t('launchReady')}</div>
       {unavailable && <p className="muted" role="status">{t(partyUnavailable ? partyEnabled===null ? "loading" : "partyReleaseGate" : "goygoy_deck")}</p>}
       <button className="button primary full-width matchmaking-submit" disabled={busy || unavailable}>
         {busy ? (
@@ -269,7 +285,7 @@ export function GameSetup({
               : "quick"),
         )}
       </button>
-    </form>
+    </motion.form>
   );
 }
 
@@ -458,6 +474,8 @@ export function WaitingRoom({
         <p className="muted lobby-settings-summary" role="status" aria-label={t('roomSettingsSummary')}>
           {room.game==='kelime' ? <>{room.kelime?.lives ?? defaultKelimeSettings.lives} ♥ · {room.kelime?.turnSeconds ?? defaultKelimeSettings.turnSeconds} s · {t(`kelime_${room.kelime?.difficulty ?? 'mixed'}`)}</>
             : t(room.game==='goygoy'?`goygoyLength_${room.length??'standard'}`:`${room.length??'quick'}Match`)}
+          {room.game==='renk' && ` · ${t(room.stacking ? 'stackingLabel' : 'stackingOff')}`}
+          {room.game==='okey' && ` · ${t(room.circularSequences ? 'circularLabel' : 'circularTraditional')}`}
           {room.sevenZero && ` · ${t('sevenZeroLabel')}`}
         </p>
         <p className="lobby-game">{t(room.game)} · {t("lobbyCapacity", { count: room.capacity })}{room.beginner && ` · ${t("beginnerTable")}`}</p>

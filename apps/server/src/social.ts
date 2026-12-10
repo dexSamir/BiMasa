@@ -103,6 +103,12 @@ export class SocialRooms extends GameRooms {
       case 'social.report': return this.report(id, command.player, command.reason, command.message);
       case 'dm.send': return this.sendDm(id, command.player, command.text, command.replyTo);
       case 'dm.react': return this.reactDm(id, command.player, command.message, command.reaction);
+      case 'dm.receipts': {
+        const settings=this.store.data.dmReceiptsDisabled ??= {};
+        if(command.enabled) delete settings[id]; else settings[id]=true;
+        return;
+      }
+      case 'dm.delivered': return this.deliveredDm(id, command.player, command.message);
       case 'dm.read': return this.readDm(id, command.player, command.message);
       case 'dm.mute': return this.muteDm(id, command.player, command.muted);
       case 'dm.hide': return this.hideDm(id, command.player);
@@ -148,7 +154,8 @@ export class SocialRooms extends GameRooms {
         following:this.isFollowing(id, other), canFollow:this.canFollow(id, other)}];
     });
     return {
-      ...view, friends, unread, ...(Object.keys(publicWatches).length > 0 && {publicWatches}), friendActivityEnabled: data.friendActivity?.[id] === true, requests: [...incoming, ...outgoing],
+      ...view, friends, unread, readReceiptsEnabled: !data.dmReceiptsDisabled?.[id],
+      directPreviews:Object.fromEntries(friends.flatMap(friend => {const last=this.direct(id,friend.id).at(-1);return last?[[friend.id,{text:last.text,time:last.time}]]:[]})), ...(Object.keys(publicWatches).length > 0 && {publicWatches}), friendActivityEnabled: data.friendActivity?.[id] === true, requests: [...incoming, ...outgoing],
       ...(followNotifications.length > 0 && {followNotifications}),
       mutedDirect: friends.filter(other => data.dmMuted?.[`${id}:${other.id}`]).map(other => other.id),
       recent: (data.recent[id] ?? []).filter(other => candidate(other) && data.profiles[other]?.recentAllowed).map(other => this.friend(other)),
@@ -191,6 +198,21 @@ export class SocialRooms extends GameRooms {
     const data = this.store.data;
     const hidden = data.dmHidden[`${id}:${other}`] ?? 0;
     return (data.dm[directKey(id, other)] ?? []).filter(message => message.time > hidden && message.time >= this.now() - 30 * day);
+  }
+
+  directReceipts(id: string, other: string) {
+    this.requireFriend(id, other);
+    const data=this.store.data, key=`${other}:${id}`;
+    return {delivered:data.dmDelivered?.[key] ?? 0,
+      read:data.dmReceiptsDisabled?.[other] || data.dmReceiptsDisabled?.[id] ? 0 : data.dmReadReceipts?.[key] ?? 0};
+  }
+
+  private deliveredDm(id: string, other: string, messageId: string) {
+    const message=this.direct(id,other).find(message=>message.id===messageId);
+    const watermarks=this.store.data.dmDelivered ??= {}, key=`${id}:${other}`;
+    if(!message || message.time <= (watermarks[key] ?? 0)) return false;
+    watermarks[key]=message.time;
+    return true;
   }
 
   directNoticesAllowed(viewer: string, sender: string) {
@@ -576,6 +598,9 @@ export class SocialRooms extends GameRooms {
       }
     }
     delete dm[directKey(id, other)];
+    for(const key of [`${id}:${other}`,`${other}:${id}`]) {
+      delete this.store.data.dmDelivered?.[key]; delete this.store.data.dmReadReceipts?.[key];
+    }
     const room = this.roomFor(id);
     if (room) this.reconcileChallenge(room);
     this.store.track('block', this.now());
@@ -635,6 +660,8 @@ export class SocialRooms extends GameRooms {
     const key = `${id}:${other}`;
     if (!message || message.time <= (this.store.data.dmRead[key] ?? 0)) return false;
     this.store.data.dmRead[key] = message.time;
+    this.deliveredDm(id,other,messageId);
+    if (!this.store.data.dmReceiptsDisabled?.[id]) (this.store.data.dmReadReceipts ??= {})[key] = message.time;
     return true;
   }
 

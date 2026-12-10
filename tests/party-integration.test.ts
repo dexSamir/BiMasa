@@ -9,7 +9,8 @@ import {allKelimeQuestions as kelimeQuestions} from '../packages/game-kelime/src
 import type {GameAction} from '../packages/shared/src/index';
 
 function fixture(game:'kelime'|'goygoy'='kelime') {
- let now=100_000;const store=new Store(),rooms=new SocialRooms(store,()=>now,60_000,{kelime:gameDriver(kelime),goygoy:gameDriver(goygoy)});
+ const deterministicKelime={...gameDriver(kelime),start:(config:Parameters<typeof kelime.start>[0])=>kelime.start(config,max=>max-1)};
+ let now=100_000;const store=new Store(),rooms=new SocialRooms(store,()=>now,60_000,{kelime:deterministicKelime,goygoy:gameDriver(goygoy)});
  const players=Array.from({length:5},(_,i)=>{const id=randomUUID();store.data.profiles[id]={id,nickname:`Player ${i}`,avatar:'owl',language:'tr'};rooms.connect(id);return id;});
  const host=players[0]!;
  rooms.command(host,{type:'room.create',game,mode:'classic',capacity:4,chat:true,language:'tr',kelime:{mode:'party',lives:1,turnSeconds:20,difficulty:'mixed'}});
@@ -18,6 +19,33 @@ function fixture(game:'kelime'|'goygoy'='kelime') {
  rooms.command(host,{type:'room.start'});players.slice(0,3).forEach(player=>rooms.command(player,{type:'room.ready'}));
  const action=(player:string,action:GameAction,version=room.match!.version)=>rooms.command(player,{type:'game.action',roomId:room.id,version,actionId:randomUUID(),action});
  return {store,rooms,room,host,players,action,advance(ms:number){now+=ms;},get now(){return now;}};
+}
+// Each round is a finite two-pass schedule; readiness is a separate roster-wide step.
+function readyPartyRound(f:ReturnType<typeof fixture>) {
+ const before=f.room.match!.state as KelimeState;
+ expect(before.party!.roundResult).not.toBeNull();
+ const humans=f.room.players.filter(seat=>!seat.bot && !seat.pending && seat.connected);
+ expect(humans.length).toBeGreaterThan(0);
+ for(const [index,seat] of humans.entries()) {
+  f.rooms.command(seat.id,{type:'room.next',ready:true});
+  if(index<humans.length-1) expect((f.room.match!.state as KelimeState).round).toBe(before.round);
+ }
+ expect((f.room.match!.state as KelimeState).round).toBe(before.round+1);
+}
+function finishParty(f:ReturnType<typeof fixture>,play:(state:KelimeState)=>void) {
+ const state=f.room.match!.state as KelimeState;
+ const maxSteps=state.party!.plan.length*(2*f.room.capacity+1);
+ let actions=0;
+ for(let step=0;step<maxSteps && f.room.status==='playing';step++) {
+  const version=f.room.match!.version;
+  const current=f.room.match!.state as KelimeState;
+  if(current.party!.roundResult) readyPartyRound(f);
+  else {play(current);actions++;}
+  expect(f.room.match!.version).toBeGreaterThan(version);
+ }
+ expect(f.room.status).toBe('aftergame');
+ expect((f.room.match!.state as KelimeState).result).not.toBeNull();
+ return actions;
 }
 it('preserves authoritative progressive timers while predictions and jury votes do not extend them',()=>{
  const f=fixture(),state=()=>f.room.match!.state as KelimeState;
@@ -48,13 +76,9 @@ it('reserves an authorized late join, conceals hidden data, and admits at the ne
  expect(()=>f.rooms.command(f.players[4]!,{type:'room.join',code:f.room.code!})).toThrow('room_full');
  let state=f.room.match!.state as KelimeState;
  f.action(state.turn,{type:'kelime.skip'});state=f.room.match!.state as KelimeState;f.action(state.turn,{type:'kelime.skip'});
- f.rooms.command(f.host,{type:'room.next'});state=f.room.match!.state as KelimeState;
+ readyPartyRound(f);state=f.room.match!.state as KelimeState;
  expect(f.room.players.find(p=>p.id===newcomer)?.pending).toBeUndefined();expect(state.players).toContain(newcomer);expect(state.party!.points[newcomer]).toBe(0);expect(state.lives[newcomer]).toBe(1);expect(f.room.partialParticipation).toBe(true);
- while(f.room.status==='playing') {
-  state=f.room.match!.state as KelimeState;
-  if(state.party!.roundResult)f.rooms.command(f.host,{type:'room.next'});
-  else f.action(state.turn,{type:'kelime.skip'});
- }
+ finishParty(f,current=>f.action(current.turn,{type:'kelime.skip'}));
  expect(f.store.data.statistics??{}).toEqual({});
  for(const seat of f.room.players)f.rooms.command(seat.id,{type:'room.rematch'});
  expect(f.room.status).toBe('playing');expect(f.room.partialParticipation).toBeUndefined();
@@ -74,15 +98,13 @@ it('moderates party jury text before disclosure and keeps hidden future question
 });
 it('records a completed tied Parti match as draws, without granting win achievements',()=>{
  const f=fixture();
- let turn=0;
- while(f.room.status==='playing') {
-  const state=f.room.match!.state as KelimeState;
-  if(state.party!.roundResult){f.rooms.command(f.host,{type:'room.next'});continue;}
+ const turn=finishParty(f,state=>{
   // Balanced answer-only rounds give every player the same total score.
   const question=kelimeQuestions.find(q=>q.id===state.questionId)!;
   const answer=question.answers.find(a=>!state.used.some(u=>u.id===a.id) && (state.party!.rarity[a.id]??'common')==='common')!;
-  f.action(state.turn,{type:'kelime.answer',text:answer.text});turn++;
- }
+  expect(answer).toBeDefined();
+  f.action(state.turn,{type:'kelime.answer',text:answer.text});
+ });
  expect(turn).toBe(30);
  expect((f.room.match!.state as KelimeState).result?.reason).toBe('draw');
  for(const id of f.players.slice(0,3))expect(f.store.data.statistics?.[id]?.kelime).toMatchObject({played:1,wins:0,draws:1});

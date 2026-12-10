@@ -176,3 +176,7 @@
  .modern-conversation .chat-message.grouped { margin-top:0; }
 }
 .modern-conversation .chat-log>.chat-message { flex-shrink:0; }
+@media (max-width:599px), (hover:none), (pointer:coarse) {
+ .modern-conversation .message-touch-trigger { margin-inline-start:4px; }
+ .modern-conversation .chat-message.mine .message-touch-trigger { margin-inline-start:0; margin-inline-end:4px; }
+}
