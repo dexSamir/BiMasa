@@ -1,3 +1,4 @@
+import {drawingSchema} from '../../../packages/game-cizgi/src/drawing';
 import { z } from 'zod';
 import { prompts } from '../../../packages/i18n/src/prompts';
 import {
@@ -13,6 +14,7 @@ const promptId = z.number().int().min(0).max(prompts.length - 1);
 const color = z.enum(['red', 'yellow', 'green', 'blue']);
 const challengeAnswer = {type: z.literal('challenge.answer'), matchId: sid, challengeId: sid};
 const options = {
+  cizgiPace:z.enum(['relaxed','normal','quick']).optional(),
   goygoyMode:z.enum(['cards','writing']).optional(),
   stacking: z.boolean().optional(),
   circularSequences: z.boolean().optional(),
@@ -28,6 +30,11 @@ const options = {
   kelime: z.strictObject({mode:z.enum(['classic','party']).optional(),lives:z.number().int().min(1).max(5), turnSeconds:z.union([z.literal(5),z.literal(10),z.literal(15),z.literal(20),z.literal(30)]), difficulty:z.enum(['easy','medium','hard','mixed'])}).optional(),
 };
 const gameAction = z.union([
+  z.strictObject({type:z.literal('cizgi.text'),text:z.string().trim().min(1).max(160),step:z.number().int().min(0).max(9)}),
+  z.strictObject({type:z.literal('cizgi.drawing'),drawing:drawingSchema,step:z.number().int().min(0).max(9)}),
+  z.strictObject({type:z.literal('cizgi.revealReady'),ready:z.boolean()}),
+  z.strictObject({type:z.literal('cizgi.consent'),allowed:z.boolean()}),
+  z.strictObject({type:z.literal('cizgi.react'),chain:z.number().int().min(0).max(9),reaction:z.enum(['😂','❤️','👏'])}),
   z.object({type:z.literal('goygoy.caption'),text:z.string().trim().min(1).max(160)}),
   z.object({type:z.literal('kelime.answer'), text:z.string().trim().min(1).max(120)}),
   z.object({type:z.literal('kelime.skip')}),
@@ -56,6 +63,7 @@ export const commandSchema = z.union([
   z.object({type:z.enum(['room.ready','room.rematch','room.next','room.continue']),ready:z.boolean().optional()}),
   z.object({type: z.enum(['queue.cancel', 'room.leave', 'room.start', 'room.bot.add', 'room.bot.fill', 'chat.typing', 'prompt.dismiss', 'prompt.clear', 'room.requeue', 'room.stay'])}),
   z.object({type: z.literal('room.switch'), game: z.enum(gameIds), stay: z.boolean().optional(), poll: z.number().int().positive().optional()}),
+  z.strictObject({type:z.literal('cizgi.report'),chain:z.number().int().min(0).max(9),step:z.number().int().min(0).max(9)}),
   z.object({type: z.literal('goygoy.report'), card: z.string().regex(/^[a-z0-9-]{1,64}$/)}),
   z.object({type: z.enum(['room.challenges', 'friend.activity']), enabled: z.boolean()}),
   z.object({type: z.literal('room.spectators'), roomId: sid, enabled: z.boolean()}),

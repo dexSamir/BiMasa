@@ -50,7 +50,7 @@ p { text-wrap: pretty; }
 button { transition: border-color 150ms ease, scale 140ms ease; }
 button:active:not(:disabled) { scale: .98; }
 .skip-link { position: fixed; z-index: 5; inset: 8px auto auto 8px; color: var(--on-accent); background: var(--accent); padding: 10px 14px; border-radius: 8px; translate: 0 -160%; }
-.skip-link:focus { translate: 0 0; }
+.skip-link:focus-visible { translate: 0 0; }
 
 .site-header { border-bottom: 1px solid var(--border); }
 .header-content, .site-main, .site-footer { width: min(100%, 1248px); margin: 0 auto; padding-inline: max(var(--gutter), env(safe-area-inset-left), env(safe-area-inset-right)); }

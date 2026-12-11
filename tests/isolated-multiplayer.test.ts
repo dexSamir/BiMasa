@@ -39,7 +39,7 @@ it('completes three caption rounds with moderation and readiness in the isolated
   for(let round=0;round<3;round++){
    for(let i=0;i<3;i++)expect((await action(i,{type:'goygoy.caption',text:`Friendly table caption ${i}`})).ok).toBe(true);
    for(let i=0;i<3;i++){const s=room.match!.state as GoygoyState;await action(i,{type:'goygoy.favorite',entry:s.entries.find(e=>e.owner!==f.ids[i])!.id});}
-   if(round<2){expect((await action(0,{type:'goygoy.ready'})).ok).toBe(false);f.advance(5000);for(let i=0;i<3;i++)expect((await action(i,{type:'goygoy.ready'})).ok).toBe(true);}
+   if(round<2){expect((await action(0,{type:'goygoy.ready'})).ok).toBe(true);for(let i=0;i<3;i++)expect((await action(i,{type:'goygoy.ready'})).ok).toBe(true);}
   }
   expect((room.match!.state as GoygoyState).history).toHaveLength(3);expect(room.status).toBe('playing');f.advance(45000);expect(room.status).toBe('aftergame');
  }finally{await f.close()}

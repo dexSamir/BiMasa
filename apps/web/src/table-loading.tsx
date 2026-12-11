@@ -12,8 +12,11 @@ const loadTable = loadOnce(() => import('./Table'))
 const loadRenk = loadOnce(() => import('./GameBoards'))
 const loadOkey = loadOnce(() => import('./OkeyBoard'))
 const loadKelime = loadOnce(() => import('./KelimeBoard'))
+const loadCizgi=loadOnce(()=>import('./CizgiBoard'))
 const loadGoygoy = loadOnce(() => import('./GoygoyBoard'))
 
+export const CizgiBoard=lazy(loadCizgi)
+export const CizgiStories=lazy(()=>loadCizgi().then(({CizgiStories})=>({default:CizgiStories})))
 export const Table = lazy(loadTable)
 export const RenkBoard = lazy(() => loadRenk().then(({ RenkBoard }) => ({ default:RenkBoard })))
 export const OkeyBoard = lazy(() => loadOkey().then(({ OkeyBoard }) => ({ default:OkeyBoard })))
@@ -28,7 +31,7 @@ export function preloadTable(game: GameId, speculative = true) {
   }).connection
   if (speculative && (connection?.saveData || /^(slow-)?2g$/.test(connection?.effectiveType ?? ''))) return
   void loadTable().catch(() => {})
-  void ({renk:loadRenk, okey:loadOkey, goygoy:loadGoygoy, kelime:loadKelime}[game])().catch(() => {})
+  void ({cizgi:loadCizgi,renk:loadRenk, okey:loadOkey, goygoy:loadGoygoy, kelime:loadKelime}[game])().catch(() => {})
 }
 
 export function TableLoading({ restoring, reload }: { restoring?: boolean; reload: () => void }) {

@@ -6,7 +6,7 @@ const changed = 'bimasa:teaching-hints'
 export function teachingEnabled(storage: Pick<Storage,'getItem'>): boolean {
   const preference = storage.getItem(teachingPreferenceKey)
   if (preference !== null) return preference === 'on' || preference === 'true'
-  return storage.getItem('bimasa.okeyGuide') !== 'done'
+  return false // Teaching is opt-in; missing or legacy guide state never enables unsolicited tips.
 }
 function subscribe(notify: () => void) {
   window.addEventListener(changed, notify)

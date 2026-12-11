@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {validatePublicGoygoyAssets} from '../../packages/game-goygoy/src/validate-public-assets'
 import { defineConfig } from 'vite'
@@ -7,6 +8,8 @@ import tailwind from '@tailwindcss/vite'
 export default defineConfig({
   plugins: [react(), tailwind(), {
     name:'bimasa-public-goygoy-assets',
+    configureServer(server){server.middlewares.use('/drawing-renderer.js',(_req,res)=>{res.setHeader('Content-Type','text/javascript');res.end(readFileSync(fileURLToPath(new URL('../../packages/game-cizgi/src/render.js',import.meta.url)),'utf8'))})},
+    generateBundle(){this.emitFile({type:'asset',fileName:'drawing-renderer.js',source:readFileSync(fileURLToPath(new URL('../../packages/game-cizgi/src/render.js',import.meta.url)),'utf8')})},
     buildStart:() => validatePublicGoygoyAssets(fileURLToPath(new URL('./public', import.meta.url))),
   }],
   build: {

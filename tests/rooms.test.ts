@@ -564,7 +564,7 @@ describe('durable game batches', () => {
       const room = client.view().room!;
       return {type:'game.action',roomId:room.id,version:room.board!.version,
         actionId:`00000000-0000-4000-8000-00000000009${index}`,
-        action:room.board!.legal.includes('chooseColor') ? {type:'chooseColor',color:'green'} : {type:'draw'},
+        action:room.board!.legal.includes('chooseColor') ? {type:'chooseColor',color:'green'} : room.board!.legal.includes('accept') ? {type:'accept'} : {type:'draw'},
       } as const;
     });
 
@@ -958,8 +958,7 @@ describe('public Goygoy rooms', () => {
       for (const client of clients) await expect.poll(() => read(client).phase).toBe('results');
       if (round < 3) {
         const resultVersion = read(clients[0]!).version;
-        expect(await send(clients[0]!,resultVersion,{type:'goygoy.ready'})).toEqual({ok:false,error:'goygoy_phase'});
-        now += 5_000;
+        expect(await send(clients[0]!,resultVersion,{type:'goygoy.ready'})).toEqual({ok:true});
         const ready = await Promise.all(clients.map(client => send(client,resultVersion,{type:'goygoy.ready'})));
         expect(ready).toEqual([{ok:true},{ok:true},{ok:true}]);
       }

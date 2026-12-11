@@ -68,6 +68,17 @@ async function request(path, value) {
   return response.json()
 }
 const timestamp = date => new Date(date).toLocaleString(language)
+// Only called after the existing restricted evidence request and its audit entry.
+export async function drawingEvidence(text) {
+ try {
+  const entry=JSON.parse(text);
+  if(entry?.kind!=='drawing'||!Array.isArray(entry.drawing?.strokes)||entry.drawing.strokes.length>120)return null;
+  const {renderDrawing}=await import('/drawing-renderer.js');
+  const canvas=document.createElement('canvas');canvas.width=1000;canvas.height=625;
+  canvas.setAttribute('role','img');canvas.setAttribute('aria-label',labels.evidence);canvas.style.cssText='display:block;width:100%;height:auto;border-radius:12px';
+  renderDrawing(canvas.getContext('2d'),entry.drawing,1000,625);return canvas;
+ }catch{return null}
+}
 function renderReport(report, operator) {
   const card = node('article')
   const ageMinutes = Math.floor(report.ageMs / 60000)
@@ -80,7 +91,7 @@ function renderReport(report, operator) {
     card.append(action(labels.openEvidence, async () => {
       const detail = await request('reports/' + report.id)
       evidence.replaceChildren(node('h3',labels.evidence))
-      if (detail.evidence) evidence.append(node('blockquote',detail.evidence.text))
+      if (detail.evidence) evidence.append(report.reason==='cizgi_content' ? (await drawingEvidence(detail.evidence.text)) ?? node('blockquote',detail.evidence.text) : node('blockquote',detail.evidence.text))
       for (const context of detail.context) evidence.append(node('blockquote',timestamp(context.time) + ' · ' + context.text))
       for (const item of detail.previous) evidence.append(node('p',[timestamp(item.time),item.operator ?? '—',labels[item.action] ?? item.action,item.note].filter(Boolean).join(' · ')))
     }), evidence)

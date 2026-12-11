@@ -1,3 +1,4 @@
+import {useAvailableGames} from './game-availability'
 import { useEffect, useState, type ReactNode } from 'react'
 import { ChartNoAxesColumnIncreasing, Check, Dice5, Flame, Layers2, Mail, Medal, Pencil, Trophy, UserPlus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -83,16 +84,19 @@ function Statistics({ statistics, recent, compact = false }: {
   const percentage = new Intl.NumberFormat(i18n.language, {style:'percent', maximumFractionDigits:0})
   const integer = new Intl.NumberFormat(i18n.language)
   const date = new Intl.DateTimeFormat(i18n.language, {dateStyle:'medium', timeZone:'Europe/Istanbul'})
-  const rows = gameIds.map(game => ({game, played:0, wins:0, ...statistics?.[game]}))
+  const portfolio=useAvailableGames()
+  const rows = gameIds.filter(game=>game!=='cizgi'||portfolio.includes(game)||(statistics?.cizgi?.played??0)>0).map(game => ({game, played:0, wins:0, ...statistics?.[game]}))
   const totals = rows.reduce((all, row) => ({
     played:all.played + row.played, wins:all.wins + row.wins,
     draws:all.draws + (row.draws ?? 0), losses:all.losses + (row.losses ?? 0),
   }), {played:0, wins:0, draws:0, losses:0})
-  const unknown = Math.max(0, totals.played - totals.wins - totals.draws - totals.losses)
+  const creativeCompleted=statistics?.cizgi?.played??0
+  const unknown = Math.max(0, totals.played-creativeCompleted - totals.wins - totals.draws - totals.losses)
   const outcomes = [
     {kind:'win', key:'profileWins', count:totals.wins},
     {kind:'draw', key:'profileDraws', count:totals.draws},
     {kind:'loss', key:'profileLosses', count:totals.losses},
+    ...(creativeCompleted?[{kind:'completed',key:'cizgiCompleted',count:creativeCompleted}]:[]),
     {kind:'unknown', key:'profileUnknownOutcomes', count:unknown},
   ]
   const rate = (row: {played:number; wins:number}) => row.played ? row.wins / row.played : 0
@@ -110,7 +114,7 @@ function Statistics({ statistics, recent, compact = false }: {
       <dl className="profile-metrics">
         <div><dt><ChartNoAxesColumnIncreasing size={14} aria-hidden="true"/>{t('profileVerifiedMatches')}</dt><dd>{integer.format(totals.played)}</dd></div>
         {compact && <div><dt>{t('profileWins')}</dt><dd>{integer.format(totals.wins)}</dd></div>}
-        <div><dt><Trophy size={14} aria-hidden="true"/>{t('profileWinRate')}</dt><dd>{percentage.format(rate(totals))}</dd></div>
+        <div><dt><Trophy size={14} aria-hidden="true"/>{t('profileWinRate')}</dt><dd>{percentage.format(rate({...totals,played:totals.played-creativeCompleted}))}</dd></div>
         {!compact && <div><dt><Flame size={14} aria-hidden="true"/>{t('profileStreak')}</dt><dd>{streakCount}</dd></div>}
       </dl>
       <div className="profile-outcomes">
@@ -124,8 +128,8 @@ function Statistics({ statistics, recent, compact = false }: {
       <ul className="profile-game-stats">{rows.map(row => <li key={row.game} data-game={row.game} data-best={best === row.game || undefined}>
         <div>{row.game === 'goygoy' ? <img src="/art/goygoy-icon.svg" width="18" height="18" alt=""/>
           : row.game === 'renk' ? <Layers2 size={17} aria-hidden="true"/> : <Dice5 size={17} aria-hidden="true"/>}<strong>{t(row.game)}</strong></div>
-        <span>{line(row.game,row.played,row.wins)}</span>
-        {row.played > 0 && <progress value={row.wins} max={row.played} aria-label={`${t(row.game)} · ${t('profileWinRate')}`}/>}
+        <span>{row.game==='cizgi'?t('profileGamesPlayed',{count:row.played,defaultValue:`${row.played} ${t('cizgiCompleted')}`}):line(row.game,row.played,row.wins)}</span>
+        {row.game!=='cizgi'&&row.played > 0 && <progress value={row.wins} max={row.played} aria-label={`${t(row.game)} · ${t('profileWinRate')}`}/>}
       </li>)}</ul>
       {!compact && recent && <details className="profile-details">
         <summary>{t('profileRecentActivity')}</summary>
@@ -133,7 +137,7 @@ function Statistics({ statistics, recent, compact = false }: {
           <li><strong>{t('profileFriendMatches')}</strong><span>{recent.friendMatches}</span></li>
           <li><strong>{t('profileRematches')}</strong><span>{recent.rematches}</span></li>
           <li><strong>{t('profileLastMatch')}</strong><span>{t(recent.lastMatch.game)} · {t({
-            win:'profileWin', loss:'profileLoss', draw:'profileDraw',
+            completed:'cizgiCompleted',win:'profileWin', loss:'profileLoss', draw:'profileDraw',
           }[recent.lastMatch.result])} · {date.format(recent.lastMatch.time)}</span></li>
         </ul>
         <p>{t('profileActivitySince', {date:date.format(recent.since)})}</p>
@@ -232,6 +236,7 @@ function ProfileEditor({ profile, current, onSave, onCancel, busy, children }: {
   onSave: (fields: ProfileSave) => void; onCancel: () => void
   children: ReactNode
 }) {
+  const activeGames=useAvailableGames()
   const { t } = useTranslation()
   const [nickname, setNickname] = useState(profile.nickname)
   const [avatar, setAvatar] = useState(profile.avatar)
@@ -322,7 +327,7 @@ function ProfileEditor({ profile, current, onSave, onCancel, busy, children }: {
         <fieldset><legend>{t('profileLanguages')}</legend><div className="profile-options">{languages.map(language => <label key={language} className="checkbox-row">
           <input type="checkbox" checked={details.preferredLanguages.includes(language)} onChange={() => setDetails({ ...details, preferredLanguages: toggle(details.preferredLanguages, language) })}/>{languageNames[language]}
         </label>)}</div></fieldset>
-        <fieldset><legend>{t('profileFavorites')}</legend><div className="profile-options">{gameIds.map(game => <label key={game} className="checkbox-row">
+        <fieldset><legend>{t('profileFavorites')}</legend><div className="profile-options">{activeGames.map(game => <label key={game} className="checkbox-row">
           <input type="checkbox" checked={details.favorites.includes(game)} onChange={() => setDetails({ ...details, favorites: toggle(details.favorites, game) })}/>{t(game)}
         </label>)}</div></fieldset>
         <label className="field"><span>{t('profilePlayStyle')}</span><select value={details.playStyle ?? ''} onChange={event => setDetails({

@@ -109,13 +109,13 @@ it('records a completed tied Parti match as draws, without granting win achievem
  expect((f.room.match!.state as KelimeState).result?.reason).toBe('draw');
  for(const id of f.players.slice(0,3))expect(f.store.data.statistics?.[id]?.kelime).toMatchObject({played:1,wins:0,draws:1});
 });
-it('uses connected humans for Goygoy readiness, enforces the minimum, and handles late joins',()=>{
+it('uses connected humans for Goygoy readiness, allows immediate results readiness, and handles late joins',()=>{
  const f=fixture('goygoy'),state=()=>f.room.match!.state as GoygoyState,newcomer=f.players[3]!;
  f.rooms.command(newcomer,{type:'room.join',code:f.room.code!});
  for(const player of f.players.slice(0,3))f.action(player,{type:'goygoy.submit',card:state().hands[player]![0]!});
  for(const player of f.players.slice(0,3))f.action(player,{type:'goygoy.favorite',entry:state().entries.find(e=>e.owner!==player)!.id});
  expect(state().phase).toBe('results');const deadline=f.room.deadline;
- expect(()=>f.action(f.host,{type:'goygoy.ready'})).toThrow('goygoy_phase');
- f.advance(5000);f.action(f.host,{type:'goygoy.ready'});f.action(f.players[1]!,{type:'goygoy.ready'});f.rooms.disconnect(f.players[2]!);f.rooms.tick();
+ expect(()=>f.action(f.host,{type:'goygoy.ready'})).not.toThrow();
+ f.action(f.host,{type:'goygoy.ready'});f.action(f.players[1]!,{type:'goygoy.ready'});f.rooms.disconnect(f.players[2]!);f.rooms.tick();
  expect(state().phase).toBe('selection');expect(state().players).toContain(newcomer);expect(state().hands[newcomer]).toHaveLength(7);expect(state().points[newcomer]).toBe(0);expect(f.room.deadline).not.toBe(deadline);
 });

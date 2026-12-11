@@ -1,3 +1,4 @@
+import {useAvailableGames} from './game-availability'
 import {
   ArrowRight,
   BookOpen,
@@ -12,7 +13,7 @@ import {
 import {Link} from 'react-router-dom';
 import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { gameIds, type GameId, type Profile, type PublicTable } from "@bimasa/shared";
+import {  type GameId, type Profile, type PublicTable } from "@bimasa/shared";
 import { GameplayPreview } from "./GameplayPreview";
 import { DailyTable } from "./DailyTable";
 import "./live-lobby.css";
@@ -49,6 +50,7 @@ export function Landing({
   profile: Profile | null;
 }) {
   const { t } = useTranslation();
+  const gameIds = useAvailableGames()
   const [filter, setFilter] = useState<GameId | "all">("all");
   const visibleTables = tables?.filter(table => filter === "all" || table.game === filter)
     .sort((a,b) => Number(b.status === "waiting" && b.openSeats > 0) - Number(a.status === "waiting" && a.openSeats > 0));
@@ -73,7 +75,7 @@ export function Landing({
         </div>
         <GameplayPreview/>
       </section>
-      <p className="daily-challenge-link"><Link className="quiet-button" to="/gunun-7si">{t('dailyKelime')} · {t('dailyIntro')} <ArrowRight size={16}/></Link></p>
+      {gameIds.includes('kelime') && <p className="daily-challenge-link"><Link className="quiet-button" to="/gunun-7si">{t('dailyKelime')} · {t('dailyIntro')} <ArrowRight size={16}/></Link></p>}
 
       {count !== null && (
         <span className="presence mobile-presence" role="status">
@@ -123,7 +125,7 @@ export function Landing({
           </button>
         </div>
         <div className="game-grid">
-          {(['goygoy','kelime','okey','renk'] as const).map((game) => (
+          {gameIds.map((game) => (
             <article className={`game-card ${game}`} key={game}>
               <div className="game-media">
                 <img src={`/art/${game}.svg`} alt="" width="500" height="225" />

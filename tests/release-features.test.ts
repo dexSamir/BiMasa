@@ -7,7 +7,7 @@ import {Store} from '../apps/server/src/store';
 import {gameDriver} from '../apps/server/src/game-room';
 import {kelime,type KelimeState} from '../packages/game-kelime/src/index';
 it('defaults new production surfaces off and validates explicit controls',()=>{
- expect(Object.values(releaseFeaturesFromEnv({NODE_ENV:'production'}))).toEqual([false,false,false,false,false]);
+ expect(Object.values(releaseFeaturesFromEnv({NODE_ENV:'production'}))).toEqual([false,false,false,false,false,false,false]);
  expect(releaseFeaturesFromEnv({NODE_ENV:'production',BIMASA_FEATURE_KELIME_PARTY:'true'}).kelimeParty).toBe(true);
  expect(()=>releaseFeaturesFromEnv({BIMASA_FEATURE_WEB_PUSH:'yes'})).toThrow('must be true or false');
 });
@@ -24,5 +24,18 @@ it('blocks new Parti creation and rematches while preserving active snapshots an
 
 it('keeps secure server-factory defaults off in unauthenticated public configuration',async()=>{
  const app=await createServer({secret:'synthetic-release-config-test-secret-32-characters',secure:true});
- try{const config=await app.inject({url:'/api/config'});expect(Object.values(config.json().features)).toEqual([false,false,false,false,false]);expect((await app.inject({url:'/api/public-profiles/fixture'})).statusCode).toBe(404);}finally{await app.close()}
+ try{const config=await app.inject({url:'/api/config'});expect(Object.values(config.json().features)).toEqual([false,false,false,false,false,false,false]);expect((await app.inject({url:'/api/public-profiles/fixture'})).statusCode).toBe(404);}finally{await app.close()}
+});
+
+it('disables every new Kelime entry point while preserving a saved classic match and statistics',()=>{
+ const store=new Store(),rooms=new SocialRooms(store,()=>100000,60000,{kelime:gameDriver(kelime)}),ids=Array.from({length:2},()=>randomUUID());
+ for(const id of ids){store.data.profiles[id]={id,nickname:'Synthetic legacy',avatar:'owl',language:'tr'};rooms.connect(id)}
+ const options={game:'kelime' as const,mode:'duel' as const,chat:false,language:'tr' as const};
+ rooms.command(ids[0],{type:'room.create',...options});const room=rooms.roomFor(ids[0])!;rooms.command(ids[1],{type:'room.join',code:room.code!});rooms.command(ids[0],{type:'room.start'});for(const id of ids)rooms.command(id,{type:'room.ready'});
+ store.data.statistics={[ids[0]]:{kelime:{played:9,wins:4,draws:1,losses:4}}};
+ const saved=structuredClone({...store.data,rooms:[room]}),restoredStore=new Store(undefined,saved),restored=new SocialRooms(restoredStore,()=>100000,60000,{kelime:gameDriver(kelime)});
+ restored.releaseFeatures={...enabledReleaseFeatures,kelime:false};for(const id of ids)restored.connect(id);
+ const view=restored.view(restored.roomFor(ids[0])!,ids[0]);expect(view.board?.kind).toBe('kelime');expect(restoredStore.data.statistics).toEqual(store.data.statistics);
+ for(const type of ['queue.join','room.create','room.practice','room.challenge'] as const)expect(()=>restored.command(ids[0],{type,...options})).toThrow('feature_disabled');
+ expect(restored.publicTables()).toEqual([]);
 });

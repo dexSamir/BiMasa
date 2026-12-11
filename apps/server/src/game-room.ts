@@ -1,3 +1,4 @@
+import {advanceCizgi,assignedChain,cizgiDuration,cizgiPhase,type CizgiState} from '../../../packages/game-cizgi/src/index';
 import {forfeitKelime, type KelimeState} from '../../../packages/game-kelime/src/index';
 import { randomInt, randomUUID } from "node:crypto";
 import {
@@ -125,7 +126,7 @@ export class GameRooms extends Rooms {
     const pendingSwap=activeBoard?.kind === "renk" && Boolean(activeBoard.swapPending);
     const wasActive = room?.status === "playing" && room.disconnected[id] !== undefined && this.board(room, id)?.turn === id;
     super.connect(id);
-    if (room && room.game !== "kelime" && !pendingSwap && wasActive && this.roomFor(id) === room && room.deadline !== null) {
+    if (room && room.game !== "cizgi" && room.game !== "kelime" && !pendingSwap && wasActive && this.roomFor(id) === room && room.deadline !== null) {
       room.deadline = Math.max(room.deadline, this.now() + Math.min(this.turnMs, 10_000));
     }
   }
@@ -133,12 +134,13 @@ export class GameRooms extends Rooms {
   override view(room: Room, id: string): RoomView {
     const board = this.board(room, id);
     const pendingSwap=board?.kind === "renk" && Boolean(board.swapPending);
-    const paused = room.game !== "kelime" && !pendingSwap && room.status === "playing" && !board?.roundResult && board?.turn && !this.members(room, board.turn)?.connected;
-    const turnDurationMs = pendingSwap ? 10_000 : board?.kind === "goygoy" ? this.goygoyTiming[board.phase] : this.turnDuration(room);
+    const paused = room.game !== "cizgi" && room.game !== "kelime" && !pendingSwap && room.status === "playing" && !board?.roundResult && board?.turn && !this.members(room, board.turn)?.connected;
+    const turnDurationMs = board?.kind==='cizgi' ? cizgiDuration(room.match!.state as CizgiState) : pendingSwap ? 10_000 : board?.kind === "goygoy" ? this.goygoyTiming[board.phase] : this.turnDuration(room);
     return { ...super.view(room, id), deadline: paused ? null : room.deadline, turnDurationMs, turnVersion: room.match?.turnVersion ?? (board ? 0 : undefined),
       ...(board?.kind === 'goygoy' && board.phase === 'results' && {resultReadyAt:this.goygoyReadyAt(room)}),
       ...(this.startUnavailable(room) && {goygoyUnavailable:true}),
       ...(room.status === "aftergame" && {switchGames: this.switchOptions(room)}),
+      ...(board?.kind==='cizgi'&&{rackKey:room.matchId}),
       ...(board?.kind === "okey" && {rackKey: `${room.matchId}:${board.round}`}), board };
   }
 
@@ -148,6 +150,8 @@ export class GameRooms extends Rooms {
         return this.action(id, command);
       case "room.next":
         return this.requestNextRound(this.requireRoom(id), id, command.ready ?? true);
+      case "cizgi.report":
+        return this.reportCizgi(id,command.chain,command.step);
       case "goygoy.report":
         return this.reportMeme(id, command.card);
       case "room.switch":
@@ -167,6 +171,13 @@ export class GameRooms extends Rooms {
     if (!room.match || room.status === "waiting" || room.status === "ready") return null;
     const { state, version } = room.match;
     const view = this.games[room.game]!.project(state, id, version);
+    if(view.kind==='cizgi'){
+      const hidden=(player:string)=>this.blocked(id,player)||room.mutedBy[id]?.includes(player);
+      const redact=(entry:import('../../../packages/shared/src/index').CizgiEntryView)=>hidden(entry.player)?{player:entry.player,step:entry.step,kind:'text' as const,text:'…',fallback:true as const}:entry;
+      if(view.previous)view.previous=redact(view.previous);
+      if(view.chains)view.chains=view.chains.map(c=>({...c,entries:c.entries.map(redact)}));
+      view.consent=view.consent.filter(player=>!hidden(player));
+    }
     const projected = view.kind === "goygoy" ? view : { ...view, move: room.match.move };
     const declarationUntil = room.match.declarationUntil;
     if (projected.kind === "renk" && room.match.moves) projected.moves = room.match.moves;
@@ -200,7 +211,7 @@ export class GameRooms extends Rooms {
     if (!game) throw new RuleError("unavailable");
     const state = game.start({
       players: room.players.map((player) => player.id),
-      goygoyMode:room.goygoyMode,
+      cizgiPace:room.cizgiPace,goygoyMode:room.goygoyMode,
       capacity: room.capacity,
       humans: room.players.filter(player=>!player.bot).map(player=>player.id),
       teams: room.mode === "teams",
@@ -246,7 +257,7 @@ export class GameRooms extends Rooms {
       room.recentGoygoyMemes = [...(room.recentGoygoyMemes ?? []).filter(id => !dealt.includes(id)), ...dealt].slice(-208);
       this.openGoygoyPhase(room, state as GoygoyState);
     }
-    else room.deadline = this.now() + this.turnDuration(room);
+    else room.deadline = this.now() + (room.game==='cizgi'?cizgiDuration(state as CizgiState):this.turnDuration(room));
     room.match.botAt = this.now() + (room.game === "renk" ? unoBotPaceMs : 500);
     if (!room.practice && !room.casualRestart) {
       this.store.track("match_started", this.now(), room.matchId);
@@ -272,10 +283,11 @@ export class GameRooms extends Rooms {
     if(this.members(room,id)?.pending) throw new RuleError('round_in_progress');
     const actions = match.actionIds[id] ?? [];
     if (actions.includes(command.actionId)) return false;
-    if (room.status !== "playing" || room.interrupted)
+    const memoryConsent=room.game==='cizgi'&&cizgiPhase(match.state as CizgiState)==='reveal'&&command.action.type==='cizgi.consent';
+    if ((room.status !== "playing" && !(room.status==='aftergame'&&memoryConsent)) || room.interrupted)
       throw new RuleError("no_game");
     if (command.version > match.version ||
-        command.version < (room.game === "goygoy" || room.game === 'kelime' && (match.state as KelimeState).party ? match.turnVersion ?? match.version : match.version)) {
+        command.version < (room.game === "cizgi" || room.game === "goygoy" || room.game === 'kelime' && (match.state as KelimeState).party ? match.turnVersion ?? match.version : match.version)) {
       throw new RuleError("stale_state");
     }
     if (match.declarationUntil === undefined && room.deadline !== null && room.deadline <= this.now()) throw new RuleError("turn_expired");
@@ -291,9 +303,11 @@ export class GameRooms extends Rooms {
       if (entry?.turn === turn && (entry.count >= 12 || this.now() - entry.last < 400)) throw new RuleError("rate_limit");
       attempts[id] = {turn, count:entry?.turn === turn ? entry.count + 1 : 1,last:this.now()};
     }
+    if(command.action.type==='cizgi.text')command={...command,action:{...command.action,text:this.moderateAnswer(command.action.text)}};
     if(command.action.type==='goygoy.caption') command={...command,action:{...command.action,text:this.moderateAnswer(command.action.text)}};
     if (room.game === 'goygoy' && command.action.type === 'goygoy.ready' && this.now() < this.goygoyReadyAt(room)) throw new RuleError('goygoy_phase');
-    if (room.game === "goygoy") this.applyGoygoy(room, this.games.goygoy!.apply(match.state, id, command.action) as GoygoyState);
+    if(room.game==='cizgi')this.applyCizgi(room,this.games.cizgi!.apply(match.state,id,command.action) as CizgiState);
+    else if (room.game === "goygoy") this.applyGoygoy(room, this.games.goygoy!.apply(match.state, id, command.action) as GoygoyState);
     else {
       try { this.apply(room, id, command.action, command.actionId); }
       catch(error) {
@@ -444,9 +458,49 @@ export class GameRooms extends Rooms {
     }
   }
 
+  private applyCizgi(room:Room,state:CizgiState) {
+    const match=room.match!,before=match.state as CizgiState;
+    match.state=state;match.version++;room.updated=this.now();
+    if(before.step!==state.step){match.turnVersion=match.version;room.deadline=cizgiPhase(state)==='reveal'?null:this.now()+cizgiDuration(state);}
+    if(cizgiPhase(state)==='reveal'&&cizgiPhase(before)!=='reveal'){
+      this.finish(room,{winners:[],scores:{},reason:'finish'},this.now());
+      room.status='playing'; // Participants control the stories' pacing before entering Aftergame.
+    }
+    if(cizgiPhase(state)==='reveal'&&room.players.filter(p=>!p.bot&&p.connected).every(p=>state.readiness.includes(p.id))){
+      room.status='aftergame';room.deadline=null;
+    }
+  }
+
+  cizgiDrawing(id:string,roomId:string,matchId:string,chain:number,step:number,exporting=false) {
+    const room=this.roomFor(id),sanction=this.store.data.suspensions[id];
+    if(!room||room.id!==roomId||room.matchId!==matchId||room.game!=='cizgi'||!['playing','aftergame'].includes(room.status)||!room.match||room.interrupted||this.members(room,id)?.pending||sanction&&(sanction.until===null||sanction.until>this.now()))throw new RuleError('not_found');
+    if(!Number.isInteger(chain)||!Number.isInteger(step)||chain<0||step<0||chain>9||step>9)throw new RuleError('not_found');
+    const state=room.match.state as CizgiState,entry=state.chains[chain]?.entries[step];
+    if(!state.players.includes(id)||!entry||entry.kind!=='drawing'||entry.fallback||this.blocked(id,entry.player)||room.mutedBy[id]?.includes(entry.player))throw new RuleError('not_found');
+    if(exporting&&(cizgiPhase(state)!=='reveal'||state.chains[chain]!.entries.some(e=>!state.consent.includes(e.player)||this.blocked(id,e.player)||room.mutedBy[id]?.includes(e.player))))throw new RuleError('not_found');
+    if(cizgiPhase(state)!=='reveal'&&!(cizgiPhase(state)==='guess'&&step===state.step-1&&chain===assignedChain(state,id)))throw new RuleError('not_found');
+    return structuredClone(entry.drawing);
+  }
+
+  private reportCizgi(id:string,chain:number,step:number) {
+    const room=this.requireRoom(id),board=this.board(room,id);
+    if(board?.kind!=='cizgi')throw new RuleError('no_game');
+    const state=room.match!.state as CizgiState;
+    const visible=board.chains?.[chain]?.entries[step] ?? (board.previous?.step===step&&assignedChain(state,id)===chain?board.previous:undefined);
+    const entry=visible&&state.chains[chain]?.entries[step];
+    if(!entry)throw new RuleError('invalid_action');
+    const contentId=`${room.matchId}:${chain}:${step}`,reports=this.store.data.reports,now=this.now();
+    const recent=reports.filter(r=>r.reporter===id&&r.created>now-86_400_000);
+    if(recent.some(r=>r.contentId===contentId))return false;
+    if(recent.length>=12)throw new RuleError('rate_limit');
+    reports.push({id:randomUUID(),reporter:id,player:entry.player,contentId,reason:'cizgi_content',created:now,
+      evidence:{id:contentId,text:JSON.stringify(entry),time:now}});
+    return true;
+  }
+
   private openGoygoyPhase(room: Room, state: GoygoyState) {
     room.deadline = this.now() + this.goygoyTiming[state.phase];
-    if (state.phase === 'results') room.match!.goygoyReadyAt = this.now() + Math.min(state.result ? 12_000 : this.goygoyTiming.resultsMinimum ?? 5_000, this.goygoyTiming.results);
+    if (state.phase === 'results') room.match!.goygoyReadyAt = this.now() + Math.min(state.result ? 12_000 : 0, this.goygoyTiming.results);
     if (state.phase === "selection") {
       const visible = Object.values(state.hands).flat();
       room.recentGoygoyMemes = [...(room.recentGoygoyMemes ?? []).filter(id => !visible.includes(id)), ...visible].slice(-208);
@@ -505,6 +559,7 @@ export class GameRooms extends Rooms {
   }
 
   private goygoyReadyAt(room:Room) {
+    if (!(room.match?.state as GoygoyState)?.result) return 0;
     return room.match?.goygoyReadyAt ?? (room.deadline ?? this.now()) - this.goygoyTiming.results + Math.min(this.goygoyTiming.resultsMinimum ?? 5_000,this.goygoyTiming.results);
   }
 
@@ -600,6 +655,7 @@ export class GameRooms extends Rooms {
     if (room.status !== "aftergame" || room.practice || !humans.length ||
         humans.some(player => !player.connected) || !this.compatible(room)) return [];
     return gameIds.filter(game => game !== room.game && this.games[game] &&
+      (game!=='kelime'||this.releaseFeatures.kelime) && (game!=='cizgi'||this.releaseFeatures.cizgi) &&
       (game !== "okey" || humans.length <= 4) && (game !== "goygoy" || humans.length <= goygoyMaxPlayers && this.goygoyAvailable(Math.max(humans.length, goygoyMinPlayers))));
   }
 
@@ -630,7 +686,8 @@ export class GameRooms extends Rooms {
     if (game !== "okey") delete room.circularSequences;
     else if(room.circularSequences === undefined) room.circularSequences=true;
     if (game !== "goygoy") delete room.goygoyMode;
-    room.capacity = game === "okey" ? 4 : Math.max(humans.length, game === "goygoy" ? goygoyMinPlayers : 2);
+    if (game !== "cizgi") delete room.cizgiPace;
+    room.capacity = game === "okey" ? 4 : Math.max(humans.length, game === "cizgi" ? 3 : game === "goygoy" ? goygoyMinPlayers : 2);
     if (game === "kelime") { room.kelime ??= {...defaultKelimeSettings}; room.length="quick"; }
     if (game === "goygoy") {
       room.mode = "classic";
@@ -779,6 +836,11 @@ export class GameRooms extends Rooms {
     }
     for (const room of this.rooms.values()) {
       if (room.status !== "playing" || !room.match) continue;
+      if(room.game==='cizgi'){
+        if(!onlyUnoActions&&room.deadline!==null&&room.deadline<=now){this.applyCizgi(room,advanceCizgi(room.match.state as CizgiState));changed=true;}
+        else if(!onlyUnoActions&&cizgiPhase(room.match.state as CizgiState)==='reveal'&&(room.players.every(p=>p.bot||!p.connected)||now-room.updated>=30*60_000)){room.status='aftergame';room.updated=now;changed=true;}
+        continue;
+      }
       if (room.game === "goygoy") {
         if (!onlyUnoActions && this.tickGoygoy(room, now)) changed = true;
         continue;

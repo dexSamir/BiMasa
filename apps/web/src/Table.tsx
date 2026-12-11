@@ -14,7 +14,7 @@ import { CardTower } from './CardTower'
 import { BlockButton, ReportDialog, RoomChat, type RunCommand } from './Conversation'
 import { Dialog } from './Dialog'
 import { ProfileOverview } from './PlayerProfile'
-import { KelimeBoard, GoygoyBoard, GoygoyResults, OkeyBoard, RenkBoard, WinningRack } from './table-loading'
+import { CizgiBoard,CizgiStories,KelimeBoard, GoygoyBoard, GoygoyResults, OkeyBoard, RenkBoard, WinningRack } from './table-loading'
 import { WaitingRoom } from './Lobby'
 import { animateTableMove, readTableMotion, type TableMotionFrame } from './table-motion'
 import { ReactionBubble } from './TableReactionBubble'
@@ -64,6 +64,7 @@ function Timer({ deadline, clockOffset = 0, duration }: { deadline: number | nul
 }
 
 function roomTitle(result: GameResult | null | undefined, room: RoomView, t: TFunction) {
+  if(room.game==='cizgi'&&result?.reason!=='abandoned')return t('cizgiCompleted')
   if (result?.reason === 'abandoned') return t('abandoned')
   if (room.game==='kelime'&&room.kelime?.mode==='party'&&result?.reason==='draw') return t('roundDraw')
   if (!result?.winners.length) return t('roundDraw')
@@ -355,8 +356,8 @@ function Aftergame({ room, player, command, findNew, busy, goHome, evaluateTable
       </ul>
       {requested && <p role="status">{t('rematchWhenReady')}</p>}
     </div>}
-    {(winningRack || board?.kind === 'goygoy') && <button type="button" className="quiet-button aftergame-result-link" onClick={() => setPanel('results')}>
-      <Trophy size={16} aria-hidden="true"/>{t(winningRack ? 'aftergameWinningHand' : 'goygoyMatchMemes')}
+    {(winningRack || board?.kind==='cizgi' || board?.kind === 'goygoy') && <button type="button" className="quiet-button aftergame-result-link" onClick={() => setPanel('results')}>
+      <Trophy size={16} aria-hidden="true"/>{t(board?.kind==='cizgi'?'cizgiStories':winningRack ? 'aftergameWinningHand' : 'goygoyMatchMemes')}
     </button>}
     {participants}
     {children}
@@ -365,8 +366,8 @@ function Aftergame({ room, player, command, findNew, busy, goHome, evaluateTable
     </Dialog>}
     {panel === 'options' && <Dialog title={t('aftergameOptions')} className="aftergame-options" onClose={() => setPanel(undefined)}>
       <div className="form-stack">
-        <button type="button" className="quiet-button" onClick={() => setPanel('results')}><Trophy size={17} aria-hidden="true"/>{t('scores')}</button>
-        <ResultShare room={room} title={title}/>
+        <button type="button" className="quiet-button" onClick={() => setPanel('results')}><Trophy size={17} aria-hidden="true"/>{t(board?.kind==='cizgi'?'cizgiStories':'scores')}</button>
+        {board?.kind!=='cizgi'&&<ResultShare room={room} title={title}/>}
         <SpectatorConsent room={room} command={command} busy={busy} showLabel/>
         {gameChoices}
         {room.canContinue && <button type="button" className="quiet-button" disabled={busy || room.groupRequeueVotes?.includes(player.id)}
@@ -376,8 +377,9 @@ function Aftergame({ room, player, command, findNew, busy, goHome, evaluateTable
         <button type="button" className="quiet-button" onClick={toggleSound}>{sound ? <Volume2 size={17} aria-hidden="true"/> : <VolumeX size={17} aria-hidden="true"/>}{t(sound ? 'soundOff' : 'soundOn')}</button>
       </div>
     </Dialog>}
-    {panel === 'results' && <Dialog title={t('scores')} className="aftergame-results" onClose={() => setPanel(undefined)}>
-      {board && <ScoreList board={board} room={room}/>}
+    {panel === 'results' && <Dialog title={t(board?.kind==='cizgi'?'cizgiStories':'scores')} className="aftergame-results" onClose={() => setPanel(undefined)}>
+      {board && board.kind!=='cizgi' && <ScoreList board={board} room={room}/>}
+      {board?.kind==='cizgi'&&<CizgiStories board={board} room={room} player={player.id} action={action=>command({type:'game.action',roomId:room.id,version:board.version,actionId:crypto.randomUUID(),action})} command={command} busy={busy}/>}
       {board?.kind === 'okey' && <WinningRack board={board}/>}
       {board?.kind === 'goygoy' && <GoygoyResults board={board} room={room} command={command}/>}
       {board?.kind === 'okey' && board.drawCause === 'no_stock_progress' && <p>{t('stalledHand')}</p>}
@@ -760,13 +762,13 @@ export default function Table({ room, player, friends, requests, language, comma
         <button className="quiet-button" disabled={busy} onClick={() => { void command({type:'queue.cancel'}) }}>{t('cancelPracticeSearch')}</button>
       </div>
     </aside>}
-    {wrap(<section ref={gameFrame} className={`game-board ${uno ? "uno-game" : room.game === 'kelime' ? 'kelime-game' : room.game === 'goygoy' ? 'goygoy-game' : "okey-game"}`} data-result-pending={presentingResult || undefined}>
+    {wrap(<section ref={gameFrame} className={`game-board ${uno ? "uno-game" : room.game==='cizgi'?'cizgi-game':room.game === 'kelime' ? 'kelime-game' : room.game === 'goygoy' ? 'goygoy-game' : "okey-game"}`} data-result-pending={presentingResult || undefined}>
       {!showAftergame && <header className="table-header">
         <div className="table-identity"><span className="table-game-label">
           {room.game === 'goygoy' && <img className="goygoy-label-icon" src="/art/goygoy-icon.svg" width="18" height="18" alt=""/>}
-          {t(room.game)} · {(uno || room.game === 'goygoy' || room.game === 'kelime') && room.mode !== 'teams' ? t('lobbyCapacity', { count: room.players.length }) : t(room.mode)}
+          {t(room.game)} · {(uno || room.game==='cizgi' || room.game === 'goygoy' || room.game === 'kelime') && room.mode !== 'teams' ? t('lobbyCapacity', { count: room.players.length }) : t(room.mode)}
           {room.practice || room.casualRestart || room.game === 'goygoy' && room.players.some(seat => seat.bot) ? ' · ' + t('practice') : room.beginner ? ' · ' + t('beginnerTable') : ''}</span>
-          <h1 aria-live="polite" aria-atomic="true">{board?.kind === 'goygoy' ? t(board.rule === 'goygoy-3' && board.phase === 'selection' ? 'goygoyCaptionSelection' : board.rule === 'goygoy-3' && board.phase === 'voting' ? 'goygoyCaptionVoting' : board.rule === 'goygoy-2' && board.phase === 'voting' ? 'goygoyFavoritePhase' : `goygoyPhase_${board.phase}`) : presentingResult ? roomTitle(board?.result ?? board?.roundResult, room, t) : board
+          <h1 aria-live="polite" aria-atomic="true">{board?.kind==='cizgi'?t(`cizgiPhase_${board.phase}`):board?.kind === 'goygoy' ? t(board.rule === 'goygoy-3' && board.phase === 'selection' ? 'goygoyCaptionSelection' : board.rule === 'goygoy-3' && board.phase === 'voting' ? 'goygoyCaptionVoting' : board.rule === 'goygoy-2' && board.phase === 'voting' ? 'goygoyFavoritePhase' : `goygoyPhase_${board.phase}`) : presentingResult ? roomTitle(board?.result ?? board?.roundResult, room, t) : board
             ? t(board.roundResult ? 'gameOver' : board.turn === player.id ? 'yourTurn' : 'otherTurn', { name: currentTurn?.nickname ?? '' })
             : t('gameStarting')}</h1>
         </div>
@@ -799,6 +801,7 @@ export default function Table({ room, player, friends, requests, language, comma
       {showAftergame ? <Aftergame room={room} player={player} command={command} findNew={findNew} busy={busy || gameplayState === 'reconnecting'} goHome={goHome} evaluateTable={evaluateTable} toggleSound={toggleSound} sound={sound} participants={!aftergameChat && participants}>
         {!aftergameChat && <AftergameActivity room={room} player={player} language={language} command={command} openChat={openChat} busy={busy || gameplayState === 'reconnecting'}/>}
       </Aftergame>
+        : board?.kind==='cizgi'?<CizgiBoard clockOffset={clockOffset} board={board} room={room} player={player.id} action={gameAction} command={command} busy={gameplayBusy} timer={<Timer deadline={timerDeadline} clockOffset={clockOffset}/>}/>
         : board?.kind === 'goygoy' ? <GoygoyBoard key={room.id} board={board}
           room={room} player={player.id} action={gameAction} command={command} busy={gameplayBusy} seats={seats}
           clockOffset={clockOffset} timer={<Timer deadline={timerDeadline} clockOffset={clockOffset}/>}/>

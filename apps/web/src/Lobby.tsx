@@ -54,6 +54,7 @@ const optionsByGame: Record<GameId, ModeId[]> = {
   renk: ["duel", "trio", "classic", "teams"],
   okey: ["classic", "teams"],
   goygoy: ["trio"],
+  cizgi:["trio","classic"],
   kelime:["duel", "trio", "classic"],
 };
 
@@ -112,6 +113,8 @@ export function GameSetup({
   const [chat, setChat] = useState(defaults?.chat ?? method !== "practice");
   const [chatLanguage, setChatLanguage] = useState(defaults?.language ?? language);
   const [beginner, setBeginner] = useState(defaults?.beginner === true);
+  const cizgi=game==='cizgi';
+  const [cizgiPace,setCizgiPace]=useState<NonNullable<QueueOptions['cizgiPace']>>(defaults?.cizgiPace??'normal');
   const goygoy = game === "goygoy";
   const [goygoyMode,setGoygoyMode]=useState<'cards'|'writing'>(defaults?.goygoyMode??'cards');
   const kelime = game === "kelime";
@@ -132,8 +135,8 @@ export function GameSetup({
       onSubmit={(event) => {
         event.preventDefault();
         if (busy || unavailable) return;
-        onStart({ game, mode, chat, ...(goygoy&&{goygoyMode}), ...(game==='renk' && {sevenZero,stacking}), ...(game==='okey' && {circularSequences}), language: chatLanguage, length, beginner:!goygoy && !kelime && beginner, ...(kelime && {kelime:wordSettings}),
-          ...((goygoy || kelime || game === "renk" && mode !== "teams") && { capacity }) });
+        onStart({ game, mode, chat, ...(cizgi&&{cizgiPace}), ...(goygoy&&{goygoyMode}), ...(game==='renk' && {sevenZero,stacking}), ...(game==='okey' && {circularSequences}), language: chatLanguage, length, beginner:!cizgi && !goygoy && !kelime && beginner, ...(kelime && {kelime:wordSettings}),
+          ...((cizgi || goygoy || kelime || game === "renk" && mode !== "teams") && { capacity }) });
       }}
     >
       <div className={`launch-preview launch-${game}`}>
@@ -146,7 +149,7 @@ export function GameSetup({
       </div>
       <fieldset>
         <legend>{t("mode")}</legend>
-        {!goygoy && !kelime && <div className="segmented mode-options visual-seating">
+        {!cizgi && !goygoy && !kelime && <div className="segmented mode-options visual-seating">
           {optionsByGame[game].map((option) => (
             <label key={option}>
               <input
@@ -160,8 +163,8 @@ export function GameSetup({
             </label>
           ))}
         </div>}
-        {(goygoy || kelime) && <div className="segmented seat-options" aria-label={t("maxSeats")}>
-          {Array.from({length:kelime ? (wordSettings.mode==='party'?8:9) : goygoyMaxPlayers - goygoyMinPlayers + 1}, (_, index) => {
+        {(cizgi || goygoy || kelime) && <div className="segmented seat-options" aria-label={t("maxSeats")}>
+          {Array.from({length:cizgi?8:kelime ? (wordSettings.mode==='party'?8:9) : goygoyMaxPlayers - goygoyMinPlayers + 1}, (_, index) => {
             const count = index + (kelime ? wordSettings.mode==='party'?3:2 : goygoyMinPlayers);
             return <label key={count}><input type="radio" name="goygoy-seats" value={count} checked={capacity === count}
               disabled={!fits(count, 'quick')} onChange={() => {
@@ -182,9 +185,10 @@ export function GameSetup({
           <ChevronDown size={15} aria-hidden="true"/>
         </label>}
         </fieldset>
+      {cizgi&&<fieldset><legend>{t('cizgiPace')}</legend><div className="segmented">{(['quick','normal','relaxed'] as const).map(pace=><label key={pace}><input type="radio" name="pace" checked={cizgiPace===pace} onChange={()=>setCizgiPace(pace)}/><span>{t(`cizgiPace_${pace}`)}</span></label>)}</div><p className="muted">{t('cizgiPlayers')}</p></fieldset>}
       {goygoy&&<fieldset><legend>{t('kelimeMode')}</legend><div className="segmented">{(['cards','writing'] as const).map(value=><label key={value}><input type="radio" name="goygoy-mode" checked={goygoyMode===value} onChange={()=>setGoygoyMode(value)}/><span>{t(`goygoyMode_${value}`)}</span></label>)}</div></fieldset>}
       {kelime && <fieldset><legend>{t('kelimeMode')}</legend><div className="segmented">{(['classic','party'] as const).map(wordMode=><label key={wordMode}><input type="radio" name="kelime-mode" disabled={wordMode==='party' && partyEnabled!==true} checked={(wordSettings.mode??'classic')===wordMode} onChange={()=>{setWordSettings({...wordSettings,mode:wordMode,...(wordMode==='party'?{lives:2}:{})});if(wordMode==='party' && capacity<3){setCapacity(3);setMode('trio');}}}/><span>{t(`kelimeMode_${wordMode}`)}</span></label>)}</div>{wordSettings.mode==='party' && <p className="muted">{t('kelimePartyRules')}</p>}</fieldset>}
-      {!kelime && <fieldset>
+      {!cizgi && !kelime && <fieldset>
         <legend>{t("length")}</legend>
         <div className="segmented">
           {lengths.map((option) => (
@@ -208,7 +212,7 @@ export function GameSetup({
       {kelime && <><p className="muted" role="status">{partyEnabled===null ? t('loading') : !partyEnabled ? t('partyReleaseGate') : ''}</p><fieldset><legend>{t("kelimeLives")}</legend><div className="segmented seat-options">{[1,2,3,4,5].map(lives => <label key={lives}><input type="radio" name="kelime-lives" checked={wordSettings.lives === lives} onChange={() => setWordSettings({...wordSettings,lives})}/><span>{lives} ♥</span></label>)}</div></fieldset>
         {wordSettings.mode!=='party' && <fieldset><legend>{t("kelimeTime")}</legend><div className="segmented seat-options">{([5,10,15,20,30] as const).map(turnSeconds => <label key={turnSeconds}><input type="radio" name="kelime-time" checked={wordSettings.turnSeconds === turnSeconds} onChange={() => setWordSettings({...wordSettings,turnSeconds})}/><span>{turnSeconds} s</span></label>)}</div></fieldset>}
         <fieldset><legend>{t("kelimeDifficulty")}</legend><div className="segmented">{(["easy","medium","hard","mixed"] as const).map(difficulty => <label key={difficulty}><input type="radio" name="kelime-difficulty" checked={wordSettings.difficulty === difficulty} onChange={() => setWordSettings({...wordSettings,difficulty})}/><span>{t(`kelime_${difficulty}`)}</span></label>)}</div></fieldset></>}
-      {!goygoy && !kelime && <label className="checkbox-row beginner-option">
+      {!cizgi && !goygoy && !kelime && <label className="checkbox-row beginner-option">
         <input type="checkbox" checked={beginner} onChange={event => setBeginner(event.currentTarget.checked)}/>
         <span><strong>{t("beginnerTable")}</strong><small>{t("beginnerDescription")}</small></span>
       </label>}

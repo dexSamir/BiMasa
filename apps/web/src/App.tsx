@@ -1,10 +1,11 @@
+import {useAvailableGames} from './game-availability'
 import {motion, useReducedMotion} from 'motion/react'
 import {serverConfiguration} from './api'
 import {TeachingPreference} from './teaching-preference'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type MouseEvent, type FormEvent, type ReactNode } from 'react'
 import { ArrowRight, BookOpen, ChevronDown, CircleHelp, Ellipsis, Gamepad2, Globe2, LoaderCircle, Moon, Sun, UsersRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { gameIds, goygoyCardsNeeded, goygoyMinPlayers, languages, type Command, type Friend, type GameId, type Profile, type QueueOptions, type PublicTable } from '@bimasa/shared'
+import {  goygoyCardsNeeded, goygoyMinPlayers, languages, type Command, type Friend, type GameId, type Profile, type QueueOptions, type PublicTable } from '@bimasa/shared'
 import { useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import { ChallengeAccept } from './ChallengeAccept'
 import { Avatar } from './Avatar'
@@ -71,6 +72,7 @@ function ProfileForm({ profile, busy, save, google, link, wakeSetting, error }: 
 }
 
 export function App() {
+  const gameIds = useAvailableGames()
   const reducedMotion=useReducedMotion()
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
@@ -495,7 +497,7 @@ export function App() {
 
   async function findNew() {
     if (!room) return
-    const options: QueueOptions = { game: room.game, mode: room.mode, capacity: room.capacity, goygoyMode:room.goygoyMode, stacking:room.stacking,circularSequences:room.circularSequences,sevenZero:room.sevenZero, kelime:room.kelime, chat: room.chat, challenges: room.challenges, language: room.language, length: room.length, beginner: room.beginner }
+    const options: QueueOptions = { game: room.game, mode: room.mode, capacity: room.capacity, cizgiPace:room.cizgiPace,goygoyMode:room.goygoyMode, stacking:room.stacking,circularSequences:room.circularSequences,sevenZero:room.sevenZero, kelime:room.kelime, chat: room.chat, challenges: room.challenges, language: room.language, length: room.length, beginner: room.beginner }
     if (await sendCommand({ type: 'room.leave' }).then(({ ok }) => ok)) {
       await send({ type: 'queue.join', ...options })
     }

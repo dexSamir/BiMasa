@@ -1,3 +1,4 @@
+import {cizgiCopy} from './cizgi-copy';
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import { languages, type Language } from "@bimasa/shared";
@@ -15,6 +16,7 @@ import {gamePolishCopy} from "./game-polish-copy";
 import {redesignCopy} from './redesign-copy';
 
 const copy = {
+  ...cizgiCopy,
   ...redesignCopy,
   profileStatsPrivate:['İstatistikler paylaşılmıyor.','Statistika paylaşılmır.','Statistics are not shared.'],
   cancelReady:['Hazır olmayı iptal et','Hazırlığı ləğv et','Cancel readiness'],

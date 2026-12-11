@@ -1,3 +1,5 @@
+import {registerCizgiContent} from './cizgi-content';
+import {cizgi} from '../../../packages/game-cizgi/src/index';
 import {indexingAllowed,publicMetadata,publicNavigation,registerPublicContent} from './public-content';
 import {releaseFeaturesFromEnv,type ReleaseFeatures} from './release-features';
 import {registerPublicProfileActions} from './public-profile-actions';
@@ -89,7 +91,7 @@ export async function createServer(options: ServerOptions) {
   const reviewCards = memeCatalog.filter(card => !published.has(card.id));
   const reviewById = new Map(reviewCards.map(card => [card.id, card]));
   const rooms: SocialRooms = new SocialRooms(store, now, options.grace,
-    {kelime: measuredGame(kelime), renk: measuredGame(renk), okey: measuredGame(okey), goygoy: measuredGame(options.goygoyGame ?? goygoy)}, options.turnMs, options.goygoyTiming);
+    {cizgi:measuredGame(cizgi),kelime: measuredGame(kelime), renk: measuredGame(renk), okey: measuredGame(okey), goygoy: measuredGame(options.goygoyGame ?? goygoy)}, options.turnMs, options.goygoyTiming);
   rooms.releaseFeatures=features;
   rooms.riskVerification = options.riskVerification === true;
   const requests = new Map<string, {count: number; expiry: number}>();
@@ -120,7 +122,7 @@ export async function createServer(options: ServerOptions) {
   }
 
   const io = new SocketServer(app.server, {
-    maxHttpBufferSize: 12_288,
+    maxHttpBufferSize: 64_000,
     allowRequest: (request, done) => done(null, allowedOrigin(request.headers.origin, request.headers.host)),
   });
   const clients = new Map<string, Set<string>>();
@@ -563,6 +565,7 @@ export async function createServer(options: ServerOptions) {
       return {ok:true};
     });
   });
+  registerCizgiContent(app,{rooms,viewer:request=>profileFor(request.cookies[sessionCookie])?.id,read:serialize});
   const loadPrivateImage = privateImages();
   app.get('/api/goygoy-review/cards/:id', async (request, reply) => {
     reply.header('Cache-Control','private, no-store').header('Vary','Cookie');
@@ -587,7 +590,7 @@ export async function createServer(options: ServerOptions) {
     return serialize(async()=>{
       const profile=profileFor(request.cookies[sessionCookie]);
       const data=store.data.dailyKelime??{definitions:{},attempts:{}};
-      if(!features.dailyKelime&&!dailyView(data,profile?.id??'',now()).started)return reply.code(404).send({error:'feature_disabled'});
+      if((!features.kelime||!features.dailyKelime)&&!dailyView(data,profile?.id??'',now()).started)return reply.code(404).send({error:'feature_disabled'});
       return dailyView(data,profile?.id??'',now());
     });
   });
@@ -603,7 +606,7 @@ export async function createServer(options: ServerOptions) {
       const suspension=store.data.suspensions[profile.id];
       if(suspension && (suspension.until===null || suspension.until>now())) throw new RuleError('suspended');
       const data=store.data.dailyKelime??={definitions:{},attempts:{}};
-      if(input.data.type==='start'&&!features.dailyKelime&&!dailyView(data,profile.id,now()).started)throw new RuleError('feature_disabled');
+      if(input.data.type==='start'&&(!features.kelime||!features.dailyKelime)&&!dailyView(data,profile.id,now()).started)throw new RuleError('feature_disabled');
       const changed=input.data.type==='start'?startDaily(data,profile.id,now(),store.data.kelimeRarityStatistics):answerDaily(data,profile.id,now(),input.data.index,input.data.text);
       if(changed) await persist();
       return dailyView(data,profile.id,now());
@@ -996,11 +999,11 @@ export async function createServer(options: ServerOptions) {
   if (options.webRoot && existsSync(options.webRoot)) {
     const root = resolve(options.webRoot);
     const origin = options.publicOrigin ?? 'http://localhost:5173';
-    registerPublicContent(app,origin);
+    registerPublicContent(app,origin,features);
     app.get('/index.html',async(_request,reply)=>reply.redirect('/',301));
     app.get('/',async(_request,reply)=>{
       const html=publicMetadata(await readFile(resolve(root,'index.html'),'utf8'),origin);
-      return reply.header('Cache-Control','no-cache').type('text/html').send(html.replace('</body>',`<footer class="public-guide-links"><nav aria-label="Oyun rehberleri">${publicNavigation()}</nav></footer></body>`));
+      return reply.header('Cache-Control','no-cache').type('text/html').send(html.replace('</body>',`<footer class="public-guide-links"><nav aria-label="Oyun rehberleri">${publicNavigation(features)}</nav></footer></body>`));
     });
     app.get('/@:username',async(request,reply)=>{
       return serialize(async()=>{

@@ -106,7 +106,7 @@ describe('final Goygoy reveal',()=>{
 });
 it('keeps teaching disabled on fresh reads and migrates the dismissed guide',()=>{
  const map=new Map<string,string>(),storage={getItem:(key:string)=>map.get(key)??null};
- expect(teachingEnabled(storage)).toBe(true);map.set(teachingPreferenceKey,'off');
+ expect(teachingEnabled(storage)).toBe(false);map.set(teachingPreferenceKey,'off');
  expect(teachingEnabled(storage)).toBe(false);expect(teachingEnabled({getItem:storage.getItem})).toBe(false);
  map.delete(teachingPreferenceKey);map.set('bimasa.okeyGuide','done');expect(teachingEnabled(storage)).toBe(false);
  map.set(teachingPreferenceKey,'on');expect(teachingEnabled(storage)).toBe(true);
@@ -122,7 +122,7 @@ it.each([
 });
 it('serves crawlable public pages with matching metadata and excludes staging from sitemap',async()=>{
  for(const [path,page] of Object.entries(publicPages)){
-  const html=publicPage(path,'https://bimasa.example')!;
+  const html=publicPage(path,'https://bimasa.example',{kelime:true,cizgi:true})!;
   expect(html).toContain(`<h1>${page.title}</h1>`);expect(html).toContain(`href="https://bimasa.example${path}"`);
   expect(html).toContain('application/ld+json');expect(html).not.toContain('aggregateRating');
  }

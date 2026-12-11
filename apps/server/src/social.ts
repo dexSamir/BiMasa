@@ -351,7 +351,7 @@ export class SocialRooms extends GameRooms {
     if (this.roomFor(viewer) || this.queue.has(viewer) || !this.canSocialize(viewer) ||
         !mutualFriend(this.store.data, viewer, player)) return;
     const room = this.roomFor(player);
-    if (!room?.chat || room.practice || room.interrupted || !this.members(room, player)?.connected ||
+    if (room?.game==='cizgi' || !room?.chat || room.practice || room.interrupted || !this.members(room, player)?.connected ||
         !['playing', 'aftergame'].includes(room.status)) return;
     if (room.players.some(seat => !seat.bot && (!room.spectatorConsent?.includes(seat.id) ||
         this.blocked(viewer, seat.id) || room.mutedBy[seat.id]?.includes(viewer) || !this.canSocialize(seat.id)))) return;
@@ -376,7 +376,7 @@ export class SocialRooms extends GameRooms {
   spectatorView(viewer: string, player: string): SpectatorView | undefined {
     const room = this.watchableRoom(viewer, player);
     const board = room && this.board(room, player);
-    if (!room || !board) return;
+    if (!room || !board || board.kind==='cizgi') return;
     const result = board.result;
     return {
       game:board.kind,
