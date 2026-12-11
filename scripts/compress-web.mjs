@@ -13,17 +13,18 @@ const encodings = {
 
 async function compressDirectory(directory) {
   const files = await readdir(directory, {withFileTypes:true});
-  await Promise.all(files.map(async file => {
+  // Bound native Brotli contexts as well as JavaScript heap during constrained builds.
+  for (const file of files) {
     const path = join(directory, file.name);
-    if (file.isDirectory()) return compressDirectory(path);
-    if (!file.isFile() || !extensions.has(extname(path))) return;
+    if (file.isDirectory()) { await compressDirectory(path); continue; }
+    if (!file.isFile() || !extensions.has(extname(path))) continue;
     const content = await readFile(path);
-    if (content.length < 1024) return;
+    if (content.length < 1024) continue;
     await Promise.all(Object.entries(encodings).map(async ([suffix, encode]) => {
       const compressed = await encode(content);
       if (compressed.length < content.length) await writeFile(path + suffix, compressed);
     }));
-  }));
+  }
 }
 
 await compressDirectory('dist/web');
