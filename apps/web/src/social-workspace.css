@@ -112,3 +112,52 @@
 @media(min-width:681px) { .direct-header > .icon-button:first-child { display:none; } }
 @media(max-width:680px) { .social-columns { display:flex; } .social-front { padding-inline:0; } .social-search { position:sticky; top:0; z-index:1; } }
 .direct-conversation .mine .message-time-space { width:5.6em; }
+
+/* Friends is a two-panel messaging workspace. */
+.dialog.social-workspace { width:min(calc(100% - 48px),1240px); border-radius:26px; background:var(--surface); }
+.social-workspace > .dialog-inner { padding:24px; }
+.social-workspace .dialog-header { padding-bottom:20px; }
+.social-columns { grid-template-columns:minmax(280px,.36fr) minmax(0,.64fr); gap:0; }
+.social-front { padding:12px 18px 12px 0; }
+.social-thread { padding:12px 0 0 22px; }
+.friends-tabs { display:flex; gap:3px; padding:4px; border:1px solid var(--border); border-radius:17px; background:var(--bg); }
+.friends-tabs button { position:relative; display:flex; align-items:center; justify-content:center; flex:1; gap:6px; min-height:48px; padding:7px; border-radius:12px; font-size:12px; font-weight:750; }
+.friends-tabs button[aria-pressed=true] { background:#f0e5b9; color:#20271b; }
+.friends-tabs .unread { position:absolute; top:0; right:0; font-size:10px; }
+.friends-list { gap:14px; }
+.friend-row { padding:10px 8px; border:1px solid transparent; }
+.friend-row.selected { background:color-mix(in srgb,var(--accent) 12%,var(--surface)); border-color:color-mix(in srgb,var(--accent) 35%,var(--border)); box-shadow:none; }
+.friend-thread-open strong { font-size:15px; }
+.friend-thread-open small { font-size:12px; }
+.social-empty-thread { min-height:400px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; }
+.social-empty-thread img { opacity:.85; object-fit:contain; }
+.social-empty-thread h2 { font-size:23px; color:var(--text); }
+.social-empty-thread p { font-size:14px; }
+.direct-header { padding:0 4px 18px; margin-bottom:8px; gap:10px; }
+.direct-header strong { font-size:19px; }
+.direct-header small { color:var(--muted); font-size:12px; }
+.social-workspace .modern-conversation .chat-log { background:transparent; padding:18px 8px; }
+.social-workspace .modern-conversation .chat-message { border-radius:19px 19px 19px 5px; border:1px solid var(--border); }
+.social-workspace .modern-conversation .message-content { padding:9px 13px 3px; }
+.social-workspace .modern-conversation .chat-message.mine { background:var(--accent); color:var(--on-accent); border-color:transparent; border-radius:19px 19px 5px 19px; }
+.social-workspace .mine :is(.message-time,.dm-receipt,.dm-receipt[data-read=true]) { color:var(--chat-out-text,var(--on-accent)); }
+.social-workspace .composer { padding:12px 6px 4px; border-top:1px solid var(--border); }
+.friend-profile-drawer { width:min(440px,calc(100% - 24px)); }
+@media(max-width:680px) {
+ .dialog.social-workspace { width:100%; border-radius:0; }
+ .social-workspace > .dialog-inner { padding:12px 16px max(12px,env(safe-area-inset-bottom)); }
+ .social-front { padding:0; }
+ .social-thread { padding:0; }
+ .social-workspace:has(.has-thread) .dialog-header { padding-bottom:4px; }
+ .social-workspace:has(.has-thread) .dialog-header h2 { font-size:18px; }
+ .direct-header { padding-bottom:10px; margin-bottom:0; }
+ .direct-conversation { max-height:calc(var(--dm-viewport,100dvh) - 92px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+ .friends-tabs button { font-size:12px; }
+ .friends-tabs button svg { width:17px; }
+}
+.social-workspace .modern-conversation.chat-theme .chat-log { background:var(--chat-bg); }
+.social-workspace .modern-conversation.chat-theme[data-chat-bubble=rounded] .chat-message { border-radius:18px 18px 18px 5px; }
+.social-workspace .modern-conversation.chat-theme[data-chat-bubble=rounded] .chat-message.mine { border-radius:18px 18px 5px 18px; }
+.friends-tabs button[aria-pressed=true] { background:transparent; }
+.friends-tab-indicator { position:absolute; inset:0; border-radius:12px; background:#f0e5b9; }
+.friends-tabs button > :is(svg,span,b) { position:relative; }

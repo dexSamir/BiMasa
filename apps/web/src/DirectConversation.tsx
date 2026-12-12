@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Archive, Bell, BellOff, UserRoundMinus, Ellipsis } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { DirectView, Friend, Message, Profile } from "@bimasa/shared";
 import { Avatar } from "./Avatar";
-import { BlockButton, Conversation, type RunCommand } from "./Conversation";
+import { BlockButton, ReportDialog, Conversation, type RunCommand } from "./Conversation";
 import "./table.css";
+import {motion,useReducedMotion} from "motion/react";
+import {Dialog} from "./Dialog";
+const ProfileOverview=lazy(()=>import("./PlayerProfile").then(module=>({default:module.ProfileOverview})));
 
 export default function DirectConversation({
   player,
@@ -18,7 +21,6 @@ export default function DirectConversation({
   onBack,
   draft,
   onDraft,
-  openProfile,
   receiptsEnabled,
   receiptUpdate,
 }: {
@@ -35,9 +37,9 @@ export default function DirectConversation({
   onBack: () => void;
   draft?: string;
   onDraft?: (value: string) => void;
-  openProfile: () => void;
 }) {
   const { t } = useTranslation();
+  const reduce=useReducedMotion();
   const live = useRef(incoming);
   const run=useRef(command);
   useEffect(()=>{run.current=command},[command]);
@@ -49,6 +51,9 @@ export default function DirectConversation({
   const [error, setError] = useState(false);
   const id = friend.id;
   const [menu, setMenu] = useState(false);
+  const [profileOpen,setProfileOpen]=useState(false);
+  const [report,setReport]=useState(false);
+  const openProfile=()=>setProfileOpen(true);
   const viewportPanel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -110,7 +115,7 @@ export default function DirectConversation({
   useEffect(()=>{readVisibleThread()},[connected,error,messageId,unread,readVisibleThread]);
 
   return (
-    <div className="direct-conversation" ref={viewportPanel}>
+    <motion.div initial={reduce?false:{opacity:0,x:12}} animate={{opacity:1,x:0}} transition={{duration:.2}} className="direct-conversation" ref={viewportPanel}>
       <header className="direct-header">
       <button type="button" className="icon-button" aria-label={t("back")} title={t("back")} onClick={onBack}><ArrowLeft size={21}/></button>
       <button type="button" className="friend-name profile-open" title={t('openPlayerProfile', {name:friend.nickname})} onClick={openProfile}>
@@ -123,6 +128,7 @@ export default function DirectConversation({
         <button className="quiet-button" disabled={busy || !connected} onClick={() => { void command({ type:"dm.mute",player:id,muted:!muted }); }}>{muted ? <Bell size={16}/> : <BellOff size={16}/>} {t(muted ? "dmUnmute" : "dmMute")}</button>
         <button className="quiet-button" disabled={busy || !connected} onClick={() => { void command({type:"dm.hide",player:id}).then(ok => {if(ok) onBack()}); }}><Archive size={16}/>{t("hideConversation")}</button>
         <button className="quiet-button" disabled={busy || !connected} onClick={() => { void command({type:"friend.remove",player:id}).then(ok => {if(ok) onBack()}); }}><UserRoundMinus size={16}/>{t("friendRemove")}</button>
+<button className="quiet-button" onClick={()=>setReport(true)}>{t("report")}</button>
         <BlockButton name={friend.nickname} player={id} command={async value => { const ok = await command(value); if(ok) onBack(); return ok; }}/>
       </div>}
       {error ? (
@@ -143,7 +149,9 @@ export default function DirectConversation({
           openProfile={openProfile}
         />
       )}
+      {report&&<ReportDialog onClose={()=>setReport(false)} onReport={reason=>command({type:"social.report",player:id,reason})}/>}
+      {profileOpen&&<Dialog title={friend.nickname} className="friend-profile-drawer" animated onClose={()=>setProfileOpen(false)}><motion.div initial={reduce?false:{opacity:0,x:12}} animate={{opacity:1,x:0}} transition={{duration:.2}}><Suspense fallback={<p role="status">{t('loading')}</p>}><ProfileOverview player={friend} viewer={player.id} online={friend.connected} command={command}/></Suspense></motion.div></Dialog>}
       <p className="muted safety-explanation">{t("conversationSafety")}</p>
-    </div>
+    </motion.div>
   );
 }

@@ -1,6 +1,7 @@
 import {useAvailableGames} from './game-availability'
 import {
   ArrowRight,
+  Bot, Plus, MessageCircle, LayoutGrid, List,
   BookOpen,
   CirclePlay,
   Dices,
@@ -14,8 +15,9 @@ import {
 import {Link} from 'react-router-dom';
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {  type GameId, type Profile, type SocialProfile, type PublicTable } from "@bimasa/shared";
-import { GameplayPreview } from "./GameplayPreview";
+import {  type GameId, type Profile, type SocialProfile, type PublicTable, type Friend } from "@bimasa/shared";
+import {Avatar} from "./Avatar";
+import {motion,useReducedMotion} from "motion/react";
 import { DailyTable } from "./DailyTable";
 import "./live-lobby.css";
 
@@ -24,6 +26,7 @@ const SpectatorPreview = lazy(() => import("./Spectator").then(module => ({ defa
 export type PlayMethod = "quick" | "private" | "practice";
 
 export function Landing({
+  friends = [], openFriends,
   play,
   goygoyAvailable,
   instant,
@@ -37,6 +40,8 @@ export function Landing({
   count,
   profile,
 }: {
+  friends?: Friend[];
+  openFriends:()=>void;
   goygoyAvailable?: boolean;
   play: (game: GameId) => void;
   instant: (game?: GameId) => void;
@@ -62,29 +67,32 @@ export function Landing({
   },[profile?.id])
   const orderedGames=[...gameIds].sort((a,b)=>Number(favorites.includes(b))-Number(favorites.includes(a)))
   const [filter, setFilter] = useState<GameId | "all">("all");
-  const visibleTables = tables?.filter(table => filter === "all" || table.game === filter)
+  const reduce=useReducedMotion();
+  const [seatsOnly,setSeatsOnly]=useState(false);
+  const [capacity,setCapacity]=useState('all');
+  const [tableStatus,setTableStatus]=useState('all');
+  const [view,setView]=useState<'grid'|'list'>('grid');
+  const visibleTables = tables?.filter(table => gameIds.includes(table.game) && (filter === "all" || table.game === filter) && (capacity==='all'||String(table.capacity)===capacity) && (tableStatus==='all'||table.status===tableStatus) && (!seatsOnly || table.status === "waiting" && table.openSeats > 0))
     .sort((a,b) => Number(b.status === "waiting" && b.openSeats > 0) - Number(a.status === "waiting" && a.openSeats > 0));
   return (
-    <main id="main" className="site-main">
-      <section className="hero" aria-labelledby="hero-heading">
-        <div className="hero-copy">
-          <h1 id="hero-heading">
-            {t("heroFirst")}
-            <br />
-            <em>{t("heroSecond")}</em>
-          </h1>
-          <p>{t("heroText")}</p>
-          <div className="actions hero-actions">
-            <button className="button primary" disabled={instantPending} onClick={() => instant()}>
-              <Play size={17} fill="currentColor" /> {t("playNow")}
-            </button>
-            <button className="quiet-button" onClick={() => choose("quick")}>
-              <SlidersHorizontal size={17} /> {t("gameSettings")}
-            </button>
-          </div>
+    <main id="main" className="site-main discovery-workspace">
+      <section className="hero discovery-hero" aria-labelledby="hero-heading">
+        <div className="hero-copy"><span className="discovery-eyebrow"><Gamepad2 size={19}/>{t('quick')}</span>
+          <h1 id="hero-heading">{t('discoveryFirst')}<br/><em>{t('discoverySecond')}</em></h1><p>{t('discoveryText')}</p>
         </div>
-        <GameplayPreview/>
+        <img className="discovery-art" src="/art/hero-table.svg" alt="" width="760" height="520"/>
+        <div className="discovery-actions">
+          <button className="discovery-action primary" disabled={instantPending} onClick={()=>instant()}><Play size={25}/><span><strong>{t('playNow')}</strong><small>{t('quick')}</small></span><ArrowRight size={21}/></button>
+          <button className="discovery-action" onClick={()=>choose('private')}><Plus size={25}/><span><strong>{t('privateRoom')}</strong><small>{t('discoveryFriendsText')}</small></span></button>
+          <button className="discovery-action" onClick={openFriends}><UsersRound size={25}/><span><strong>{t('friends')}</strong><small>{t('discoveryFriendsText')}</small></span></button>
+          <button className="discovery-action" onClick={()=>choose('practice')}><Bot size={25}/><span><strong>{t('tryBots')}</strong><small>{t('practiceText')}</small></span></button>
+        </div>
       </section>
+      <aside className="discovery-social"><h2><UsersRound size={24}/>{t('friends')}</h2><p>{t('discoveryFriendsText')}</p>
+        {friends.length?<ul>{friends.slice(0,5).map(friend=><li key={friend.id}><Avatar animal={friend.avatar} appearance={friend.avatarStyle}/><span><strong>{friend.nickname}</strong><small>{t(friend.connected?'online':'notOnline')}</small></span><button className="icon-button" onClick={openFriends} aria-label={`${t('friends')} · ${friend.nickname}`}><MessageCircle size={20}/></button></li>)}</ul>:<div className="discovery-friends-empty"><img src="/art/goygoy.svg" width="240" height="120" alt=""/><p>{t('emptyFriends')}</p></div>}
+        <button className="button secondary" onClick={openFriends}><UsersRound size={18}/>{t('friends')}</button>
+        <div className="discovery-invite"><h2>{t('discoveryFriends')}</h2><p>{t('discoveryText')}</p><button className="button primary" onClick={()=>choose('private')}><Plus size={18}/>{t('privateRoom')}</button></div>
+      </aside>
       {gameIds.includes('kelime') && <p className="daily-challenge-link"><Link className="quiet-button" to="/gunun-7si">{t('dailyKelime')} · {t('dailyIntro')} <ArrowRight size={16}/></Link></p>}
 
       {count !== null && (
@@ -166,20 +174,22 @@ export function Landing({
       <section className="live-lobby" aria-labelledby="live-lobby-heading">
         <div className="section-heading"><div className="section-title"><span className="section-icon"><UsersRound size={21}/></span><h2 id="live-lobby-heading">{t("liveLobby")}</h2></div><button className="quiet-button" onClick={join}><Hash size={17}/>{t("join")}</button></div>
         <div className="live-filters" role="group" aria-label={t("liveLobbyFilter")}>
-          {(["all", ...gameIds] as const).map(game => <button type="button" className="quiet-button" key={game} aria-pressed={filter === game} onClick={() => setFilter(game)}>{t(game === "all" ? "allGames" : game)}</button>)}
+          {(["all", ...gameIds] as const).map(game => <motion.button layout={!reduce} whileTap={reduce?undefined:{scale:.97}} type="button" className="quiet-button" key={game} aria-pressed={filter === game} onClick={() => setFilter(game)}>{game!=="all"&&<img src={`/art/${game}.svg`} width="30" height="24" alt=""/>}{t(game === "all" ? "allGames" : game)}</motion.button>)}
         </div>
-        {!tables ? <p className="muted live-lobby-loading">{t("liveLobbyUnavailable")}</p> : visibleTables?.length ? <ul className="live-tables">
-          {visibleTables.map(table => <li key={table.id}>
+        <div className="discovery-table-tools"><details><summary><SlidersHorizontal size={17}/>{t('gameSettings')}</summary><label className="checkbox-row"><input type="checkbox" checked={seatsOnly} onChange={event=>setSeatsOnly(event.currentTarget.checked)}/>{t('availableSeatsOnly')}</label><label className="discovery-select">{t('maxSeats')}<select value={capacity} onChange={event=>setCapacity(event.currentTarget.value)}><option value="all">{t('allGames')}</option>{[...new Set(tables?.map(table=>table.capacity).filter((value):value is number=>value!==undefined))].sort((a,b)=>a-b).map(value=><option key={value} value={value}>{value}</option>)}</select></label><label className="discovery-select">{t('liveLobby')}<select value={tableStatus} onChange={event=>setTableStatus(event.currentTarget.value)}><option value="all">{t('allGames')}</option>{(['waiting','ready','playing'] as const).map(value=><option key={value} value={value}>{t(`publicTable_${value}`)}</option>)}</select></label></details><div role="group" aria-label={t('tableView')}>{(['grid','list'] as const).map(value=><button type="button" className="icon-button" key={value} aria-pressed={view===value} aria-label={t(value==='grid'?'gridView':'listView')} onClick={()=>setView(value)}>{value==='grid'?<LayoutGrid size={18}/>:<List size={18}/>}</button>)}</div></div>
+        {!tables ? <p className="muted live-lobby-loading">{t("liveLobbyUnavailable")}</p> : visibleTables?.length ? <motion.ul layout={!reduce} className={`live-tables discovery-tables ${view}`}>
+          {visibleTables.map(table => <motion.li layout={!reduce} initial={{opacity:0}} animate={{opacity:1}} transition={{duration:reduce?0:.18}} key={table.id} data-game={table.game}>
+            <img className="live-game-art" src={`/art/${table.game}.svg`} alt="" width="320" height="144"/>
             <div><strong>{t(table.game)}</strong>{table.hostName && <span className="live-host">{table.hostName}</span>}<small>{t(`publicTable_${table.status}`)}{table.beginner && ` · ${t("beginnerTable")}`}</small></div>
             <div className="live-table-counts"><span><UsersRound size={15} aria-hidden="true"/> {table.humans} / {table.capacity ?? table.humans + table.openSeats}</span>
               <span>{t("publicOpenSeats", { count: table.openSeats })}</span></div>
-            {table.status === "waiting" && table.openSeats > 0 && <button className="button secondary" disabled={instantPending} onClick={() => joinPublic(table.id)}>{t("joinPublicTable")}</button>}
+            {table.status === "waiting" && table.openSeats > 0 && <button className="button primary" disabled={instantPending} onClick={() => joinPublic(table.id)}>{t("joinPublicTable")}</button>}
             {table.status === "waiting" && table.openSeats === 0 && <span className="muted">{t("publicTableFull")}</span>}
             {table.status === "playing" && watchPlayers?.[table.id] && <Suspense fallback={null}>
               <SpectatorPreview player={watchPlayers[table.id]}/>
             </Suspense>}
-          </li>)}
-        </ul> : <div className="live-lobby-empty">
+          </motion.li>)}
+        </motion.ul> : <div className="live-lobby-empty">
           <strong>{t(tables?.length ? "liveLobbyFilterEmpty" : "liveLobbyEmpty")}</strong>
           <div className="actions">
             <button className="quiet-button" disabled={instantPending} onClick={() => instant()}>{t("quick")}</button>

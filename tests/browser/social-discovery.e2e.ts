@@ -51,7 +51,7 @@ test('mobile discovery, complete private links and dedicated friend conversation
     await expect(dialog.getByRole('button',{name:'Back',exact:true})).toBeVisible()
     await dialog.getByRole('textbox',{name:'Write a message'}).fill('Bir el daha?')
     await dialog.getByRole('button',{name:'Send',exact:true}).click()
-    await expect(dialog.getByText('Bir el daha?',{exact:true})).toBeVisible()
+    await expect(dialog.getByRole('log').getByText('Bir el daha?',{exact:true})).toBeVisible()
     await observer.page.screenshot({path:'/tmp/bimasa-direct-mobile.png',animations:'disabled'})
     for (const width of [320,360,375,390,412,430]) {
       await observer.page.setViewportSize({width,height:844})

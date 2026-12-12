@@ -10,8 +10,8 @@ test('all supported game launch panels keep defaults fast and rules discoverable
  const p=await addRenkPlayer(browser,baseURL!,'Synthetic Lobby');
  try{
   await p.page.keyboard.press('Escape');
-  for(const name of ['UNO','Okey','Goygoy','Word Battle']){
-   const card=p.page.getByRole('button',{name:`${name} · Take a seat`});
+  for(const name of ['UNO','Okey','Goygoy']){
+   const card=p.page.getByRole('button',{name:`${name} · Game settings`});
    await card.click();const panel=p.page.getByRole('dialog',{name:'Take a seat'});
    await expect(panel.locator('.launch-preview')).toBeVisible();
    await expect(panel.locator('.launch-advanced')).toHaveCount(0);
@@ -20,7 +20,7 @@ test('all supported game launch panels keep defaults fast and rules discoverable
    if(name==='Okey')await expect(panel.getByRole('checkbox',{name:/Circular runs/})).toBeChecked();
    await fitsViewport(p.page);await p.page.keyboard.press('Escape');
   }
-  await p.page.getByRole('button',{name:'Okey · Take a seat'}).click();
+  await p.page.getByRole('button',{name:'Okey · Game settings'}).click();
   await mkdir(evidence,{recursive:true});
   await expect(p.page.locator('.game-launch')).toHaveCSS('opacity','1');
   await expect(p.page.getByRole('dialog')).toHaveCSS('opacity','1');
@@ -29,7 +29,7 @@ test('all supported game launch panels keep defaults fast and rules discoverable
   await fitsViewport(p.page);await p.page.screenshot({path:`${evidence}/setup-mobile-dark.png`});
   await p.page.keyboard.press('Escape');await p.page.setViewportSize({width:1280,height:900});
   await p.page.getByRole('button',{name:'Switch to light theme'}).click();
-  await p.page.getByRole('button',{name:'Okey · Take a seat'}).click();
+  await p.page.getByRole('button',{name:'Okey · Game settings'}).click();
   await expect(p.page.locator('.game-launch')).toHaveCSS('opacity','1');
   await p.page.screenshot({path:`${evidence}/setup-desktop-light.png`});
   await p.page.setViewportSize({width:390,height:844});await fitsViewport(p.page);
@@ -71,6 +71,7 @@ test('authorized messages have real delivery/read receipts, privacy, replies, se
   await b.page.getByRole('searchbox').fill('Rowan');
   await b.page.getByRole('button',{name:'Direct message · Synthetic Rowan'}).click();
   await expect(b.page.locator('.chat-log .message-body').getByText('A seat and a good conversation.',{exact:true})).toBeVisible();
+  await expect(b.page.locator('.social-thread > .direct-conversation')).toHaveCSS('opacity','1');
   const audit=await new AxeBuilder({page:b.page}).withTags(['wcag2a','wcag2aa']).analyze();
   expect(audit.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)}))).toEqual([]);
   await a.page.bringToFront();await a.page.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click();

@@ -328,13 +328,20 @@ export function Conversation({ receipts, onReadVisible, recent, player, command,
   </div>
 }
 
-export function RoomChat({ room, player, command, open, setOpen, historyRevision, promptReply, clearPromptReply, foldOnTurn, setFoldOnTurn, speechBubbles, setSpeechBubbles, connected, compactToggleHost, aftergame = false, participants, activity, openProfile }: {
+export function RoomChat({ room, player, command, open, setOpen, historyRevision, promptReply, clearPromptReply, foldOnTurn, setFoldOnTurn, speechBubbles, setSpeechBubbles, connected, compactToggleHost, aftergame = false, participants, activity, openProfile, presentationAction }: {
   room: RoomView; player: Profile; command: RunCommand; open: boolean; setOpen: (open: boolean) => void; historyRevision: number; promptReply?: number; clearPromptReply: () => void; foldOnTurn: boolean; setFoldOnTurn: (next: boolean) => void; speechBubbles: boolean; setSpeechBubbles: (next: boolean) => void; connected: boolean; aftergame?: boolean; participants?: ReactNode; activity?: ReactNode; compactToggleHost?: HTMLElement | null
+  presentationAction?: ReactNode
   openProfile?: (player: Message['author'], anchor: HTMLElement) => void
 }) {
   const { t } = useTranslation()
   const draftKey = `bimasa.chat.${player.id}.${room.id}`
   const [draft, setDraft] = useState(() => sessionStorage.getItem(draftKey) ?? '')
+  useEffect(()=>{
+    const viewport=window.visualViewport;
+    const update=()=>document.documentElement.style.setProperty('--lounge-viewport',`${viewport?.height??window.innerHeight}px`);
+    update(); viewport?.addEventListener('resize',update);
+    return()=>{viewport?.removeEventListener('resize',update);document.documentElement.style.removeProperty('--lounge-viewport')};
+  },[])
   const latest = room.messages.at(-1)
   const latestId = latest?.id
   const latestTime = latest?.time
@@ -410,9 +417,9 @@ export function RoomChat({ room, player, command, open, setOpen, historyRevision
       closeChat()
     }
   }}>
-    <header className="chat-heading"><h2><MessageCircle size={19}/>{t('chat')}{!open && unread > 0 && <span className="unread" aria-label={`${t('newMessages')} · ${unread}`}>{unread}</span>}</h2>
+    <header className="chat-heading"><h2><MessageCircle size={19}/>{t(aftergame?'loungeTitle':'chat')}{!open && unread > 0 && <span className="unread" aria-label={`${t('newMessages')} · ${unread}`}>{unread}</span>}</h2>
       {aftergame && participants}
-      <div className="chat-heading-actions">
+      <div className="chat-heading-actions">{presentationAction}
         {open && <button ref={settingsButton} type="button" className="icon-button" aria-expanded={settings} aria-controls={settingsId} aria-label={t('chatSettings')} title={t('chatSettings')} onClick={() => setSettings(value => !value)}><Ellipsis size={18}/></button>}
         {!aftergame && <button ref={toggle} type="button" className="icon-button" aria-expanded={open} aria-controls={panelId} aria-label={t(open ? 'closeChat' : 'openChat')} title={t(open ? 'closeChat' : 'openChat')} onClick={() => open ? closeChat() : setOpen(true)}>{open ? <ChevronDown size={18}/> : <ChevronUp size={18}/>}</button>}
       </div>

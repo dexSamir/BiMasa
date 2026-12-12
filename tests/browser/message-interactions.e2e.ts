@@ -118,7 +118,7 @@ test('touch chat keeps actions on the correct side of short and long messages', 
   try {
     const page=await context.newPage();
     await page.goto('/');await english(page);
-    await page.getByRole('button',{name:'UNO · Take a seat'}).click();await confirmAge(page);
+    await page.getByRole('button',{name:'UNO · Game settings'}).click();await confirmAge(page);
     for(const p of [page,guest.page]) await p.getByRole('dialog',{name:'Take a seat'}).getByRole('button',{name:'Close'}).click();
     wire=await WireSession.connect(page);
     expect(await wire.command({type:'room.create',game:'renk',mode:'duel',chat:true,language:'en'})).toEqual({ok:true});

@@ -1,7 +1,7 @@
 import {TeachingPreference} from './teaching-preference'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {motion, useReducedMotion} from 'motion/react'
-import { Ban, Repeat2, ArrowRight, Crown, Clock3, DoorOpen, Ellipsis, Check, House, Flag, MessageCircle, RotateCw, SmilePlus, Sparkles, Trophy, UserRoundPlus, Volume2, VolumeX } from 'lucide-react'
+import { Ban, Gamepad2, UsersRound, Layers3, Maximize2, Minimize2, Repeat2, ArrowRight, Crown, Clock3, DoorOpen, Ellipsis, Check, House, Flag, MessageCircle, RotateCw, SmilePlus, Sparkles, Trophy, UserRoundPlus, Volume2, VolumeX } from 'lucide-react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { goygoyMinPlayers, lobbyCanStart, roomResultPlayers } from '@bimasa/shared'
@@ -325,7 +325,17 @@ function Aftergame({ room, player, command, findNew, busy, goHome, evaluateTable
     {humanSeats.length < minimumSeats(game) && <small className="muted">{t('switchGameNeedsPlayers', { count: minimumSeats(game) - humanSeats.length })}</small>}</span></button>)
   const winningRack = board?.kind === 'okey' && board.winningHand
   const practiceResult = room.practice || room.casualRestart || room.game === 'goygoy' && room.players.some(seat => seat.bot)
-  return <div className="aftergame">
+  const reduce=useReducedMotion()
+  const winners=result?.reason==='finish'&&room.game!=='cizgi'?roomResultPlayers(room).filter(seat=>result.winners.includes(seat.id)):[]
+  return <div className="aftergame" data-outcome={result?.reason}>
+    <motion.section className="result-celebration" initial={reduce?false:{opacity:0,y:12}} animate={{opacity:1,y:0}} transition={{duration:.28}}>
+      <span className="result-game-label"><Gamepad2/>{t(room.game)} · {t(room.mode)}</span>
+      <h2>{room.game!=='cizgi'&&result?.reason==='finish'?<>{t('resultHeadingFirst')} <em>{t('resultHeadingSecond')}</em></>:t(room.game==='cizgi'&&result?.reason!=='abandoned'?'cizgiCompleted':result?.reason==='abandoned'?'abandoned':result?.reason==='draw'?'roundDraw':'gameOver')}</h2>
+      {winners.length>0&&<p>{title}</p>}
+      <img className="result-game-art" src={`/art/${room.game}.svg`} alt="" width="500" height="225"/>
+      <div className="result-winners">{winners.map(seat=><div className="result-winner" key={seat.id}><Crown size={32} aria-hidden="true"/><Avatar animal={seat.avatar} appearance={seat.avatarStyle} size={104}/><strong>{seat.nickname}</strong>{(board?.kind==='goygoy'||board?.kind==='kelime')&&<span>{board.scores[seat.id]}</span>}</div>)}</div>
+    </motion.section>
+    <section className="result-summary"><h3><Trophy size={19}/>{t('matchSummary')}</h3><div><span><UsersRound/>{t('players')}<strong>{roomResultPlayers(room).length}</strong></span><span><Layers3/>{t('mode')}<strong>{t(room.mode)}</strong></span>{board&&board.kind!=='cizgi'&&<span><Layers3/>{t('matchRound')}<strong>{board.round}</strong></span>}</div></section>
     <div className="aftergame-top">
       <motion.div className="aftergame-result" initial={board?.kind === "kelime" ? {opacity:0} : false} animate={{opacity:1}} transition={{duration:.2}}>
         {winner ? <Avatar animal={winner.avatar} appearance={winner.avatarStyle} size={44} square/> : <span className="aftergame-result-mark"><Trophy size={20} aria-hidden="true"/></span>}
@@ -407,6 +417,19 @@ export default function Table({ room, player, friends, requests, language, comma
     if (room.status !== 'playing') setQuickReactions(false)
   }, [room.status])
   const [compactChatHost, setCompactChatHost] = useState<HTMLDivElement | null>(null)
+  const [loungeExpanded,setLoungeExpanded]=useState(false)
+  const workspaceFrame=useRef<HTMLDivElement>(null)
+  const loungeScroll=useRef<{top:number;bottom:boolean}|null>(null)
+  const toggleLounge=()=>{
+    const log=workspaceFrame.current?.querySelector('.chat-log')
+    if(log)loungeScroll.current={top:log.scrollTop,bottom:log.scrollHeight-log.scrollTop-log.clientHeight<48}
+    setLoungeExpanded(value=>!value)
+  }
+  useLayoutEffect(()=>{
+    const log=workspaceFrame.current?.querySelector('.chat-log'),saved=loungeScroll.current
+    if(log&&saved)log.scrollTop=saved.bottom?log.scrollHeight:saved.top
+  },[loungeExpanded])
+  useEffect(()=>{setLoungeExpanded(false)},[room.id,room.status])
   const [chat, setChat] = useState(() => window.matchMedia('(min-width: 951px), (min-width: 900px) and (min-height: 521px)').matches)
   const [foldOnTurn, setFoldOnTurn] = useState(() => localStorage.getItem('bimasa.foldChat') === 'yes')
   const bubblePreference = `bimasa.tableSpeechBubbles.${player.id}`
@@ -637,10 +660,10 @@ export default function Table({ room, player, friends, requests, language, comma
   const aftergameChat = roomChat && showAftergame
   const participants = showAftergame && <AftergameParticipants room={room} player={player} friends={friends} requests={requests} openPlayer={openPlayer}/>
   function wrap(content: ReactNode) {
-    return <div className={`room-layout ${showAftergame ? 'aftergame-layout' : ''} ${roomChat && !aftergameChat ? 'with-chat' : ''} ${roomChat && chat && !aftergameChat ? 'chat-open' : ''}`}>{content}
+    return <motion.div ref={workspaceFrame} layout={!reduceMotion} layoutDependency={loungeExpanded} transition={{duration:.28}} className={`room-layout ${showAftergame ? `aftergame-layout ${loungeExpanded?'lounge-expanded':''}` : ''} ${roomChat && !aftergameChat ? 'with-chat' : ''} ${roomChat && chat && !aftergameChat ? 'chat-open' : ''}`}>{content}
       {roomChat && <RoomChat foldOnTurn={foldOnTurn} setFoldOnTurn={(fold) => { setFoldOnTurn(fold); localStorage.setItem('bimasa.foldChat', fold ? 'yes' : 'no') }} promptReply={promptReply} clearPromptReply={() => setPromptReply(undefined)} historyRevision={chatRevision} connected={gameplayState !== 'reconnecting'} room={room} player={player} command={command} open={aftergameChat || chat} setOpen={setChat}
         speechBubbles={speechBubbles} setSpeechBubbles={value => { setSpeechBubbles(value); localStorage.setItem(bubblePreference, value ? 'yes' : 'no') }}
-        compactToggleHost={room.status === 'playing' ? compactChatHost : null} aftergame={aftergameChat} participants={participants}
+        compactToggleHost={room.status === 'playing' ? compactChatHost : null} aftergame={aftergameChat} participants={participants} presentationAction={aftergameChat&&<button type="button" className="quiet-button lounge-expand" aria-pressed={loungeExpanded} onClick={toggleLounge}>{loungeExpanded?<Minimize2 size={18}/>:<Maximize2 size={18}/>}<span>{t(loungeExpanded?'restoreResults':'expandLounge')}</span></button>}
         openProfile={(author, anchor) => {
           const seat = room.players.find(item => item.id === author.id)
           if (seat) openPlayer(seat, anchor)
@@ -648,7 +671,7 @@ export default function Table({ room, player, friends, requests, language, comma
         }}
         activity={aftergameChat && <AftergameActivity room={room} player={player} language={language} command={command} openChat={openChat} busy={busy || gameplayState === 'reconnecting'}/>}/>}
       <TableSpeechBubbles room={room} clockOffset={clockOffset} enabled={roomChat && speechBubbles && turnConnected} theme={chatTheme}/>
-    </div>
+    </motion.div>
   }
 
   const playerMenu = selectedPlayer && <PlayerMenu key={selectedPlayer.id} player={selectedPlayer} viewer={player.id} inGame={room.status === 'playing'} anchor={selectedSeat?.anchor}

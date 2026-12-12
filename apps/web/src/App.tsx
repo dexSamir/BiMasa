@@ -605,7 +605,7 @@ export function App() {
             }}/>
           : location.pathname.startsWith('/@') ? <Suspense fallback={<p role="status">{t('loading')}</p>}><PublicProfile username={location.pathname.slice(2)}/></Suspense>
           : location.pathname === '/gunun-7si' ? <Suspense fallback={<p role="status">{t('loading')}</p>}><DailyKelime profile={current} signIn={()=>withGuest({kind:'daily'})}/></Suspense>
-          : <Landing goygoyAvailable={goygoyAvailable} profile={profile} play={(game) => setup(game, 'quick')} instant={playNow} instantPending={Boolean(instant) || busy || loading} tables={connected ? lobby : publicTables} watchPlayers={session?.publicWatches} joinPublic={roomId => {
+          : <Landing friends={session?.friends} openFriends={()=>withGuest({kind:'friends'})} goygoyAvailable={goygoyAvailable} profile={profile} play={(game) => setup(game, 'quick')} instant={playNow} instantPending={Boolean(instant) || busy || loading} tables={connected ? lobby : publicTables} watchPlayers={session?.publicWatches} joinPublic={roomId => {
               if (loading || instant || busy) return
               const game = (connected ? lobby : publicTables)?.find(table => table.id === roomId)?.game
               if (game) preloadTable(game)
@@ -740,10 +740,9 @@ export function App() {
           <section className="social-thread" aria-label={t('directMessage')} tabIndex={-1} ref={modal.kind === 'direct' ? socialFocus : undefined}>
             {modal.kind === 'direct' && current && directFriend ? <Suspense fallback={<p role="status">{t('loading')}</p>}>
               <DirectConversation key={modal.player.id} player={current} friend={directFriend} incoming={direct[modal.player.id]} receiptUpdate={directReceipts[modal.player.id]} receiptsEnabled={session?.readReceiptsEnabled} connected={connected} command={send} onBack={() => show({ kind: 'friends' })}
-                openProfile={() => show({kind:'contact', player:modal.player})}
                 muted={Boolean(session?.mutedDirect?.includes(modal.player.id))} busy={busy} unread={session?.unread[modal.player.id] ?? 0}
                 draft={drafts[modal.player.id] ?? ''} onDraft={(value) => { const id = modal.player.id; setDrafts(previous => ({...previous, [id]:value})) }}/>
-            </Suspense> : <p className="muted social-empty-thread">{t('socialChooseThread')}</p>}
+            </Suspense> : <div className="social-empty-thread"><img src="/art/goygoy.svg" alt="" width="220" height="110"/><h2>{t('discoveryFriendsText')}</h2><p>{t('socialChooseThread')}</p></div>}
           </section>
         </div>}
         {modal.kind === 'guidelines' && <Guidelines />}
