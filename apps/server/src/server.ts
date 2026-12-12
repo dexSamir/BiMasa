@@ -401,13 +401,15 @@ export async function createServer(options: ServerOptions) {
           if (!socket.connected || !sessions.active(socket.data.profileId,socket.data.sessionId,socket.data.expires) || !clients.get(id)?.has(socket.id)) throw new RuleError('offline');
         }
         const command = parsed.data;
-        if (command.type === 'game.action') {
+        if (command.type === 'game.action' || command.type === 'cizgi.draft') {
+          if(command.type==='cizgi.draft'&&limited(`cizgi-draft:${id}`,8,10_000))return ack({ok:false,error:'rate_limit'});
           return ack(await queueGame(audience => {
             requireConnection();
             const room = rooms.roomFor(id);
             const status = room?.status;
             const changed = rooms.command(id, command);
-            for (const player of rooms.roomFor(id)?.players ?? []) audience.add(player.id);
+            if(command.type==='cizgi.draft')audience.add(id);
+            else for (const player of rooms.roomFor(id)?.players ?? []) audience.add(player.id);
             return {changed:changed === true, lobbyChanged:room?.status !== status};
           }));
         }

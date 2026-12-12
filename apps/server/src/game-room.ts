@@ -1,4 +1,4 @@
-import {advanceCizgi,assignedChain,cizgiDuration,cizgiPhase,type CizgiState} from '../../../packages/game-cizgi/src/index';
+import {advanceCizgi,assignedChain,cizgiSubmitted,cizgiDuration,cizgiPhase,type CizgiState} from '../../../packages/game-cizgi/src/index';
 import {forfeitKelime, type KelimeState} from '../../../packages/game-kelime/src/index';
 import { randomInt, randomUUID } from "node:crypto";
 import {
@@ -146,6 +146,8 @@ export class GameRooms extends Rooms {
 
   override command(id: string, command: Command) {
     switch (command.type) {
+      case "cizgi.draft":
+        return this.checkpointCizgi(id,command);
       case "game.action":
         return this.action(id, command);
       case "room.next":
@@ -272,6 +274,23 @@ export class GameRooms extends Rooms {
     }
   }
 
+  private checkpointCizgi(id:string,command:Extract<Command,{type:'cizgi.draft'}>) {
+    const room=this.requireRoom(id),state=room.match?.state as CizgiState|undefined;
+    if(room.game!=='cizgi'||room.id!==command.roomId||room.matchId!==command.matchId||room.status!=='playing'||room.interrupted||!state||this.members(room,id)?.pending)throw new RuleError('no_game');
+    if(command.action.step!==state.step||cizgiPhase(state)==='reveal')return false;
+    if(cizgiSubmitted(state).includes(id))return false;
+    if(room.deadline===null||room.deadline<=this.now())return false;
+    const previous=state.drafts?.[id];
+    if(previous&&command.revision<=previous.revision)return false;
+    // Validate through the same game driver as manual submissions; empty drafts clear checkpoints.
+    const action=command.action.type==='cizgi.text'?{...command.action,text:command.action.text.trim()?this.moderateAnswer(command.action.text):''}:command.action;
+    const empty=action.type==='cizgi.text'?!action.text:action.drawing.strokes.length===0;
+    if(!empty)this.games.cizgi!.apply(state,id,action);
+    // Keep a revision tombstone for cleared drafts, preventing delayed packets resurrecting content.
+    (state.drafts??={})[id]={revision:command.revision,action};
+    return true;
+  }
+
   private action(
     id: string,
     command: Extract<Command, { type: "game.action" }>,
@@ -283,6 +302,11 @@ export class GameRooms extends Rooms {
     if(this.members(room,id)?.pending) throw new RuleError('round_in_progress');
     const actions = match.actionIds[id] ?? [];
     if (actions.includes(command.actionId)) return false;
+    if(room.game==='cizgi'&&(command.action.type==='cizgi.text'||command.action.type==='cizgi.drawing')){
+      const state=match.state as CizgiState;
+      const step=command.action.step;
+      if(state.chains.some(c=>c.entries.some(e=>e.player===id&&e.step===step&&e.automatic)))return false;
+    }
     const memoryConsent=room.game==='cizgi'&&cizgiPhase(match.state as CizgiState)==='reveal'&&command.action.type==='cizgi.consent';
     if ((room.status !== "playing" && !(room.status==='aftergame'&&memoryConsent)) || room.interrupted)
       throw new RuleError("no_game");

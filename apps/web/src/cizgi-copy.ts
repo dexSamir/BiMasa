@@ -1,4 +1,12 @@
 export const cizgiCopy={
+ cizgiCompletedCount:['{{count}} tamamlanan hikâye','{{count}} tamamlanan hekayə','{{count}} completed stories'],
+ cizgiSavingDrawing:['Çizimin kaydediliyor...','Rəsmin yadda saxlanılır...','Saving your drawing...'],
+ cizgiSavingText:['Cevabın kaydediliyor...','Cavabın yadda saxlanılır...','Saving your answer...'],
+ cizgiAutoDrawing:['Süre doldu, çizimin otomatik gönderildi.','Vaxt bitdi, rəsmin avtomatik göndərildi.','Time is up. Your drawing was submitted automatically.'],
+ cizgiAutoText:['Cevabın otomatik gönderildi.','Cavabın avtomatik göndərildi.','Your answer was submitted automatically.'],
+ cizgiDrawingSent:['Çizimin gönderildi.','Rəsmin göndərildi.','Your drawing was submitted.'],
+ cizgiAutoHint:['Kaydedilen çizim ve cevaplar süre dolunca otomatik gönderilir.','Yadda saxlanılan rəsm və cavablar vaxt bitdikdə avtomatik göndərilir.','Saved drawings and answers are submitted automatically when time is up.'],
+ cizgiDraftRetry:['Taslağın henüz sunucuya ulaşmadı. Bağlantı kurulunca yeniden denenecek.','Qaralaman hələ serverə çatmayıb. Bağlantı bərpa olunduqda yenidən sınanacaq.','Your draft has not reached the server yet. Retrying when connected.'],
  cizgiColor_Black:['Siyah','Qara','Black'],
  cizgiColor_Charcoal:['Koyu gri','Tünd boz','Charcoal'],
  cizgiColor_Gray:['Gri','Boz','Gray'],

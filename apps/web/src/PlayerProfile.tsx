@@ -1,3 +1,4 @@
+import {motion,useReducedMotion} from 'motion/react'
 import {useAvailableGames} from './game-availability'
 import { useEffect, useState, type ReactNode } from 'react'
 import { ChartNoAxesColumnIncreasing, Check, Dice5, Flame, Layers2, Mail, Medal, Pencil, Trophy, UserPlus } from 'lucide-react'
@@ -61,20 +62,29 @@ function useProfile(id: string | null, viewer: string) {
 }
 
 function ProfileIdentity({ profile, tone, banner, badge, status, edit }: {
-  profile: Pick<Profile, 'avatar' | 'avatarStyle' | 'nickname'>; tone?: ProfileDetails['tone']; banner?: ProfileDetails['banner']; badge?: ProfileDetails['badge']; status?: string; edit?: () => void
+  profile: Pick<Profile, 'avatar' | 'avatarStyle' | 'nickname'> & {username?:string}; tone?: ProfileDetails['tone']; banner?: ProfileDetails['banner']; badge?: ProfileDetails['badge']; status?: string; edit?: () => void
 }) {
-  const { t } = useTranslation()
-  return <div className="profile-identity" data-tone={tone ?? 'forest'} data-banner={banner}>
-    <span><Avatar animal={profile.avatar} appearance={profile.avatarStyle} size={52} square/>
-      {edit && <button type="button" className="icon-button profile-avatar-edit" onClick={edit}
-        aria-label={t('profileEditAvatar')} aria-haspopup="dialog"><Pencil size={14} aria-hidden="true"/></button>}
-    </span>
-    <div className="profile-identity-label">
-      <strong>{profile.nickname}</strong>
-      {status && <small className="profile-presence">{status}</small>}
-      {badge && <small className="profile-achievement"><Medal size={14} aria-hidden="true"/>{t(`profileBadge_${badge}`)}</small>}
+  const { t } = useTranslation(),reduced=useReducedMotion()
+  return <motion.header className="profile-identity" data-tone={tone ?? 'forest'} data-banner={banner??'linen'} initial={reduced?false:{opacity:0}} animate={{opacity:1}} transition={{duration:.16}}>
+    <div className="profile-banner" aria-hidden="true"><span>BiMasa</span><i/><i/><i/></div>
+    <div className="profile-identity-row"><span className="profile-portrait"><Avatar animal={profile.avatar} appearance={profile.avatarStyle} size={64} square/></span>
+      <div className="profile-identity-label"><strong>{profile.nickname}</strong>
+        {profile.username&&<small className="profile-handle">@{profile.username}</small>}
+        {status && <small className="profile-presence">{status}</small>}
+        {badge && <small className="profile-achievement"><Medal size={14} aria-hidden="true"/>{t(`profileBadge_${badge}`)}</small>}
+      </div>
+      {edit&&<button type="button" className="quiet-button profile-edit" onClick={edit} aria-label={t('profileEditAvatar')} aria-haspopup="dialog"><Pencil size={15} aria-hidden="true"/><span>{t('profileEditIdentity')}</span></button>}
     </div>
-  </div>
+  </motion.header>
+}
+
+function ProfileAbout({details,statistics}:{details?:ProfileDetails;statistics?:SocialProfile['statistics']}){
+ const {t}=useTranslation(),portfolio=useAvailableGames()
+ const badges=earnedProfileBadges(statistics)
+ return <>{details?.interests.length? <ul className="profile-tags">{details.interests.map(interest=><li key={interest}>{interest}</li>)}</ul>:null}
+  {details?.favorites.length? <section className="profile-favorite-section"><h3>{t('profileFavorites')}</h3><ul className="profile-favorite-games">{details.favorites.map(game=><li key={game} data-game={game}><img src={`/art/${game}.svg`} width="56" height="30" alt=""/><span>{t(game)}{!portfolio.includes(game)&&<small>{t('profileArchivedGame')}</small>}</span></li>)}</ul></section>:null}
+  {badges.length>0&&<ul className="profile-earned-badges" aria-label={t('publicBadges')}>{badges.map(badge=><li key={badge}><Medal size={15} aria-hidden="true"/>{t(`profileBadge_${badge}`)}</li>)}</ul>}
+ </>
 }
 
 function Statistics({ statistics, recent, compact = false }: {
@@ -85,7 +95,7 @@ function Statistics({ statistics, recent, compact = false }: {
   const integer = new Intl.NumberFormat(i18n.language)
   const date = new Intl.DateTimeFormat(i18n.language, {dateStyle:'medium', timeZone:'Europe/Istanbul'})
   const portfolio=useAvailableGames()
-  const rows = gameIds.filter(game=>game!=='cizgi'||portfolio.includes(game)||(statistics?.cizgi?.played??0)>0).map(game => ({game, played:0, wins:0, ...statistics?.[game]}))
+  const rows = gameIds.filter(game=>(statistics?.[game]?.played??0)>0).map(game => ({game, played:0, wins:0, ...statistics?.[game]}))
   const totals = rows.reduce((all, row) => ({
     played:all.played + row.played, wins:all.wins + row.wins,
     draws:all.draws + (row.draws ?? 0), losses:all.losses + (row.losses ?? 0),
@@ -113,22 +123,22 @@ function Statistics({ statistics, recent, compact = false }: {
     {totals.played > 0 ? <>
       <dl className="profile-metrics">
         <div><dt><ChartNoAxesColumnIncreasing size={14} aria-hidden="true"/>{t('profileVerifiedMatches')}</dt><dd>{integer.format(totals.played)}</dd></div>
-        {compact && <div><dt>{t('profileWins')}</dt><dd>{integer.format(totals.wins)}</dd></div>}
-        <div><dt><Trophy size={14} aria-hidden="true"/>{t('profileWinRate')}</dt><dd>{percentage.format(rate({...totals,played:totals.played-creativeCompleted}))}</dd></div>
-        {!compact && <div><dt><Flame size={14} aria-hidden="true"/>{t('profileStreak')}</dt><dd>{streakCount}</dd></div>}
+        {compact && totals.played>creativeCompleted && <div><dt>{t('profileWins')}</dt><dd>{integer.format(totals.wins)}</dd></div>}
+        {totals.played>creativeCompleted&&<div><dt><Trophy size={14} aria-hidden="true"/>{t('profileWinRate')}</dt><dd>{percentage.format(rate({...totals,played:totals.played-creativeCompleted}))}</dd></div>}
+        {!compact && streak && totals.played>creativeCompleted && <div><dt><Flame size={14} aria-hidden="true"/>{t('profileStreak')}</dt><dd>{streakCount}</dd></div>}
       </dl>
       <div className="profile-outcomes">
         <div className="profile-outcome-bar" aria-hidden="true">{outcomes.filter(outcome => outcome.count > 0).map(outcome =>
           <span key={outcome.kind} data-outcome={outcome.kind} style={{flexGrow:outcome.count}}/>)}</div>
-        <ul aria-label={t('profileOutcomes')}>{outcomes.filter(outcome => outcome.kind !== 'unknown' || unknown > 0).map(outcome =>
+        <ul aria-label={t('profileOutcomes')}>{outcomes.filter(outcome => outcome.count > 0).map(outcome =>
           <li key={outcome.kind} data-outcome={outcome.kind}><span>{t(outcome.key)}</span><strong>{integer.format(outcome.count)}</strong></li>)}</ul>
       </div>
       {mostPlayed && mostPlayed.played>0 && <p>{t('profileMostPlayed')} · {t(mostPlayed.game)}</p>}
       {best && <p className="profile-best"><Medal size={14} aria-hidden="true"/>{t('profileBestGame', {game:t(best)})}</p>}
       <ul className="profile-game-stats">{rows.map(row => <li key={row.game} data-game={row.game} data-best={best === row.game || undefined}>
         <div>{row.game === 'goygoy' ? <img src="/art/goygoy-icon.svg" width="18" height="18" alt=""/>
-          : row.game === 'renk' ? <Layers2 size={17} aria-hidden="true"/> : <Dice5 size={17} aria-hidden="true"/>}<strong>{t(row.game)}</strong></div>
-        <span>{row.game==='cizgi'?t('profileGamesPlayed',{count:row.played,defaultValue:`${row.played} ${t('cizgiCompleted')}`}):line(row.game,row.played,row.wins)}</span>
+          : row.game==='cizgi'?<Pencil size={17} aria-hidden="true"/>:row.game === 'renk' ? <Layers2 size={17} aria-hidden="true"/> : <Dice5 size={17} aria-hidden="true"/>}<strong>{t(row.game)}{!portfolio.includes(row.game)&&<small className="profile-archived">{t('profileArchivedGame')}</small>}</strong></div>
+        <span>{row.game==='cizgi'?t('cizgiCompletedCount',{count:row.played}):line(row.game,row.played,row.wins)}</span>
         {row.game!=='cizgi'&&row.played > 0 && <progress value={row.wins} max={row.played} aria-label={`${t(row.game)} · ${t('profileWinRate')}`}/>}
       </li>)}</ul>
       {!compact && recent && <details className="profile-details">
@@ -142,7 +152,7 @@ function Statistics({ statistics, recent, compact = false }: {
         </ul>
         <p>{t('profileActivitySince', {date:date.format(recent.since)})}</p>
       </details>}
-    </> : <div className="profile-stats-empty"><Trophy size={23} aria-hidden="true"/><p>{t('profileStatsUnavailable')}</p><ul className="profile-game-stats">{rows.map(row=><li key={row.game} data-game={row.game}><strong>{t(row.game)}</strong><span>{t('profileStatsUnavailable')}</span></li>)}</ul></div>}
+    </> : <div className="profile-stats-empty"><Trophy size={23} aria-hidden="true"/><p>{t('profileStatsUnavailable')}</p><small>{t('profileStatsEmptyHint')}</small></div>}
   </section>
 }
 
@@ -167,9 +177,7 @@ export function ProfileOverview({ player, viewer, bot = false, unavailable = fal
     {(unavailable || loaded === false) && <p className="muted">{t('connectionUnavailable')}</p>}
     {details?.bio && <p className="profile-bio">{details.bio}</p>}
     {tags.length > 0 && <ul className="profile-tags">{tags.map((tag, index) => <li key={index}>{tag}</li>)}</ul>}
-    {details && details.favorites.length > 0 && <dl className="profile-favorites">
-      <dt>{t('profileFavorites')}</dt><dd>{details.favorites.map(game => t(game)).join(' · ')}</dd>
-    </dl>}
+    {loaded&&<ProfileAbout details={details?{...details,interests:[]}:undefined} statistics={loaded.statistics}/>}
     {loaded && (loaded.followCounts || (command && loaded.relationship)) && <FollowProfile key={loaded.id} player={loaded} command={command}/>}
     {loaded && actions?.(loaded)}
     {loaded && (details || loaded.statistics || viewer === player.id ? <Statistics statistics={loaded.statistics} recent={loaded.recentStats} compact={inGame}/> : <p className="muted">{t('profileStatsPrivate')}</p>)}
@@ -207,12 +215,13 @@ export function ProfilePreferences({ profile, busy, onSave, children }: {
   const [savedDetails, setSavedDetails] = useState<ProfileDetails>()
   const details = savedDetails ?? (result ? result.details : undefined)
   return <section className="profile-overview">
-    <ProfileIdentity profile={profile} tone={details?.tone} banner={details?.banner} badge={details?.badge}
+    <ProfileIdentity profile={{...profile,username:result?result.username:undefined}} tone={details?.tone} banner={details?.banner} badge={details?.badge}
       edit={result ? () => setEditing(true) : undefined}/>
     {result === null && <p role="status">{t('loading')}</p>}
     {result === false && <p role="alert">{t('error')}</p>}
     {result && <>
       {details?.bio && <p className="profile-bio">{details.bio}</p>}
+      <ProfileAbout details={details} statistics={result.statistics}/>
       {result.followCounts && <FollowProfile player={result}/>}
       <Statistics statistics={result.statistics} recent={result.recentStats}/>
       <PublicProfileSettings badges={earnedProfileBadges(result.statistics)}/>

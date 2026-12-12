@@ -1,4 +1,5 @@
 import {AnimatePresence, motion, useReducedMotion} from 'motion/react';
+import {parseSavedOptions} from './quick-play'
 import {serverConfiguration} from './api'
 import { useEffect, useState } from "react";
 import { buildRoomInvitationURL, copyRoomInvitation } from "./room-invite";
@@ -85,7 +86,7 @@ export function GameSetup({
   game,
   method,
   language,
-  defaults,
+  defaults: initialDefaults,
   goygoyDeckSize,
   onStart,
   busy,
@@ -101,6 +102,8 @@ export function GameSetup({
   onStart: (options: QueueOptions) => void;
 }) {
   const { t } = useTranslation();
+  const draftKey=submitLabel==='applyRoomSettings'?null:`bimasa.setupDraft.${method}.${game}${initialDefaults?.beginner?'.beginner':''}`
+  const [defaults]=useState(()=>{try{return draftKey&&parseSavedOptions(sessionStorage.getItem(draftKey)??'null',game)||initialDefaults}catch{return initialDefaults}})
   const [mode, setMode] = useState<ModeId>(
     defaults?.mode ?? (game === "renk" || game === "kelime" ? "duel" : game === "goygoy" ? "trio" : "classic"),
   );
@@ -128,6 +131,11 @@ export function GameSetup({
   const partyUnavailable = game==='kelime' && wordSettings.mode==='party' && partyEnabled!==true;
   const unavailable = !fits(capacity, length) || partyUnavailable;
 
+  const setupOptions:QueueOptions={ game, mode, chat, ...(cizgi&&{cizgiPace}), ...(goygoy&&{goygoyMode}), ...(game==='renk' && {sevenZero,stacking}), ...(game==='okey' && {circularSequences}), language: chatLanguage, length, beginner:!cizgi && !goygoy && !kelime && beginner, ...(kelime && {kelime:wordSettings}),
+          ...((cizgi || goygoy || kelime || game === "renk" && mode !== "teams") && { capacity }) }
+  const storedDraft=JSON.stringify(setupOptions)
+  useEffect(()=>{if(!draftKey)return;try{sessionStorage.setItem(draftKey,storedDraft)}catch{/* The current form remains usable when browser storage is unavailable. */}},[draftKey,storedDraft])
+
   return (
     <motion.form initial={{opacity:0}} animate={{opacity:1}} transition={{duration:reduceMotion ? 0 : .16}}
       className="form-stack matchmaking-form game-launch"
@@ -135,8 +143,7 @@ export function GameSetup({
       onSubmit={(event) => {
         event.preventDefault();
         if (busy || unavailable) return;
-        onStart({ game, mode, chat, ...(cizgi&&{cizgiPace}), ...(goygoy&&{goygoyMode}), ...(game==='renk' && {sevenZero,stacking}), ...(game==='okey' && {circularSequences}), language: chatLanguage, length, beginner:!cizgi && !goygoy && !kelime && beginner, ...(kelime && {kelime:wordSettings}),
-          ...((cizgi || goygoy || kelime || game === "renk" && mode !== "teams") && { capacity }) });
+        onStart(setupOptions);
       }}
     >
       <div className={`launch-preview launch-${game}`}>

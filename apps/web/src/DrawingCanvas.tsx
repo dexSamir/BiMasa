@@ -32,7 +32,7 @@ function readSettings(key:string):Settings {
   ...(['pencil','eraser','picker',...shapeTools].includes(value.tool)&&{tool:value.tool}),
  }}catch{return fallback}
 }
-export function DrawingCanvas({drawing,onChange,disabled,settingsKey='default'}:{drawing:Drawing;onChange:(d:Drawing)=>void;disabled:boolean;settingsKey?:string}) {
+export function DrawingCanvas({drawing,onChange,onCheckpoint,disabled,settingsKey='default'}:{drawing:Drawing;onChange:(d:Drawing)=>void;onCheckpoint?:(d:Drawing)=>void;disabled:boolean;settingsKey?:string}) {
  const {t}=useTranslation(),reduced=useReducedMotion(),id=useId(),storageKey=`bimasa.cizgiTools.${settingsKey}`
  const canvas=useRef<HTMLCanvasElement>(null),draft=useRef(drawing),live=useRef<DrawingMark|null>(null),pointer=useRef<number|null>(null),frame=useRef(0),base=useRef<HTMLCanvasElement|null>(null)
  const [settings,setSettings]=useState(()=>readSettings(storageKey)),[redo,setRedo]=useState<DrawingMark[]>([]),[clear,setClear]=useState(false),[limited,setLimited]=useState(false),[canvasScale,setCanvasScale]=useState(1)
@@ -45,6 +45,17 @@ export function DrawingCanvas({drawing,onChange,disabled,settingsKey='default'}:
  useEffect(()=>{draft.current=drawing;const el=canvas.current!;const resize=()=>{el.width=Math.max(2,Math.round(el.clientWidth*devicePixelRatio));el.height=Math.max(1,Math.round(el.width*.625));setCanvasScale(el.clientWidth/1000);cacheBase();paint()};const observer=new ResizeObserver(resize);observer.observe(el);resize();return()=>{observer.disconnect();cancelAnimationFrame(frame.current);frame.current=0}},[drawing])
  function point(e:PointerEvent<HTMLCanvasElement>):[number,number]{const box=e.currentTarget.getBoundingClientRect();return [Math.max(0,Math.min(1,(e.clientX-box.left)/box.width)),Math.max(0,Math.min(1,(e.clientY-box.top)/box.height))]}
  const total=drawingPointCount(drawing.strokes),full=drawing.strokes.length>=drawingLimits.strokes
+ const checkpoint=useRef(onCheckpoint);checkpoint.current=onCheckpoint
+ useEffect(()=>{
+  if(disabled)return
+  const timer=setInterval(()=>{
+   const mark=live.current;if(!mark||!checkpoint.current)return
+   const remaining=drawingLimits.totalPoints-drawingPointCount(draft.current.strokes)
+   const value={strokes:[...draft.current.strokes,'points' in mark?{...mark,points:simplifyPoints(mark.points).slice(0,remaining)}:{...mark}]}
+   if(drawingSchema.safeParse(value).success)checkpoint.current(value)
+  },1000)
+  return()=>clearInterval(timer)
+ },[disabled])
  function commit(strokes:DrawingMark[]){const value={strokes};if(!drawingSchema.safeParse(value).success){setLimited(true);return false}draft.current=value;cacheBase();onChange(value);setLimited(false);queuePaint();return true}
  function update(e:PointerEvent<HTMLCanvasElement>){const mark=live.current;if(!mark)return;if('points' in mark){if(mark.points.length<4000)mark.points.push(point(e))}else live.current=makeShape(mark.tool,mark.from,point(e),mark.color,mark.size,mark.fill,e.shiftKey);queuePaint()}
  function finish(e:PointerEvent<HTMLCanvasElement>){if(pointer.current!==e.pointerId)return;update(e);pointer.current=null;let mark=live.current;live.current=null;if(mark){if('points' in mark)mark={...mark,points:simplifyPoints(mark.points).slice(0,drawingLimits.totalPoints-total)};if(!('points' in mark)||mark.points.length)if(commit([...draft.current.strokes,mark]))setRedo([])}if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);queuePaint()}

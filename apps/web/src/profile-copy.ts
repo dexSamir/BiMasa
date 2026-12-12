@@ -1,4 +1,7 @@
 export const profileCopy = {
+  profileEditIdentity:['Profili düzenle','Profili redaktə et','Edit profile'],
+  profileArchivedGame:['Geçmiş oyun','Əvvəlki oyun','Past game'],
+  profileStatsEmptyHint:['İlk tamamlanan maçın burada yerini alacak. İstatistikler yalnızca kaydedilen oyunları gösterir.','İlk tamamlanan matçın burada görünəcək. Statistika yalnızca qeydə alınan oyunları göstərir.','Your first completed match belongs here. Statistics show recorded games only.'],
   publicProfileActions: ['Profil seçenekleri','Profil seçimləri','Profile options'],
   publicReportProfile: ['Profili bildir','Profili şikayət et','Report profile'],
   publicProfileBlocked: ['Kullanıcı engellendi.','İstifadəçi əngəlləndi.','Player blocked.'],

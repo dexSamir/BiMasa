@@ -30,7 +30,8 @@ function setup({ turnMs, capacity = 2, humans = false }: { turnMs?: number; capa
   const match = room.match!;
   const state = match.state as RenkState;
   match.state = {
-    ...state, turn: 0, direction: 1, color: 'red', drawn: null, pending: null,
+    // This fixture tests declaration timing, so bots must accept rather than randomly stack a dealt +4.
+    ...state, stacking:false, turn: 0, direction: 1, color: 'red', drawn: null, pending: null,
     discards: [top],
     hands: [[{ id: 'penalty', color: null, kind: 'wild4' }, last], ...state.hands.slice(1)],
   } satisfies RenkState;

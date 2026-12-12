@@ -16,8 +16,13 @@ export function quickOptions(game?: GameId, setupLanguage?: Language): QueueOpti
     game: selected, ...(selected === 'kelime' && {kelime:defaultKelimeSettings}), mode: selected === 'renk' || selected === 'kelime' ? 'duel' : selected === 'goygoy' ? 'trio' : 'classic',
     language: setupLanguage ?? chatLanguage(), chat: true, length: selected === 'kelime' || setupLanguage && selected !== 'goygoy' ? 'quick' : 'standard',
   }
+  return parseSavedOptions(localStorage.getItem(`bimasa.quickOptions.${selected}`) ?? 'null',selected) ?? defaults
+}
+
+/** Shared validation for submitted preferences and tab-local unfinished setup. */
+export function parseSavedOptions(value:string,selected:GameId):QueueOptions|undefined {
   try {
-    const saved = JSON.parse(localStorage.getItem(`bimasa.quickOptions.${selected}`) ?? 'null') as QueueOptions | null
+    const saved = JSON.parse(value) as QueueOptions | null
     if (saved && (saved.goygoyMode===undefined || selected==='goygoy'&&['cards','writing'].includes(saved.goygoyMode)) && saved.game === selected && Object.hasOwn(seatCount, saved.mode) &&
         (selected !== 'kelime' || saved.mode !== 'teams' && (saved.kelime?.mode === undefined || ['classic','party'].includes(saved.kelime.mode)) && (saved.kelime?.mode !== 'party' || (saved.capacity ?? seatCount[saved.mode])>=3) && (!saved.kelime || Number.isInteger(saved.kelime.lives) && saved.kelime.lives >= 1 && saved.kelime.lives <= 5 && [5,10,15,20,30].includes(saved.kelime.turnSeconds) && ['easy','medium','hard','mixed'].includes(saved.kelime.difficulty))) &&
         (selected !== 'cizgi' || !saved.beginner && ['trio','classic'].includes(saved.mode) && (!saved.cizgiPace || ['relaxed','normal','quick'].includes(saved.cizgiPace))) &&
@@ -34,7 +39,7 @@ export function quickOptions(game?: GameId, setupLanguage?: Language): QueueOpti
           ((selected !== 'okey' && saved.mode !== 'teams') || capacity === 4)) return saved
     }
   } catch { /* An invalid browser preference falls back to the defaults. */ }
-  return defaults
+  return undefined
 }
 
 export function rememberQuickOptions(options: QueueOptions) {

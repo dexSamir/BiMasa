@@ -118,3 +118,61 @@
 .public-profile-menu summary::-webkit-details-marker { display:none; }
 .public-profile-menu>div { position:absolute; inset-inline-end:0; z-index:2; width:200px; padding:8px; display:grid; gap:8px; background:var(--surface); border:1px solid var(--border); border-radius:12px; box-shadow:0 8px 24px #0003; }
 .public-profile-menu .quiet-button { min-height:44px; display:flex; align-items:center; gap:8px; text-align:start; }
+
+/* Player identity shares the table's linen, forest and game accents. */
+.dialog.player-preview { width: min(calc(100% - 2 * var(--gutter)), 520px); }
+.profile-overview { gap: 16px; }
+.profile-identity, .profile-identity[data-banner]:not([data-banner=none]) {
+  display: block; padding: 0; border-radius: 18px; overflow: hidden;
+  background: var(--panel); color: var(--text); border: 1px solid var(--border);
+}
+.profile-banner { position: relative; height: 90px; overflow: hidden; background: #315645; color: #f4ead4; }
+.profile-banner > span { position: absolute; inset: 17px auto auto 20px; font-size: 13px; letter-spacing: .08em; font-weight: 750; opacity: .85; }
+.profile-banner i { position: absolute; width: 95px; height: 135px; border: 1px solid #f4ead44a; border-radius: 15px; transform: rotate(25deg); inset: -45px 20px auto auto; }
+.profile-banner i:nth-of-type(2) { inset-inline-end: 68px; transform: rotate(-14deg); }
+.profile-banner i:nth-of-type(3) { inset-inline-end: 116px; transform: rotate(-32deg); }
+[data-banner=sunset] .profile-banner { background: linear-gradient(120deg,#70473f,#a77150); }
+[data-banner=coast] .profile-banner { background: linear-gradient(120deg,#365d63,#49848a); }
+[data-banner=night] .profile-banner { background: linear-gradient(120deg,#343a58,#51577d); }
+[data-banner=none] .profile-banner { height: 32px; }
+[data-banner=none] .profile-banner > * { display: none; }
+.profile-identity-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 0 16px 16px; }
+.profile-portrait { position: relative; flex: none; margin-top: -16px; padding: 5px; border-radius: 21px; background: var(--panel); }
+.profile-identity-label { flex: 1; min-width: 0; display: grid; gap: 3px; padding-top: 10px; }
+.profile-identity-label strong { font-size: clamp(1.1rem,4vw,1.4rem); line-height: 1.2; letter-spacing: -.025em; }
+.profile-handle { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+.profile-edit { display: flex; gap: 6px; align-items: center; min-height: 44px; font-size: .78rem; }
+.profile-bio { margin: 0; font-size: .9rem; line-height: 1.6; }
+.profile-tags { margin: 0; gap: 6px; }
+.profile-tags li { border: 1px solid var(--border); padding: 5px 10px; }
+.profile-favorite-section h3 { font-size: .78rem; color: var(--muted); margin: 0 0 8px; }
+.profile-favorite-games { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.profile-favorite-games li { display: flex; align-items: center; gap: 7px; padding: 5px 9px 5px 3px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; font-size: .8rem; }
+.profile-favorite-games img { object-fit: contain; }
+.profile-favorite-games small,.profile-archived { display: block; font-size: .65rem; font-weight: 500; color: var(--muted); }
+.profile-earned-badges { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0; }
+.profile-earned-badges li { display: flex; align-items: center; gap: 5px; font-size: .72rem; color: var(--accent); }
+.profile-statistics { border-top: 1px solid var(--border); padding-top: 16px; }
+.profile-statistics h3 { margin: 0 0 4px; font-size: .9rem; letter-spacing: -.015em; }
+.profile-metrics { grid-template-columns: repeat(auto-fit,minmax(90px,1fr)); }
+.profile-statistics .profile-game-stats li { grid-template-columns: minmax(100px,.8fr) minmax(0,1.2fr); }
+.profile-game-stats [data-game=cizgi] { --game-accent: #b281bd; }
+.profile-game-stats [data-game=renk] { --game-accent: #c58b4f; }
+.profile-game-stats [data-game=okey] { --game-accent: #629f99; }
+.profile-game-stats [data-game=goygoy] { --game-accent: #b8955c; }
+.profile-game-stats li div :is(svg,img) { color: var(--game-accent,var(--accent)); }
+.profile-game-stats progress::-webkit-progress-value { background: var(--game-accent,var(--accent)); }
+.profile-game-stats progress::-moz-progress-bar { background: var(--game-accent,var(--accent)); }
+.profile-stats-empty { padding: 18px 12px; background: var(--panel); border-radius: 14px; }
+.profile-stats-empty p { margin: 0; color: var(--text); }
+.profile-stats-empty small { max-width: 34ch; font-size: .8rem; color: var(--muted); line-height: 1.5; }
+.public-player-profile article[data-banner] > header { border-top: 8px solid #315645; padding-top: 18px; }
+.public-player-profile article[data-banner=sunset] > header { border-color: #a77150; }
+.public-player-profile article[data-banner=coast] > header { border-color: #49848a; }
+.public-player-profile article[data-banner=night] > header { border-color: #51577d; }
+@media(max-width: 420px) {
+ .profile-identity-row { padding: 0 12px 12px; gap: 8px; }
+ .profile-edit { width: 100%; justify-content: center; border-top: 1px solid var(--border); border-radius: 0; }
+ .profile-statistics .profile-game-stats li { grid-template-columns: minmax(88px,.8fr) minmax(0,1.2fr); }
+}
+.profile-outcomes [data-outcome=completed] { --outcome-color: #b281bd; }

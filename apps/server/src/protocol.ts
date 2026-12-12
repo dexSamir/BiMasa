@@ -55,6 +55,10 @@ const gameAction = z.union([
 ]);
 
 export const commandSchema = z.union([
+  z.strictObject({type:z.literal('cizgi.draft'),roomId:sid,matchId:sid,revision:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),action:z.union([
+    z.strictObject({type:z.literal('cizgi.text'),text:z.string().trim().max(160),step:z.number().int().min(0).max(9)}),
+    z.strictObject({type:z.literal('cizgi.drawing'),drawing:drawingSchema,step:z.number().int().min(0).max(9)}),
+  ])}),
   z.object({type: z.enum(['queue.join', 'room.create', 'room.practice', 'room.challenge']), ...options}),
   z.object({type: z.literal('queue.practice'), keepSearching: z.boolean()}),
   z.object({type: z.enum(['queue.resume', 'queue.standard'])}),

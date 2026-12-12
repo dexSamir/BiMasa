@@ -104,3 +104,61 @@ it('moves an idle reveal into existing room retention without requiring readines
  const f=fixture();while((f.room.match!.state as CizgiState).step<3)for(const id of f.ids)f.act(id,action(f.room.match!.state as CizgiState));
  f.tick(30*60_000);expect(f.room.status).toBe('aftergame');f.tick(30*60_000);expect(f.rooms.rooms.has(f.room.id)).toBe(false);
 });
+
+describe('private, server-authoritative draft checkpoints',()=>{
+ const save=(f:ReturnType<typeof fixture>,seat:number,action:Extract<GameAction,{type:'cizgi.text'|'cizgi.drawing'}>,revision=1)=>f.rooms.command(f.ids[seat],{type:'cizgi.draft',roomId:f.room.id,matchId:f.room.matchId!,revision,action});
+ const state=(f:ReturnType<typeof fixture>)=>f.room.match!.state as CizgiState;
+ it('finalizes the latest sentence at the exact deadline without browser timers, and exposes only the author checkpoint',()=>{
+  const f=fixture(),deadline=f.room.deadline;
+  save(f,0,{type:'cizgi.text',text:'First',step:0});save(f,0,{type:'cizgi.text',text:'Latest',step:0},3);
+  expect(save(f,0,{type:'cizgi.text',text:'Stale',step:0},2)).toBe(false);
+  expect(save(f,0,{type:'cizgi.text',text:'Duplicate',step:0},3)).toBe(false);
+  expect(f.room.deadline).toBe(deadline);expect(f.rooms.view(f.room,f.ids[0]).board).toMatchObject({draft:{revision:3,action:{text:'Latest'}}});
+  expect(JSON.stringify(f.rooms.view(f.room,f.ids[1]))).not.toContain('Latest');
+  f.tick(39_999);expect(state(f).step).toBe(0);f.tick(1);
+  expect(state(f).chains[0].entries[0]).toMatchObject({kind:'text',text:'Latest',automatic:true});
+  expect(state(f).chains[1].entries[0].fallback).toBe(true);expect(state(f).drafts).toBeUndefined();
+  expect(f.rooms.view(f.room,f.ids[0]).board).toMatchObject({autoSubmitted:{step:0,kind:'text'}});
+ });
+ it('retains manual early submission and ignores later draft packets',()=>{
+  const f=fixture();save(f,0,{type:'cizgi.text',text:'Draft',step:0});
+  f.act(f.ids[0],{type:'cizgi.text',text:'Manual',step:0});
+  expect(save(f,0,{type:'cizgi.text',text:'Late draft',step:0},2)).toBe(false);f.tick(40_000);
+  expect(state(f).chains[0].entries[0]).toEqual({kind:'text',text:'Manual',player:f.ids[0],step:0});
+ });
+ it('makes simultaneous expiry and retrying manual commands idempotent',()=>{
+  const f=fixture(),version=f.room.match!.version;save(f,0,{type:'cizgi.text',text:'Saved',step:0});f.tick(40_000);
+  const submitted=structuredClone(state(f));
+  expect(f.act(f.ids[0],{type:'cizgi.text',text:'Manual racing deadline',step:0},version)).toBe(false);
+  expect(f.act(f.ids[0],{type:'cizgi.text',text:'Retry',step:0},version)).toBe(false);expect(state(f)).toEqual(submitted);
+ });
+ it('recovers a partial drawing across refresh, restart and disconnect, without extending its deadline',()=>{
+  const f=fixture();f.tick(40_000);save(f,0,{type:'cizgi.drawing',drawing,step:1},4);
+  const deadline=f.room.deadline;f.rooms.disconnect(f.ids[0]);
+  const recovered=new SocialRooms(new Store(undefined,structuredClone({...f.store.data,rooms:[f.room]})),()=>f.now,60_000,{cizgi:gameDriver(cizgi)});
+  recovered.connect(f.ids[0]);const room=recovered.roomFor(f.ids[0])!;
+  expect(recovered.view(room,f.ids[0]).board).toMatchObject({draft:{revision:4,action:{drawing}}});expect(room.deadline).toBe(deadline);
+  recovered.disconnect(f.ids[0]);f.tick(75_000);recovered.tick();
+  const entry=(room.match!.state as CizgiState).chains[assignedChain({...state(f),step:1},f.ids[0])].entries[1];
+  expect(entry).toMatchObject({kind:'drawing',drawing,automatic:true});
+ });
+ it('submits nonempty guess drafts and rejects old phase or match packets',()=>{
+  const f=fixture();f.tick(40_000);f.tick(75_000);save(f,0,{type:'cizgi.text',text:'A guess',step:2});
+  expect(save(f,0,{type:'cizgi.text',text:'Old sentence',step:0},9)).toBe(false);
+  expect(()=>f.rooms.command(f.ids[0],{type:'cizgi.draft',roomId:f.room.id,matchId:randomUUID(),revision:10,action:{type:'cizgi.text',text:'Wrong match',step:2}})).toThrow('no_game');
+  f.tick(35_000);expect(state(f).chains.flatMap(c=>c.entries).find(e=>e.player===f.ids[0]&&e.step===2)).toMatchObject({text:'A guess',automatic:true});
+ });
+ it.each(['text','drawing'] as const)('keeps cleared %s drafts neutral and prevents stale resurrection',kind=>{
+  const f=fixture();if(kind==='drawing')f.tick(40_000);
+  const step=state(f).step,full=kind==='text'?{type:'cizgi.text' as const,text:'Discarded',step}:{type:'cizgi.drawing' as const,drawing,step};
+  save(f,0,full);save(f,0,kind==='text'?{type:'cizgi.text',text:'',step}:{type:'cizgi.drawing',drawing:{strokes:[]},step},3);
+  expect(save(f,0,full,2)).toBe(false);f.tick(kind==='text'?40_000:75_000);
+  expect(state(f).chains.flatMap(c=>c.entries).find(e=>e.player===f.ids[0]&&e.step===step)).toMatchObject({fallback:true});
+ });
+ it('keeps drawing authorization and the existing schema limits for checkpoints',()=>{
+  const f=fixture();expect(()=>save(f,0,{type:'cizgi.drawing',drawing,step:0})).toThrow('invalid_action');
+  const input={type:'cizgi.draft',roomId:f.room.id,matchId:f.room.matchId,revision:1,action:{type:'cizgi.drawing',step:1,drawing:{strokes:[{...drawing.strokes[0],color:'url(https://invalid)'}]}}};
+  expect(commandSchema.safeParse(input).success).toBe(false);
+  expect(()=>f.rooms.command(randomUUID(),{...input,action:{type:'cizgi.drawing',drawing,step:1}} as import('../packages/shared/src').Command)).toThrow();
+ });
+});

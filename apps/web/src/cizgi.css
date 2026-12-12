@@ -56,3 +56,5 @@
  .playing-table .room-layout.with-chat.chat-open>.cizgi-game{grid-column:1;grid-row:auto}
  .playing-table .room-layout:has(>.cizgi-game)>.room-chat.open{grid-column:1;grid-row:auto;position:static;max-height:none}
 }
+.cizgi-save-status { color: var(--muted); font-size: .8rem; line-height: 1.5; margin: 8px 0; }
+.cizgi-autosave-notice { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid var(--border); background: var(--panel); color: var(--accent); border-radius: 12px; font-size: .85rem; }

@@ -18,7 +18,7 @@ const day = 86_400_000;
 const maxFollows = 500;
 const maxFollowNotifications = 50;
 const reactionLifetime = 4_000;
-type ChallengeCommand = Extract<Command, {matchId: string}>;
+type ChallengeCommand = Extract<Command, {type:`challenge.${string}`;matchId: string}>;
 const directKey = (a: string, b: string) => [a, b].sort().join(':');
 const profanity = /(?<![\p{L}\p{M}])(?:siktir|amk|orospu|fuck|fucking|bitch|shit|qəhbə)(?![\p{L}\p{M}])/giu;
 
@@ -319,6 +319,7 @@ export class SocialRooms extends GameRooms {
     const canSeeDetails = viewer === player || (details?.share && this.canReach(viewer, player));
     const canSeeRecent = viewer === player || mutualFriend(this.store.data, viewer, player);
     return {id, avatar, avatarStyle, nickname,
+      ...((viewer===player||this.store.data.publicProfiles?.[player]?.visible)&&{username:this.store.data.publicProfiles?.[player]?.username}),
       ...(canSeeDetails && {
         details: details && {...details, ...(viewer !== player && {weeklyRanking:undefined})},
         statistics: this.store.data.statistics?.[player],

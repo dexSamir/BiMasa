@@ -1,7 +1,7 @@
 import {RuleError,type GameConfig,type GamePlugin} from '../../game-core/src/index';
-import type {CizgiChain,CizgiEntry,CizgiEntryView,CizgiView,GameAction} from '../../shared/src/index';
+import type {CizgiChain,CizgiEntry,CizgiEntryView,CizgiView,CizgiDraft,GameAction} from '../../shared/src/index';
 import {drawingSchema} from './drawing';
-export type CizgiState={rule:'cizgi-1';players:string[];step:number;chains:CizgiChain[];consent:string[];readiness:string[];reactions:CizgiView['reactions'];pace:NonNullable<GameConfig['cizgiPace']>};
+export type CizgiState={drafts?:Record<string,CizgiDraft>;rule:'cizgi-1';players:string[];step:number;chains:CizgiChain[];consent:string[];readiness:string[];reactions:CizgiView['reactions'];pace:NonNullable<GameConfig['cizgiPace']>};
 export function cizgiPhase(state:Pick<CizgiState,'step'|'players'>):CizgiView['phase'] {
  return state.step>=state.players.length?'reveal':state.step===0?'write':state.step%2?'draw':'guess';
 }
@@ -16,12 +16,14 @@ export function assignedChain(state:CizgiState,player:string):number {
 export function cizgiSubmitted(state:CizgiState):string[]{return state.chains.flatMap(c=>c.entries[state.step]?[c.entries[state.step].player]:[]);}
 export function advanceCizgi(state:CizgiState):CizgiState {
  if(cizgiPhase(state)==='reveal')return state;
- const next={...state,chains:state.chains.map(c=>({...c,entries:[...c.entries]}))};
+ const next={...state,drafts:undefined,chains:state.chains.map(c=>({...c,entries:[...c.entries]}))};
  for(const player of state.players){
   const chain=next.chains[assignedChain(next,player)];
   if(chain.entries.length>next.step)continue;
   const entry:CizgiEntry=next.step%2?{kind:'drawing',drawing:{strokes:[]},player,step:next.step,fallback:true}:{kind:'text',text:'…',player,step:next.step,fallback:true};
-  chain.entries.push(entry);
+  const draft=state.drafts?.[player]?.action;
+  const valid=draft&&(draft.type==='cizgi.text'?Boolean(draft.text.trim()):draft.drawing.strokes.length>0);
+  chain.entries.push(valid&&draft ? draft.type==='cizgi.text'?{kind:'text',text:draft.text,player,step:state.step,automatic:true}:{kind:'drawing',drawing:draft.drawing,player,step:state.step,automatic:true} : entry);
  }
  next.step++;
  return next;
@@ -33,7 +35,8 @@ function start(config:GameConfig):CizgiState {
 export function entryView(entry:CizgiEntry,chain:number):CizgiEntryView{return entry.kind==='text'?{...entry}:{kind:'drawing',player:entry.player,step:entry.step,...(entry.fallback&&{fallback:true}),ref:{chain,step:entry.step}};}
 function project(state:CizgiState,player:string,version:number):CizgiView {
  const chain=state.chains[assignedChain(state,player)],phase=cizgiPhase(state),submitted=cizgiSubmitted(state);
- return {kind:'cizgi',rule:state.rule,version,phase,step:state.step,phases:state.players.length,roster:[...state.players],
+ const ownPrevious=state.chains.flatMap(c=>c.entries).find(e=>e.player===player&&e.step===state.step-1&&e.automatic);
+ return {...(state.drafts?.[player]&&{draft:structuredClone(state.drafts[player])}),...(ownPrevious&&{autoSubmitted:{step:ownPrevious.step,kind:ownPrevious.kind}}),kind:'cizgi',rule:state.rule,version,phase,step:state.step,phases:state.players.length,roster:[...state.players],
   submitted,submittedByYou:submitted.includes(player),hand:[],turn:'',counts:{},stock:0,round:1,
   scores:{},roundResult:null,result:phase==='reveal'?{winners:[],scores:{},reason:'finish'}:null,
   legal:phase==='reveal'?['cizgi.revealReady','cizgi.consent','cizgi.react']:submitted.includes(player)?[]:[phase==='draw'?'cizgi.drawing':'cizgi.text'],
@@ -62,7 +65,8 @@ function apply(state:CizgiState,player:string,action:GameAction):CizgiState {
   const text=action.text.trim();if(!text||text.length>160)throw new RuleError('invalid_action');
   entry={kind:'text',text,player,step:state.step};
  }else throw new RuleError('invalid_action');
- const next={...state,chains:state.chains.map((c,i)=>i===index?{...c,entries:[...c.entries,entry]}:c)};
+ const drafts={...state.drafts};delete drafts[player];
+ const next={...state,drafts,chains:state.chains.map((c,i)=>i===index?{...c,entries:[...c.entries,entry]}:c)};
  return cizgiSubmitted(next).length===state.players.length?advanceCizgi(next):next;
 }
 export const cizgi:GamePlugin<CizgiState,CizgiView>={ruleVersion:'cizgi-1',start,project,apply,next:state=>state,bot:()=>null,timeout:()=>null};

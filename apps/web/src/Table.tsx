@@ -341,7 +341,7 @@ function Aftergame({ room, player, command, findNew, busy, goHome, evaluateTable
           <Repeat2 size={17} aria-hidden="true"/>{t('switchGameChoose')}
         </button>}
         <button type="button" className="icon-button aftergame-leave" aria-label={t('leaveForHome')} title={t('leaveForHome')} disabled={busy} onClick={goHome}>
-          <DoorOpen size={19} aria-hidden="true"/><span>{t('leave')}</span>
+          <DoorOpen size={19} aria-hidden="true"/><span>{t('home')}</span>
         </button>
         <button type="button" className="icon-button aftergame-overflow" aria-haspopup="dialog" aria-label={t('aftergameOptions')} title={t('aftergameOptions')} onClick={() => setPanel('options')}>
           <Ellipsis size={20} aria-hidden="true"/>

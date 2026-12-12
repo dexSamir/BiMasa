@@ -8,12 +8,13 @@ import {
   Hash,
   Play,
   SlidersHorizontal,
+  Star,
   UsersRound,
 } from "lucide-react";
 import {Link} from 'react-router-dom';
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {  type GameId, type Profile, type PublicTable } from "@bimasa/shared";
+import {  type GameId, type Profile, type SocialProfile, type PublicTable } from "@bimasa/shared";
 import { GameplayPreview } from "./GameplayPreview";
 import { DailyTable } from "./DailyTable";
 import "./live-lobby.css";
@@ -51,6 +52,15 @@ export function Landing({
 }) {
   const { t } = useTranslation();
   const gameIds = useAvailableGames()
+  const [favorites,setFavorites]=useState<GameId[]>([])
+  useEffect(()=>{
+    setFavorites([])
+    if(!profile)return
+    const controller=new AbortController()
+    void fetch('/api/profile/me',{signal:controller.signal}).then(async response=>response.ok?await response.json() as SocialProfile:null).then(value=>{if(!controller.signal.aborted)setFavorites(value?.details?.favorites??[])}).catch(()=>{})
+    return()=>controller.abort()
+  },[profile?.id])
+  const orderedGames=[...gameIds].sort((a,b)=>Number(favorites.includes(b))-Number(favorites.includes(a)))
   const [filter, setFilter] = useState<GameId | "all">("all");
   const visibleTables = tables?.filter(table => filter === "all" || table.game === filter)
     .sort((a,b) => Number(b.status === "waiting" && b.openSeats > 0) - Number(a.status === "waiting" && a.openSeats > 0));
@@ -83,30 +93,6 @@ export function Landing({
           {t("presence", { count })}
         </span>
       )}
-      <section className="live-lobby" aria-labelledby="live-lobby-heading">
-        <div className="section-heading"><div className="section-title"><span className="section-icon"><UsersRound size={21}/></span><h2 id="live-lobby-heading">{t("liveLobby")}</h2></div><button className="quiet-button" onClick={join}><Hash size={17}/>{t("join")}</button></div>
-        <div className="live-filters" role="group" aria-label={t("liveLobbyFilter")}>
-          {(["all", ...gameIds] as const).map(game => <button type="button" className="quiet-button" key={game} aria-pressed={filter === game} onClick={() => setFilter(game)}>{t(game === "all" ? "allGames" : game)}</button>)}
-        </div>
-        {!tables ? <p className="muted live-lobby-loading">{t("liveLobbyUnavailable")}</p> : visibleTables?.length ? <ul className="live-tables">
-          {visibleTables.map(table => <li key={table.id}>
-            <div><strong>{t(table.game)}</strong>{table.hostName && <span className="live-host">{table.hostName}</span>}<small>{t(`publicTable_${table.status}`)}{table.beginner && ` · ${t("beginnerTable")}`}</small></div>
-            <div className="live-table-counts"><span><UsersRound size={15} aria-hidden="true"/> {table.humans} / {table.capacity ?? table.humans + table.openSeats}</span>
-              <span>{t("publicOpenSeats", { count: table.openSeats })}</span></div>
-            {table.status === "waiting" && table.openSeats > 0 && <button className="button secondary" disabled={instantPending} onClick={() => joinPublic(table.id)}>{t("joinPublicTable")}</button>}
-            {table.status === "waiting" && table.openSeats === 0 && <span className="muted">{t("publicTableFull")}</span>}
-            {table.status === "playing" && watchPlayers?.[table.id] && <Suspense fallback={null}>
-              <SpectatorPreview player={watchPlayers[table.id]}/>
-            </Suspense>}
-          </li>)}
-        </ul> : <div className="live-lobby-empty">
-          <strong>{t(tables?.length ? "liveLobbyFilterEmpty" : "liveLobbyEmpty")}</strong>
-          <div className="actions">
-            <button className="quiet-button" disabled={instantPending} onClick={() => instant()}>{t("quick")}</button>
-            <button className="quiet-button" onClick={() => choose("practice")}>{t("tryBots")}</button>
-          </div>
-        </div>}
-      </section>
       <section
         className="games-section"
         id="oyunlar"
@@ -125,14 +111,14 @@ export function Landing({
           </button>
         </div>
         <div className="game-grid">
-          {gameIds.map((game) => (
+          {orderedGames.map((game) => (
             <article className={`game-card ${game}`} key={game}>
               <div className="game-media">
                 <img src={`/art/${game}.svg`} alt="" width="500" height="225" />
               </div>
               <div className="game-info">
                 <div className="game-summary">
-                  <h3>{t(game)}</h3>
+                  <h3>{t(game)} {favorites.includes(game)&&<Star size={15} aria-label={t('profileFavorites')}/>}</h3>
                   <span className="game-seats">
                     <UsersRound size={15} />
                     {t(`${game}Players`)}
@@ -141,12 +127,13 @@ export function Landing({
                 <p>{t(game === "goygoy" && goygoyAvailable === false ? "goygoy_deck" : `${game}Desc`)}</p>
                 <button
                   className="game-open"
-                  disabled={game === "goygoy" && goygoyAvailable === false}
-                  onClick={() => play(game)}
-                  aria-label={`${t(game)} · ${t("goTable")}`}
+                  disabled={instantPending || game === "goygoy" && goygoyAvailable === false}
+                  onClick={() => instant(game)}
+                  aria-label={`${t(game)} · ${t("playNow")}`}
                 >
-                  {t("goTable")} <ArrowRight size={18} />
+                  {t("playNow")} <ArrowRight size={18} />
                 </button>
+                <button className="quiet-button game-settings-link" disabled={instantPending || game==='goygoy'&&goygoyAvailable===false} onClick={()=>play(game)} aria-label={`${t(game)} · ${t('gameSettings')}`}><SlidersHorizontal size={14}/>{t('gameSettings')}</button>
               </div>
             </article>
           ))}
@@ -175,6 +162,30 @@ export function Landing({
             <button className="quiet-button" onClick={() => choose("private")}>{t("privateRoom")}</button>
           </div>
         </details>
+      </section>
+      <section className="live-lobby" aria-labelledby="live-lobby-heading">
+        <div className="section-heading"><div className="section-title"><span className="section-icon"><UsersRound size={21}/></span><h2 id="live-lobby-heading">{t("liveLobby")}</h2></div><button className="quiet-button" onClick={join}><Hash size={17}/>{t("join")}</button></div>
+        <div className="live-filters" role="group" aria-label={t("liveLobbyFilter")}>
+          {(["all", ...gameIds] as const).map(game => <button type="button" className="quiet-button" key={game} aria-pressed={filter === game} onClick={() => setFilter(game)}>{t(game === "all" ? "allGames" : game)}</button>)}
+        </div>
+        {!tables ? <p className="muted live-lobby-loading">{t("liveLobbyUnavailable")}</p> : visibleTables?.length ? <ul className="live-tables">
+          {visibleTables.map(table => <li key={table.id}>
+            <div><strong>{t(table.game)}</strong>{table.hostName && <span className="live-host">{table.hostName}</span>}<small>{t(`publicTable_${table.status}`)}{table.beginner && ` · ${t("beginnerTable")}`}</small></div>
+            <div className="live-table-counts"><span><UsersRound size={15} aria-hidden="true"/> {table.humans} / {table.capacity ?? table.humans + table.openSeats}</span>
+              <span>{t("publicOpenSeats", { count: table.openSeats })}</span></div>
+            {table.status === "waiting" && table.openSeats > 0 && <button className="button secondary" disabled={instantPending} onClick={() => joinPublic(table.id)}>{t("joinPublicTable")}</button>}
+            {table.status === "waiting" && table.openSeats === 0 && <span className="muted">{t("publicTableFull")}</span>}
+            {table.status === "playing" && watchPlayers?.[table.id] && <Suspense fallback={null}>
+              <SpectatorPreview player={watchPlayers[table.id]}/>
+            </Suspense>}
+          </li>)}
+        </ul> : <div className="live-lobby-empty">
+          <strong>{t(tables?.length ? "liveLobbyFilterEmpty" : "liveLobbyEmpty")}</strong>
+          <div className="actions">
+            <button className="quiet-button" disabled={instantPending} onClick={() => instant()}>{t("quick")}</button>
+            <button className="quiet-button" onClick={() => choose("practice")}>{t("tryBots")}</button>
+          </div>
+        </div>}
       </section>
       <DailyTable key={profile?.id ?? 'guest'} profile={profile} play={play} playAny={() => instant()} playWithFriends={() => choose('private')}/>
     </main>

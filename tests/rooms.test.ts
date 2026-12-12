@@ -1011,3 +1011,26 @@ describe('public Goygoy rooms', () => {
     await expect.poll(() => player.view().room?.board).toMatchObject({phase:'selection',round:2});
   });
 });
+
+it('commits private Çizgi checkpoints before ack, avoids writes for duplicates, and finalizes without a connected browser',async()=>{
+ let now=Date.now(),writes=0,release:(()=>void)|undefined,entered:(()=>void)|undefined;
+ let snapshot:import('../apps/server/src/store').SocialData|undefined;
+ const {guest,connect}=await fixture({features:{cizgi:true},now:()=>now,database:{load:async()=>undefined,save:async data=>{writes++;if(entered){const ready=entered;entered=undefined;ready();await new Promise<void>(resolve=>{release=resolve})}snapshot=structuredClone(data)},close:async()=>{}}});
+ const identities=await Promise.all([guest(),guest(),guest()]),clients=await Promise.all(identities.map(identity=>connect(identity.cookie)));
+ const host=clients[0];
+ await host.send({type:'room.create',game:'cizgi',mode:'classic',capacity:3,chat:true,language:'tr'});
+ for(const peer of clients.slice(1))await peer.send({type:'room.join',code:host.view().room!.code!});
+ await host.send({type:'room.start'});for(const peer of clients)await peer.send({type:'room.ready'});
+ await expect.poll(()=>host.view().room?.board?.kind).toBe('cizgi');
+ const room=host.view().room!,draft:Command={type:'cizgi.draft',roomId:room.id,matchId:room.rackKey!,revision:1,action:{type:'cizgi.text',step:0,text:'Private synthetic sentence'}};
+ const committing=new Promise<void>(resolve=>{entered=resolve});let acknowledged=false;
+ cleanup.push(()=>{entered=undefined;release?.()});
+ const saving=host.send(draft).then(result=>{acknowledged=true;return result});await Promise.race([committing,saving.then(result=>{throw Error(`Checkpoint never entered persistence: ${JSON.stringify(result)}`)})]);
+ expect(acknowledged).toBe(false);expect(JSON.stringify(clients[1].view())).not.toContain('Private synthetic sentence');
+ release!();expect(await saving).toEqual({ok:true});
+ expect(snapshot?.rooms[0].match?.state).toMatchObject({drafts:{[host.view().profile.id]:{revision:1}}});
+ const before=writes;expect(await host.send(draft)).toEqual({ok:true});expect(writes).toBe(before);
+ const id=host.view().profile.id;host.client.disconnect();now=room.deadline!;
+ await expect.poll(()=>snapshot?.rooms[0].match?.state,{timeout:4000}).toMatchObject({step:1,chains:expect.arrayContaining([expect.objectContaining({entries:expect.arrayContaining([expect.objectContaining({player:id,text:'Private synthetic sentence',automatic:true})])})])});
+ const restored=await connect(identities[0].cookie);expect(restored.view().room?.board).toMatchObject({autoSubmitted:{step:0,kind:'text'}});
+});

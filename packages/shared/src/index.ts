@@ -115,6 +115,7 @@ export type ActivityView = {
   };
 };
 export type SocialProfile = PlayerIdentity & {
+  username?:string;
   details?: ProfileDetails;
   statistics?: PlayerStatistics;
   recentStats?: RecentMatchStats;
@@ -399,6 +400,7 @@ export type Command =
   | { type: 'room.spectators'; roomId: string; enabled: boolean }
   | { type: 'room.join'; code: string; viaLink?: boolean; inviteRoom?: string; directChallenge?: boolean }
   | { type: 'room.switch'; game: GameId; stay?: boolean; poll?: number }
+  | {type:'cizgi.draft';roomId:string;matchId:string;revision:number;action:CizgiDraftAction}
   | { type: 'game.action'; roomId: string; version: number; actionId: string; action: GameAction }
   | { type: 'goygoy.report'; card: string }
   | { type: 'cizgi.report'; chain: number; step: number }
@@ -449,12 +451,15 @@ export type ShapeTool='line'|'square'|'rectangle'|'circle'|'ellipse'|'triangle';
 export type DrawingShape={tool:ShapeTool;color:string;size:number;from:[number,number];to:[number,number];fill:boolean};
 export type DrawingMark=DrawingStroke|DrawingShape;
 export type Drawing = {strokes:DrawingMark[]};
-export type CizgiEntry = {player:string; step:number; fallback?:true} & ({kind:'text'; text:string}|{kind:'drawing'; drawing:Drawing});
+export type CizgiEntry = {player:string; step:number; fallback?:true; automatic?:true} & ({kind:'text'; text:string}|{kind:'drawing'; drawing:Drawing});
 export type CizgiChain = {author:string; entries:CizgiEntry[]};
 export type CizgiEntryView=Exclude<CizgiEntry,{kind:'drawing'}>|{kind:'drawing';player:string;step:number;fallback?:true;ref:{chain:number;step:number}};
 export type CizgiChainView={author:string;entries:CizgiEntryView[]};
 export type CizgiAction = {type:'cizgi.text'; text:string; step:number}|{type:'cizgi.drawing'; drawing:Drawing; step:number}|{type:'cizgi.revealReady'; ready:boolean}|{type:'cizgi.consent'; allowed:boolean}|{type:'cizgi.react'; chain:number; reaction:'😂'|'❤️'|'👏'};
+export type CizgiDraftAction = Extract<CizgiAction,{type:'cizgi.text'|'cizgi.drawing'}>;
+export type CizgiDraft = {revision:number;action:CizgiDraftAction};
 export type CizgiView = GameBase & {
+ draft?:CizgiDraft; autoSubmitted?:{step:number;kind:'text'|'drawing'};
  kind:'cizgi'; phase:'write'|'draw'|'guess'|'reveal'; step:number; phases:number; hand:never[];
  roster:string[]; submitted:string[]; submittedByYou:boolean; previous?:CizgiEntryView;
  chains?:CizgiChainView[]; consent:string[]; readiness:string[]; reactions:Record<string,Record<string,string>>;

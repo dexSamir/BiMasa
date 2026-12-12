@@ -1,3 +1,4 @@
+import {activityView} from '../../apps/server/src/retention';
 import {makeShape} from '../../packages/game-cizgi/src/drawing';
 /** Loopback-only synthetic room transport. Uses the normal web main.tsx/App and real components.
  * No production server, authentication, accounts, database, or external service is mounted. */
@@ -19,7 +20,7 @@ import {commandSchema} from '../../apps/server/src/protocol';
 import {registerPublicContent} from '../../apps/server/src/public-content';
 import Fastify from 'fastify';
 const port=Number(process.env.BIMASA_REFINEMENT_PORT??43212),root=resolve('apps/web');
-const vite=await createViteServer({root,configFile:resolve(root,'vite.config.ts'),server:{middlewareMode:true,proxy:{}}});
+const vite=await createViteServer({root,configFile:resolve(root,'vite.config.ts'),server:{middlewareMode:true,proxy:{},hmr:{port:port+1000}}});
 const guide=Fastify();registerPublicContent(guide,`http://127.0.0.1:${port}`,{cizgi:true,kelime:false});await guide.ready();
 const ids=Array.from({length:10},()=>randomUUID());let store:Store,rooms:SocialRooms,offset=0,features={cizgi:true,kelime:false};
 const now=()=>Date.now()+offset;
@@ -30,6 +31,10 @@ function setup(game:GameId='cizgi',stage='draw',count=5){
  offset=0;store=new Store();rooms=new SocialRooms(store,now,60000,{cizgi:gameDriver(cizgi),okey:gameDriver(okey),renk:gameDriver(renk),goygoy:gameDriver(goygoyFixture)});
  const n=game==='okey'?4:count;
  for(let i=0;i<n;i++){store.data.profiles[ids[i]]={id:ids[i],nickname:['Sentetik Ada','Sentetik Deniz','Sentetik Ekin','Sentetik Can','Sentetik Mavi','Sentetik Ay','Sentetik Gül','Sentetik Cem','Sentetik Ela','Sentetik Ali'][i],avatar:(['owl','panda','fox','cat','bear'] as const)[i%5],language:'tr'};rooms.connect(ids[i])}
+ for(const id of ids.slice(0,n)){
+  (store.data.profileDetails??={})[id]={bio:'Oyun bahane, sohbet şahane.',interests:['Çizim','Masa oyunları'],preferredLanguages:['tr'],favorites:['cizgi','okey'],tone:'forest',banner:'coast',share:true};
+  (store.data.statistics??={})[id]={cizgi:{played:7,wins:0},renk:{played:12,wins:5,losses:7},kelime:{played:3,wins:1,losses:2}};
+ }
  if(stage==='landing')return;
  if(stage==='practice'){rooms.command(ids[0],{type:'room.practice',game:'okey',mode:'classic',chat:false,language:'tr',beginner:true});hostOkey(rooms.roomFor(ids[0])!.match!.state as OkeyState);return;}
  rooms.command(ids[0],{type:'room.create',game,mode:'classic',capacity:n,chat:true,language:'tr',...(game==='okey'&&{beginner:true})});const room=rooms.roomFor(ids[0])!;
@@ -51,7 +56,12 @@ const http=createServer(async(req,res)=>{
  const json=(data:unknown,status=200)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','X-Robots-Tag':'noindex'});res.end(JSON.stringify(data))};
  try{
  if(url.pathname.startsWith('/api/cizgi/')){const parts=url.pathname.split('/');try{return json(rooms.cizgiDrawing(ids[seat],parts[3],parts[4],Number(parts[5]),Number(parts[6]),url.searchParams.get('export')==='1'))}catch{return json({error:'not_found'},404)}}
+ if(url.pathname==='/api/activity')return json(activityView(store.data,now(),ids[seat]));
  if(url.pathname==='/api/config')return json({authMode:'local',features, beta:{feedback:false}});
+ if(url.pathname.startsWith('/api/profile/'))return json(rooms.profileView(ids[seat],url.pathname.endsWith('/me')?ids[seat]:url.pathname.split('/').at(-1)!));
+ if(url.pathname==='/api/public-profile/settings')return json({username:'sentetik_ada',visible:false});
+ if(url.pathname==='/api/push')return json({publicKey:null,preferences:{enabled:false,follows:false,invites:false,activity:false,quietStart:22,quietEnd:8,timeZone:'Asia/Baku'}});
+ if(url.pathname==='/__fixture/profile'){store.data.statistics![ids[seat]]=url.searchParams.get('kind')==='empty'?{}:{cizgi:{played:7,wins:0}};publish();return json({ok:true})}
  if(url.pathname==='/api/session')return json({authMode:'local',profile:store.data.profiles[ids[seat]]});
  if(url.pathname==='/api/visit')return json({ok:true});
  if(url.pathname==='/api/presence')return json({online:5,tables:[],goygoyDeckSize:300});

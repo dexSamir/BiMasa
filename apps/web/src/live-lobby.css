@@ -24,3 +24,6 @@
 }
 
 .live-lobby-loading { min-block-size:104px; display:grid; align-content:center; }
+.game-settings-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: .8rem; margin-top: 4px; }
+.game-summary h3 { display: flex; align-items: center; gap: 6px; }
+.game-summary h3 svg { color: var(--accent); }

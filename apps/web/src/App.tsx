@@ -313,7 +313,7 @@ export function App() {
   }
 
   const send = useCallback(async (value: Command, dismiss = false) => {
-    if (value.type === 'chat.typing' || value.type === 'dm.read') return (await sendCommand(value)).ok
+    if (value.type === 'cizgi.draft' || value.type === 'chat.typing' || value.type === 'dm.read') return (await sendCommand(value)).ok
     if (value.type === 'game.action') {
       if (gameProcessing.current?.roomId === value.roomId) return false
       const pending = { roomId: value.roomId }
