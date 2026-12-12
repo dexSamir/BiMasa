@@ -39,6 +39,8 @@
 }
 html { background: var(--bg); color: var(--text); scroll-padding-top: 24px; }
 body { margin: 0; min-width: 0; line-height: 1.55; }
+/* Keep the server-rendered guide links below the viewport while the app starts. */
+#root { min-block-size: 100vh; min-block-size: 100svh; }
 button { cursor: pointer; }
 button:disabled { opacity: .55; cursor: default; }
 button, a { -webkit-tap-highlight-color: transparent; }

@@ -150,7 +150,7 @@ test('reference workspaces preserve real social actions and responsive profile i
       const player=await response.json() as SocialProfile
       if(!player.details || ![ownerId,friendId].includes(player.id)) return route.fulfill({response})
       await route.fulfill({response,json:{...player,details:{...player.details,badge:'firstMatch'},
-        statistics:{renk:{played:2,wins:0,losses:1},cizgi:{played:2,wins:0}},
+        statistics:{renk:{played:2,wins:0,losses:1},cizgi:{played:2,wins:0},kelime:{played:3,wins:1,losses:2}},
         recentStats:{since:Date.now()-86_400_000,friendMatches:3,rematches:1,
           lastMatch:{game:'renk',result:'loss',time:Date.now()-600_000},winningStreak:{count:0,exact:true}}}})
     })
@@ -168,6 +168,8 @@ test('reference workspaces preserve real social actions and responsive profile i
     }
     await expect(full.locator('.profile-game-stats [data-game=cizgi] progress')).toHaveCount(0)
     await expect(full.locator('.profile-game-stats [data-game=renk] progress')).toHaveAttribute('value','0')
+    await expect(full.locator('.profile-game-stats [data-game=kelime]')).toContainText('Past game')
+    await expect(full.locator('.profile-metrics').getByText('20%',{exact:true})).toBeVisible()
     await expect(full.locator('.profile-activity-row')).toHaveCount(1)
     const ownText=await full.innerText()
     for(const [width,height] of [[1280,800],[1440,900],[1920,1080],[360,844],[390,844],[430,932],[768,1024]]) {

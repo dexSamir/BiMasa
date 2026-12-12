@@ -48,8 +48,13 @@ test('four independent guests inspect an authoritative Okey hand before Aftergam
     await players[1].page.reload();
     const recovered = players[1].page.getByRole('dialog', {name:/opened their hand/});
     await expect(recovered.locator('.winning-piece')).toHaveCount(14);
-    await host.page.getByRole('dialog', {name:/opened their hand/}).getByRole('button', {name:'Continue', exact:true}).click();
-    for (const {page} of players) await expect(page.locator('.aftergame')).toBeVisible();
+    for (const {page} of players) {
+      await page.getByRole('dialog', {name:/opened their hand/}).getByRole('button', {name:'Continue', exact:true}).click();
+    }
+    for (const {page, wire} of players) {
+      await wire.wait(view => view.room?.status === 'aftergame');
+      await expect(page.locator('.aftergame')).toBeVisible();
+    }
   } finally {
     for (const {wire, context} of players) { wire.close(); await context.close(); }
   }

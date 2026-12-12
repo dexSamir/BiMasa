@@ -109,15 +109,19 @@ test('four independent guests complete UNO, keep chatting, and rematch', async (
     await two.page.getByRole('button', { name: 'Close chat', exact: true }).click();
     await sendMessage(players[2].page, 'Ready when you are');
     await expect(two.page.locator('.room-chat .unread')).toHaveText('1');
+    await two.page.bringToFront();
     await two.page.getByRole('button', { name: 'Open chat', exact: true }).click();
-    const original = two.page.locator('.chat-message').filter({ has: two.page.getByText('Ready when you are', { exact: true }).and(two.page.locator('.message-content p')) });
+    const original = two.page.locator('.chat-message').filter({
+      has: two.page.locator('.message-body').and(two.page.getByText('Ready when you are', { exact: true })),
+    });
+    await original.scrollIntoViewIfNeeded();
     await original.hover();
     await original.getByRole('button', { name: 'React', exact: true }).click();
     await two.page.getByRole('dialog', { name: 'Message actions' }).getByRole('button', { name: 'React 💚' }).click();
     await expect(one.page.getByRole('button', { name: 'React 💚' })).toHaveText('💚 1');
     const composer = two.page.getByRole('textbox', { name: 'Write a message' });
     await composer.fill('A saved draft');
-    await original.locator('.message-content p').dblclick();
+    await original.locator('.message-body').dblclick();
     await expect.poll(() => two.page.evaluate(() => window.getSelection()?.toString() ?? '')).not.toBe('');
     await expect(two.page.locator('.compose-reply')).toHaveCount(0);
     await expect(composer).toHaveValue('A saved draft');
@@ -202,9 +206,9 @@ test('four independent guests complete UNO, keep chatting, and rematch', async (
     const finishedVersion = renkBoard(one.wire.view).version;
     const finishBoard = renkBoard(one.wire.view);
     const winner = players.find(({ wire }) => wire.view.profile.id === result?.winners[0])!;
-    const winnerHeading = `${winner.wire.view.profile.nickname} won!`;
+    const winnerText = `${winner.wire.view.profile.nickname} won!`;
     await expect(one.page.locator('[data-result-pending=true] .target-pile .renk-card')).toHaveAttribute('data-discard-id', finishBoard.top.id);
-    await expect(one.page.locator('.aftergame').getByRole('heading', { name:winnerHeading, exact:true })).toHaveCount(0);
+    await expect(one.page.locator('.result-celebration').getByText(winnerText, { exact:true })).toHaveCount(0);
 
     for (const { page, wire } of players) {
       const stats = await page.request.get('/api/profile/me').then(response => response.json());
@@ -215,7 +219,7 @@ test('four independent guests complete UNO, keep chatting, and rematch', async (
     }
 
     await Promise.all(players.map(({ page }) =>
-      expect(page.locator('.aftergame').getByRole('heading', { name:winnerHeading, exact:true })).toBeVisible()));
+      expect(page.locator('.result-celebration').getByText(winnerText, { exact:true })).toBeVisible()));
     await expect(two.page.getByRole('log', { name:'Chat' }).getByText('Good luck at this table!', { exact: true })).toBeVisible();
     await expect(two.page.locator('.aftergame-chat').getByRole('textbox', {name:'Write a message'})).toBeVisible();
     await sendMessage(two.page, 'That was a close hand.');
@@ -231,7 +235,9 @@ test('four independent guests complete UNO, keep chatting, and rematch', async (
     await verifiedProfile.getByRole('button', {name:'Close',exact:true}).click();
     await expect(verifiedProfile).toBeHidden();
     const [first, second, spectator] = players.filter(candidate => candidate !== winner);
-    await spectator.page.locator('.challenge-card').getByRole('button', {name:'Skip for now'}).click();
+    const spectatorChallenge = spectator.page.locator('.challenge-card');
+    await spectatorChallenge.getByLabel('Challenge options', {exact:true}).click();
+    await spectatorChallenge.getByRole('button', {name:'Skip for now', exact:true}).click();
     for (const peer of [winner, first, second]) await peer.page.getByRole('button', {name:'Join challenge', exact:true}).click();
     await winner.page.getByRole('button', {name:'Either or', exact:true}).click();
     const recentChat = room(one.wire.view).messages.find(message => message.text === 'That was a close hand.')!;

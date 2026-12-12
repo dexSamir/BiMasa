@@ -12,14 +12,14 @@ test('landing and eligibility controls meet automated WCAG checks at 320px', asy
   await page.setViewportSize({width:320,height:720});
   await page.goto('/');
   await audit(page);
-  await page.getByRole('button', {name:'UNO · Masaya otur'}).click();
+  await page.getByRole('button', {name:'UNO · Oyun Ayarları'}).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('checkbox')).toBeVisible();
   await audit(page);
   await page.keyboard.press('Escape');
   await expect(dialog).not.toBeVisible();
-  await expect(page.getByRole('button', {name:'UNO · Masaya otur'})).toBeFocused();
+  await expect(page.getByRole('button', {name:'UNO · Oyun Ayarları'})).toBeFocused();
 });
 
 test('light theme passes automated WCAG checks', async ({page}) => {

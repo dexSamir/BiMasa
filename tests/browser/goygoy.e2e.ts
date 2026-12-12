@@ -15,7 +15,7 @@ test('three new guests play Goygoy through selection, voting and the same social
       await page.goto('/')
       await english(page)
       expect(memeRequests).toEqual([])
-      await page.getByRole('button',{name:'Goygoy · Take a seat'}).click()
+      await page.getByRole('button',{name:'Goygoy · Game settings'}).click()
       await confirmAge(page)
       const settings = setup(page)
       await settings.getByText('3 rounds',{exact:true}).click()
@@ -160,7 +160,15 @@ test('three new guests play Goygoy through selection, voting and the same social
       }
     }
     await Promise.all(pages.map(async page => {
-      await expect(page.getByText('Game over, chat goes on!',{exact:true})).toBeVisible()
+      const advance = page.locator('.goygoy-reveal').getByRole('button', {name:'Continue', exact:true})
+      await expect(advance).toBeDisabled()
+      await expect(page.getByRole('heading', {name:/^Match (winner|tied)/})).toBeVisible()
+      await expect(advance).toBeEnabled({timeout:15_000})
+      await advance.click()
+    }))
+    await Promise.all(pages.map(async page => {
+      await expect(page.locator('.result-celebration').getByRole('heading',{name:/^(Game over!|Round drawn)$/})).toBeVisible()
+      await expect(page.getByRole('heading',{name:'Aftergame Lounge',exact:true})).toBeVisible()
       await page.getByRole('button',{name:'Match memes'}).click()
       await expect(page.getByRole('heading',{name:/^Match favorite/})).toBeVisible()
       await page.locator('.goygoy-results section .goygoy-meme').first().click()

@@ -33,11 +33,21 @@ test('the production page serves its JavaScript and CSS assets', async ({ reques
   }
 });
 
+test('the app shell reserves the first viewport while its script loads', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/assets/*.js', route => route.abort());
+  await page.goto('/');
+  await expect(page.locator('#root')).toBeEmpty();
+  const guides = page.locator('.public-guide-links');
+  await expect(guides).toBeAttached();
+  expect(await guides.evaluate(element => element.getBoundingClientRect().top)).toBeGreaterThanOrEqual(844);
+});
+
 for (const { name, width, height } of viewports) {
   test(`landing fits ${name}, with working dark and light themes`, async ({ page }, info) => {
     await page.setViewportSize({ width, height });
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Bir masa, bin hikâye.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Oyun zamanı!' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Hemen Oyna', exact: true })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await fitsViewport(page);
