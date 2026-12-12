@@ -310,7 +310,7 @@ export function sendCommand(command: Command): Promise<Ack> {
 }
 
 export type ServerConfiguration = {
-  features?: { kelimeParty?: boolean; kelime?: boolean; cizgi?: boolean };
+  features?: { kelimeParty?: boolean; kelime?: boolean; cizgi?: boolean; publicProfiles?: boolean };
   beta?: { feedback: boolean };
   supabase?: { google?: boolean };
 };

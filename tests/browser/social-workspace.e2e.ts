@@ -209,10 +209,10 @@ test('profile preview randomizes only chosen fields and saves private preference
     for (const { page } of [owner, peer]) await page.getByRole('dialog').getByRole('button', {name:'Close',exact:true}).click();
     const { page } = owner;
     await page.setViewportSize({ width: 390, height: 844 });
-    const overview = page.getByRole('dialog', {name:'Profile', exact:true});
     const open = async () => {
       await page.getByRole('button', {name:/· Profile$/}).click();
-      await overview.getByRole('button', {name:'Edit avatar'}).click();
+      const editing = page.getByRole('button', {name:'Edit profile', exact:true}).or(page.getByRole('button',{name:'Edit avatar',exact:true}));
+      await editing.click();
     };
     const current = () => page.request.get('/api/profile/me').then(response => response.json());
     const before = await current();
@@ -231,7 +231,7 @@ test('profile preview randomizes only chosen fields and saves private preference
     await profile.getByRole('button', { name:'Close', exact:true }).click();
     await expect(profile).toBeHidden();
     expect(await current()).toEqual(before);
-    await overview.getByRole('button', {name:'Close'}).click();
+    await page.getByRole('link',{name:'BiMasa · Home'}).click();
 
     await open();
     await profile.getByText('About you', { exact:true }).click();
@@ -245,7 +245,7 @@ test('profile preview randomizes only chosen fields and saves private preference
     expect((await current()).details).toMatchObject({
       bio:'I enjoy a calm table.', interests:['Music','Tea'], favorites:['okey'], preferredLanguages:['en'], playStyle:'casual', share:false,
     });
-    await overview.getByRole('button', {name:'Close'}).click();
+    await page.getByRole('link',{name:'BiMasa · Home'}).click();
     const ownerId = owner.wire.view.profile.id;
     expect((await peer.page.request.get(`/api/profile/${ownerId}`)).status()).toBe(404);
     expect(await owner.wire.command({type:'room.create',game:'renk',mode:'duel',chat:true,language:'en'})).toEqual({ok:true});

@@ -117,13 +117,13 @@ export async function addRenkPlayer(browser: Browser, baseURL: string, nickname:
     await english(page);
     await page.getByRole('button', { name: /· Profile$/ }).click();
     await confirmAge(page);
-    const profile = page.getByRole('dialog', { name: 'Profile' });
-    await profile.getByRole('button', {name:'Edit avatar'}).click();
+    const profile = page.locator('.full-profile');
+    await profile.getByRole('button', {name:'Edit profile'}).click();
     const editor = page.getByRole('dialog', {name:'Edit avatar'});
     await editor.getByRole('textbox', {name:'Nickname'}).fill(nickname);
     await editor.getByRole('button', {name:'Save', exact:true}).click();
     await expect(editor).toBeHidden();
-    await profile.getByRole('button', {name:'Close'}).click();
+    await page.getByRole('link', {name:'BiMasa · Home'}).click();
 
     await page.getByRole('button', { name: 'UNO · Game settings' }).click();
     const gameSetup = setup(page);

@@ -1,27 +1,86 @@
 import {PublicProfileMenu} from './PublicProfileMenu';
 import {useEffect,useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {Copy,Download,Share2} from 'lucide-react';
+import {Copy,Download,Globe2,Share2} from 'lucide-react';
 import type {PublicPlayerProfile,PublicProfileSettings as Settings} from '@bimasa/shared';
 import {Avatar} from './Avatar';
+import {serverConfiguration} from './api';
 import './profile.css';
 import {downloadTextCard} from './moment-card';
-export function PublicProfileSettings({badges=[]}:{badges?:NonNullable<Settings['title']>[]}) {
+export function usePublicProfileSettings() {
   const {t}=useTranslation();
   const [settings,setSettings]=useState<Settings>();
-  const [busy,setBusy]=useState(false),[notice,setNotice]=useState('');
-  useEffect(()=>{const controller=new AbortController();void fetch('/api/public-profile/settings',{signal:controller.signal}).then(async response=>{if(!response.ok)throw Error();return response.json() as Promise<Settings>}).then(setSettings).catch(()=>{if(!controller.signal.aborted)setNotice(t('error'))});return ()=>controller.abort()},[t]);
-  async function save() {
-    if(!settings||busy)return;setBusy(true);setNotice('');
+  const [enabled,setEnabled]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState('');
+  useEffect(()=>{
+    const controller=new AbortController();
+    void serverConfiguration().then(async config=>{
+      if (controller.signal.aborted || config.features?.publicProfiles !== true) return;
+      setEnabled(true);
+      const response=await fetch('/api/public-profile/settings',{signal:controller.signal});
+      if(!response.ok)throw Error();
+      const value=await response.json() as Settings;
+      if(!controller.signal.aborted)setSettings(value);
+    }).catch(()=>{if(!controller.signal.aborted)setNotice(t('error'))});
+    return ()=>controller.abort();
+  },[t]);
+
+  async function save(changes:Settings) {
+    if(busy)return;
+    setBusy(true);setNotice('');
     try {
-      const response=await fetch('/api/public-profile/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings)});
+      const response=await fetch('/api/public-profile/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(changes)});
       const result=await response.json() as Settings&{error?:string};
       if(!response.ok) throw Error(result.error??'error');
       setSettings(result);setNotice(t('publicProfileSaved'));
     }catch(error){setNotice(t(error instanceof Error?error.message:'error',{defaultValue:t('error')}));}
     finally{setBusy(false);}
   }
-  return <details className="profile-details public-profile-settings"><summary>{t('publicProfile')}</summary><p className="muted">{t('publicProfileHint')}</p><p className="muted">{t('publicVisibilityNotice')}</p>{settings&&<div className="form-stack"><label className="field"><span>{t('publicUsername')}</span><input value={settings.username} onChange={event=>setSettings({...settings,username:event.target.value})} minLength={3} maxLength={24} autoComplete="off" pattern="[a-zA-Z][a-zA-Z0-9_]{2,23}" placeholder="masa_dostu"/></label><label className="checkbox-row"><input type="checkbox" checked={settings.visible} onChange={event=>setSettings({...settings,visible:event.target.checked})}/>{t('publicProfileVisible')}</label><label className="field"><span>{t('profileBadge')}</span><select value={settings.title??''} onChange={event=>setSettings({...settings,title:badges.find(badge=>badge===event.target.value)})}><option value="">{t('avatarStyle_none')}</option>{badges.map(badge=><option key={badge} value={badge}>{t(`profileBadge_${badge}`)}</option>)}</select></label><button className="button secondary" type="button" disabled={busy||!settings.username} onClick={()=>void save()}>{t('save')}</button>{settings.visible&&settings.username&&<a className="quiet-button" href={`/@${encodeURIComponent(settings.username)}`}>@{settings.username}</a>}</div>}{notice&&<p role="status">{notice}</p>}</details>;
+  return {enabled,settings,busy,notice,save};
+}
+
+type SettingsState = ReturnType<typeof usePublicProfileSettings>;
+
+export function PublicProfileSettings({badges=[], state, full=false}:{
+  badges?:NonNullable<Settings['title']>[]; state:SettingsState; full?:boolean
+}) {
+  const {t}=useTranslation();
+  const {enabled,settings,busy,notice,save}=state;
+  const [draft,setDraft]=useState<Pick<Settings,'username'|'title'>>();
+  if(!enabled)return null;
+  const username=draft?.username ?? settings?.username ?? '';
+  const title=draft ? draft.title : settings?.title;
+  const valid=/^[a-zA-Z][a-zA-Z0-9_]{2,23}$/.test(username);
+
+  return <section className={full ? 'profile-privacy-card' : 'public-profile-settings'}>
+    {full && <div className="profile-privacy-heading"><h2><Globe2 size={22}/>{t('profilePublicTitle')}</h2>
+      <button className="profile-visibility-switch" type="button" role="switch" aria-checked={settings?.visible ?? false}
+        aria-label={t('profilePublicTitle')} disabled={busy || !settings?.username}
+        onClick={()=>{if(settings)void save({...settings,visible:!settings.visible})}}/>
+    </div>}
+    {full && <p>{t('profilePublicDescription')}</p>}
+    <details className="profile-details">
+      <summary>{t(full ? 'profileManagePublic' : 'publicProfile')}</summary><p className="muted">{t('publicProfileHint')}</p><p className="muted">{t('publicVisibilityNotice')}</p>
+      {settings&&<form className="form-stack" onSubmit={event=>{
+        event.preventDefault();
+        const form=new FormData(event.currentTarget);
+        void save({username,title,visible:form.get('visible')==='on'});
+      }}>
+        <label className="field"><span>{t('publicUsername')}</span><input value={username} onChange={event=>setDraft({username:event.target.value,title})}
+          minLength={3} maxLength={24} autoComplete="off" pattern="[a-zA-Z][a-zA-Z0-9_]{2,23}" required placeholder="masa_dostu"/></label>
+        <label className="checkbox-row"><input key={String(settings.visible)} name="visible" type="checkbox" defaultChecked={settings.visible}/>{t('publicProfileVisible')}</label>
+        <label className="field"><span>{t('profileBadge')}</span><select value={title??''}
+          onChange={event=>setDraft({username,title:badges.find(badge=>badge===event.target.value)})}>
+          <option value="">{t('avatarStyle_none')}</option>
+          {badges.map(badge=><option key={badge} value={badge}>{t(`profileBadge_${badge}`)}</option>)}
+        </select></label>
+        <button className="button secondary" disabled={busy||!valid}>{t('save')}</button>
+        {settings.visible&&settings.username&&<a className="quiet-button" href={`/@${encodeURIComponent(settings.username)}`}>@{settings.username}</a>}
+      </form>}
+    </details>
+    {notice&&<p role="status">{notice}</p>}
+  </section>;
 }
 export default function PublicProfile({username}:{username:string}) {
   const {t}=useTranslation();

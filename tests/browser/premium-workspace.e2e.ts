@@ -1,13 +1,10 @@
 import {randomUUID} from 'node:crypto'
-import {mkdir} from 'node:fs/promises'
 import type {SessionView} from '@bimasa/shared'
 import {expect,test} from '@playwright/test'
 import {addRenkPlayer,fitsViewport,planMove,renkBoard,room,type Player} from './helpers'
 
-const evidence='docs/premium-redesign'
-test('premium workspaces use real data and preserve conversation state across presentation changes',async({browser,baseURL})=>{
+test('premium workspaces use real data and preserve conversation state across presentation changes',async({browser,baseURL},info)=>{
  test.setTimeout(180_000)
- await mkdir(evidence,{recursive:true})
  const peers:Player[]=[]
  try {
   for(const name of ['Design Deniz','Design Ece']) {
@@ -15,7 +12,7 @@ test('premium workspaces use real data and preserve conversation state across pr
    await peer.page.getByRole('dialog',{name:'Take a seat'}).getByRole('button',{name:'Close',exact:true}).click()
   }
   const [a,b]=peers
-  const capture=async(name:string)=>{await a.page.evaluate(()=>{(document.activeElement as HTMLElement)?.blur()});await a.page.screenshot({path:`${evidence}/${name}.png`,fullPage:true,animations:'disabled'})}
+  const capture=async(name:string)=>{await a.page.evaluate(()=>{(document.activeElement as HTMLElement)?.blur()});await a.page.screenshot({path:info.outputPath(`${name}.png`),fullPage:true,animations:'disabled'})}
   await a.page.setViewportSize({width:1440,height:900})
   await capture('discovery-empty-desktop')
   await a.page.setViewportSize({width:390,height:844});await capture('discovery-empty-mobile')
@@ -24,7 +21,6 @@ test('premium workspaces use real data and preserve conversation state across pr
   expect(await b.wire.command({type:'queue.join',game:'renk',mode:'duel',chat:true,language:'en'})).toEqual({ok:true})
   await expect(a.page.locator('.live-tables li')).toHaveCount(1)
   await capture('discovery-populated-desktop')
-  await a.page.locator('.discovery-table-tools summary').click()
   await a.page.getByRole('checkbox',{name:'Available seats only'}).check()
   await capture('discovery-filters')
   for(const width of [360,390,430,768,844,1280,1440,1920]) {
@@ -78,6 +74,7 @@ test('premium workspaces use real data and preserve conversation state across pr
   await expect(a.page.locator('.social-thread > .direct-conversation')).toHaveCSS('opacity','1')
   await capture('friends-desktop-light')
   await a.page.setViewportSize({width:390,height:844});await capture('friends-mobile-light')
+  await a.page.locator('.direct-header').getByRole('button',{name:'Back',exact:true}).click()
   await a.page.locator('.social-workspace').getByRole('button',{name:'Close',exact:true}).click()
   await a.page.getByRole('button',{name:'Switch to dark theme'}).click()
   await a.page.setViewportSize({width:1440,height:900})
@@ -172,7 +169,7 @@ test('premium workspaces use real data and preserve conversation state across pr
    await renderPage.goto(baseURL!)
    await expect(renderPage.locator('.result-celebration')).toBeVisible()
    await expect(renderPage.locator('.result-winner')).toHaveCount(variant==='team'?2:0)
-   await renderPage.screenshot({path:`${evidence}/results-synthetic-${variant}.png`,fullPage:true,animations:'disabled'})
+   await renderPage.screenshot({path:info.outputPath(`results-synthetic-${variant}.png`),fullPage:true,animations:'disabled'})
    await renderPage.close()
   }
 

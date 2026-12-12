@@ -182,7 +182,7 @@ test('the selected game starts preloading by intent and a stale chunk recovers t
     await english(page)
     await page.getByRole('button', { name:/· Profile$/ }).click()
     await confirmAge(page)
-    await page.getByRole('dialog', {name:'Profile'}).getByRole('button', {name:'Close', exact:true}).click()
+    await page.getByRole('link',{name:'BiMasa · Home'}).click()
     await expect(page.getByRole('dialog', {name:'Profile'})).toHaveCount(0)
     wire = await WireSession.connect(page)
     const scripts: string[] = []

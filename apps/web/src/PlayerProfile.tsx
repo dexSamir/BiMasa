@@ -1,7 +1,7 @@
 import {motion,useReducedMotion} from 'motion/react'
 import {useAvailableGames} from './game-availability'
 import { useEffect, useState, type ReactNode } from 'react'
-import { ChartNoAxesColumnIncreasing, Check, Dice5, Flame, Layers2, Mail, Medal, Pencil, Trophy, UserPlus } from 'lucide-react'
+import { ChartNoAxesColumnIncreasing, Check, CircleCheck, Clock3, Dice5, Flame, Gamepad2, Layers2, Mail, Medal, Pencil, Share2, Trophy, UserPlus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import {
   avatarCategories, avatarStyleOptions, earnedProfileBadges, gameIds, languages, playStyles, profileBanners, profileTones,
@@ -15,7 +15,9 @@ import { languageNames } from './Lobby'
 import { SpectatorPreview } from './Spectator'
 import {bestVerifiedGame} from './profile-statistics'
 import './profile.css'
-import {PublicProfileSettings} from './PublicProfile'
+import {PublicProfileSettings, usePublicProfileSettings} from './PublicProfile'
+import {workspaceGameArt} from './workspace-art'
+import './full-profile.css'
 import PushSettings from './PushSettings'
 
 const emptyDetails: ProfileDetails = {
@@ -87,8 +89,8 @@ function ProfileAbout({details,statistics}:{details?:ProfileDetails;statistics?:
  </>
 }
 
-function Statistics({ statistics, recent, compact = false }: {
-  statistics: SocialProfile['statistics']; recent?: SocialProfile['recentStats']; compact?:boolean
+function Statistics({ statistics, recent, compact = false, full = false }: {
+  statistics: SocialProfile['statistics']; recent?: SocialProfile['recentStats']; compact?:boolean; full?: boolean
 }) {
   const {t, i18n} = useTranslation()
   const percentage = new Intl.NumberFormat(i18n.language, {style:'percent', maximumFractionDigits:0})
@@ -119,13 +121,14 @@ function Statistics({ statistics, recent, compact = false }: {
     ? t('profileStatsLine', {matches:played, wins, rate:percentage.format(wins / played)})
     : t('profileStatsNone', {game:t(game)})
   return <section className="profile-statistics">
-    <h3>{t('profileStats')}</h3>
+    {full ? <h2>{t('profileGameStatistics')}</h2> : <h3>{t('profileStats')}</h3>}
     {totals.played > 0 ? <>
       <dl className="profile-metrics">
-        <div><dt><ChartNoAxesColumnIncreasing size={14} aria-hidden="true"/>{t('profileVerifiedMatches')}</dt><dd>{integer.format(totals.played)}</dd></div>
+        <div><dt><CircleCheck size={full ? 24 : 14} aria-hidden="true"/>{t('profileVerifiedMatches')}</dt><dd>{integer.format(totals.played)}</dd></div>
         {compact && totals.played>creativeCompleted && <div><dt>{t('profileWins')}</dt><dd>{integer.format(totals.wins)}</dd></div>}
-        {totals.played>creativeCompleted&&<div><dt><Trophy size={14} aria-hidden="true"/>{t('profileWinRate')}</dt><dd>{percentage.format(rate({...totals,played:totals.played-creativeCompleted}))}</dd></div>}
-        {!compact && streak && totals.played>creativeCompleted && <div><dt><Flame size={14} aria-hidden="true"/>{t('profileStreak')}</dt><dd>{streakCount}</dd></div>}
+        {totals.played>creativeCompleted&&<div><dt><Trophy size={full ? 24 : 14} aria-hidden="true"/>{t('profileWinRate')}</dt><dd>{percentage.format(rate({...totals,played:totals.played-creativeCompleted}))}</dd></div>}
+        {!compact && (full || streak) && totals.played>creativeCompleted && <div><dt><Flame size={full ? 24 : 14} aria-hidden="true"/>{t('profileStreak')}</dt><dd>{streakCount}</dd></div>}
+        {full && mostPlayed && <div><dt><Layers2 size={24} aria-hidden="true"/>{t('profileMostPlayed')}</dt><dd>{t(mostPlayed.game)}</dd></div>}
       </dl>
       <div className="profile-outcomes">
         <div className="profile-outcome-bar" aria-hidden="true">{outcomes.filter(outcome => outcome.count > 0).map(outcome =>
@@ -133,15 +136,17 @@ function Statistics({ statistics, recent, compact = false }: {
         <ul aria-label={t('profileOutcomes')}>{outcomes.filter(outcome => outcome.count > 0).map(outcome =>
           <li key={outcome.kind} data-outcome={outcome.kind}><span>{t(outcome.key)}</span><strong>{integer.format(outcome.count)}</strong></li>)}</ul>
       </div>
-      {mostPlayed && mostPlayed.played>0 && <p>{t('profileMostPlayed')} · {t(mostPlayed.game)}</p>}
+      {!full && mostPlayed && mostPlayed.played>0 && <p>{t('profileMostPlayed')} · {t(mostPlayed.game)}</p>}
       {best && <p className="profile-best"><Medal size={14} aria-hidden="true"/>{t('profileBestGame', {game:t(best)})}</p>}
+      {full && <h3 className="profile-performance-heading"><ChartNoAxesColumnIncreasing size={21}/>{t('profilePerformance')}</h3>}
       <ul className="profile-game-stats">{rows.map(row => <li key={row.game} data-game={row.game} data-best={best === row.game || undefined}>
-        <div>{row.game === 'goygoy' ? <img src="/art/goygoy-icon.svg" width="18" height="18" alt=""/>
+        <div>{full ? <img src={workspaceGameArt[row.game]} width="62" height="40" loading="lazy" alt=""/>
+          : row.game === 'goygoy' ? <img src="/art/goygoy-icon.svg" width="18" height="18" alt=""/>
           : row.game==='cizgi'?<Pencil size={17} aria-hidden="true"/>:row.game === 'renk' ? <Layers2 size={17} aria-hidden="true"/> : <Dice5 size={17} aria-hidden="true"/>}<strong>{t(row.game)}{!portfolio.includes(row.game)&&<small className="profile-archived">{t('profileArchivedGame')}</small>}</strong></div>
         <span>{row.game==='cizgi'?t('cizgiCompletedCount',{count:row.played}):line(row.game,row.played,row.wins)}</span>
         {row.game!=='cizgi'&&row.played > 0 && <progress value={row.wins} max={row.played} aria-label={`${t(row.game)} · ${t('profileWinRate')}`}/>}
       </li>)}</ul>
-      {!compact && recent && <details className="profile-details">
+      {!full && !compact && recent && <details className="profile-details">
         <summary>{t('profileRecentActivity')}</summary>
         <ul>
           <li><strong>{t('profileFriendMatches')}</strong><span>{recent.friendMatches}</span></li>
@@ -185,35 +190,56 @@ export function ProfileOverview({ player, viewer, bot = false, unavailable = fal
   </section>
 }
 
-function FollowProfile({ player, command }: { player: SocialProfile; command?: RunCommand }) {
+function FollowProfile({ player, command, full=false, onFollowChange }: { player: SocialProfile; command?: RunCommand; full?: boolean; onFollowChange?: (following: boolean) => void }) {
   const { t } = useTranslation()
   const relationship = player.relationship
   const [following, setFollowing] = useState(relationship?.following ?? false)
   const [pending, setPending] = useState(false)
   const change = Number(following) - Number(relationship?.following ?? false)
   return <div className="profile-follow">
-    {player.followCounts && <span className="muted">
+    {!full && player.followCounts && <span className="muted">
       {t('profileFollowers', {count:player.followCounts.followers + change})} · {t('profileFollowing', {count:player.followCounts.following})}
     </span>}
-    {command && (following || relationship?.canFollow) && <button className="quiet-button" type="button" disabled={pending} onClick={() => {
+    {command && (following || relationship?.canFollow) && <button className={full ? "button secondary" : "quiet-button"} type="button" aria-label={t(following ? 'unfollow' : 'follow')} disabled={pending} onClick={() => {
       setPending(true)
       void command({type:following ? 'social.unfollow' : 'social.follow', player:player.id}).then(ok => {
-        if (ok) setFollowing(!following)
+        if (ok) { setFollowing(!following); onFollowChange?.(!following) }
       }).finally(() => setPending(false))
-    }}><UserPlus size={16} aria-hidden="true"/>{t(following ? 'unfollow' : 'follow')}</button>}
+    }}><UserPlus size={16} aria-hidden="true"/>{t(following ? full ? 'profileBeingFollowed' : 'unfollow' : 'follow')}</button>}
   </div>
 }
 
-export function ProfilePreferences({ profile, busy, onSave, children }: {
+export function ProfilePreferences({ profile, busy, onSave, children, full=false }: {
   profile: Profile; busy: boolean
   onSave: (fields: ProfileSave) => Promise<boolean>
-  children: ReactNode
+  children: ReactNode; full?: boolean
 }) {
   const {t} = useTranslation()
+  const visibility = usePublicProfileSettings()
   const result = useProfile('me', profile.id)
   const [editing, setEditing] = useState(false)
   const [savedDetails, setSavedDetails] = useState<ProfileDetails>()
   const details = savedDetails ?? (result ? result.details : undefined)
+  const edit = () => setEditing(true)
+  const editor = result && editing && <Dialog title={t('profileEditAvatar')} className="avatar-edit-dialog" animated onClose={() => { if (!busy) setEditing(false) }}>
+    <ProfileEditor profile={profile} current={{...result, details}} busy={busy} onCancel={() => setEditing(false)}
+      onSave={fields => {
+        void onSave(fields).then(ok => {
+          if (!ok) return
+          setSavedDetails(fields.details)
+          setEditing(false)
+        })
+      }}>{children}</ProfileEditor>
+  </Dialog>
+  if (full) return <>
+    <FullProfile player={{...(result || profile), ...profile, details, username:visibility.settings?.username || (result || undefined)?.username}}
+      state={result === null ? 'loading' : result === false ? 'error' : undefined} owner
+      actions={<><ProfileShare username={visibility.settings?.visible ? visibility.settings.username : undefined}/>
+        <button className="button primary" type="button" disabled={!result} onClick={edit} aria-haspopup="dialog"><Pencil size={18}/>{t('profileEditIdentity')}</button></>}
+      privacy={result && <PublicProfileSettings full state={visibility} badges={earnedProfileBadges(result.statistics)}/>}/>
+    {result && <PushSettings/>}
+    {editor}
+  </>
   return <section className="profile-overview">
     <ProfileIdentity profile={{...profile,username:result?result.username:undefined}} tone={details?.tone} banner={details?.banner} badge={details?.badge}
       edit={result ? () => setEditing(true) : undefined}/>
@@ -224,18 +250,9 @@ export function ProfilePreferences({ profile, busy, onSave, children }: {
       <ProfileAbout details={details} statistics={result.statistics}/>
       {result.followCounts && <FollowProfile player={result}/>}
       <Statistics statistics={result.statistics} recent={result.recentStats}/>
-      <PublicProfileSettings badges={earnedProfileBadges(result.statistics)}/>
+      <PublicProfileSettings state={visibility} badges={earnedProfileBadges(result.statistics)}/>
       <PushSettings/>
-      {editing && <Dialog title={t('profileEditAvatar')} className="avatar-edit-dialog" animated onClose={() => { if (!busy) setEditing(false) }}>
-        <ProfileEditor profile={profile} current={{...result, details}} busy={busy} onCancel={() => setEditing(false)}
-          onSave={fields => {
-            void onSave(fields).then(ok => {
-              if (!ok) return
-              setSavedDetails(fields.details)
-              setEditing(false)
-            })
-          }}>{children}</ProfileEditor>
-      </Dialog>}
+      {editor}
     </>}
   </section>
 }
@@ -381,26 +398,142 @@ function ProfileEditor({ profile, current, onSave, onCancel, busy, children }: {
 export function ContactProfile({ player, session, openDirect, command, close }: {
   player: Friend; session: SessionView | null; openDirect: () => void; command: RunCommand; close: () => void
 }) {
+  return <div className="form-stack">
+    {session && <ProfileOverview player={player} viewer={session.profile.id} command={command}
+      actions={profile => <ContactActions player={profile} session={session} openDirect={openDirect} command={command} close={close}/>}/>}
+  </div>
+}
+
+function ContactActions({ player, session, openDirect, command, close }: {
+  player: SocialProfile; session: SessionView | null; openDirect: () => void; command: RunCommand; close: () => void
+}) {
   const { t } = useTranslation()
   const [report, setReport] = useState(false)
+  const [pending, setPending] = useState(false)
   const isFriend = session?.friends.some(friend => friend.id === player.id)
   const request = session?.requests.find(item => item.player.id === player.id)
-  return <div className="form-stack">
-    {session && <ProfileOverview player={player} viewer={session.profile.id} command={command} actions={profile => <>
+  return <>
+    <div className="actions">
+      {isFriend ? <button className="button secondary" onClick={openDirect}><Mail size={16}/>{t('directMessage')}</button>
+        : (request || player.relationship?.canRequestFriend) && <button className="button secondary" disabled={pending || Boolean(request && !request.incoming)} onClick={() => {
+          setPending(true)
+          void command({ type: request?.incoming ? 'friend.accept' : 'friend.request', player: player.id }).finally(() => setPending(false))
+        }}>{t(request ? request.incoming ? 'friendAccept' : 'requestPending' : 'friendRequest')}</button>}
+    </div>
+    <details className="profile-details">
+      <summary>{t('profileMoreActions')}</summary>
       <div className="actions">
-        {isFriend ? <button className="button primary" onClick={openDirect}><Mail size={16}/>{t('directMessage')}</button>
-          : (request || profile.relationship?.canRequestFriend) && <button className="button secondary" disabled={Boolean(request && !request.incoming)} onClick={() => {
-            void command({ type: request?.incoming ? 'friend.accept' : 'friend.request', player: player.id })
-          }}>{t(request ? request.incoming ? 'friendAccept' : 'requestPending' : 'friendRequest')}</button>}
+        <BlockButton name={player.nickname} player={player.id} command={async value => { const ok = await command(value); if (ok) close(); return ok }}/>
+        <button type="button" className="quiet-button" onClick={() => setReport(true)}>{t('report')}</button>
+      </div>
+    </details>
+    {report && <ReportDialog onClose={() => setReport(false)} onReport={reason => command({ type: 'social.report', player: player.id, reason })}/>}
+  </>
+}
+
+export function FullContactProfile({playerId, viewer, session, openDirect, command, close}:{
+  playerId:string; viewer:string; session:SessionView|null; openDirect:(friend:Friend)=>void; command:RunCommand; close:()=>void
+}) {
+  const {t}=useTranslation()
+  const player=useProfile(playerId,viewer)
+  const [following,setFollowing]=useState<boolean>()
+  if (player === null) return <p role="status">{t('loading')}</p>
+  if (player === false || player.id !== playerId) return <div className="status-panel"><h1>{t('publicProfileUnavailable')}</h1></div>
+  const friend=session?.friends.find(value=>value.id===player.id)
+  const counts=player.followCounts && {...player.followCounts,followers:player.followCounts.followers
+    + Number(following ?? player.relationship?.following ?? false) - Number(player.relationship?.following ?? false)}
+  return <FullProfile player={{...player,followCounts:counts}}
+    actions={<FollowProfile full player={player} command={command} onFollowChange={setFollowing}/>}
+    extras={<>
+      <ContactActions player={player} session={session} openDirect={()=>{if(friend)openDirect(friend)}} command={command} close={close}/>
+      {player.watchable && <SpectatorPreview player={player.id}/>}
+    </>}/>
+}
+
+function FullProfile({player,owner=false,actions,privacy,extras,state}:{
+  player:SocialProfile; owner?:boolean; actions?:ReactNode; privacy?:ReactNode; extras?:ReactNode; state?:'loading'|'error'
+}) {
+  const {t}=useTranslation()
+  const reduce=useReducedMotion()
+  const portfolio=useAvailableGames()
+  const {details,statistics,recentStats,followCounts}=player
+  const badges=earnedProfileBadges(statistics)
+  const publicBadges=owner || details || statistics
+  return <motion.article className="full-profile" initial={reduce ? false : {opacity:0,y:5}} animate={{opacity:1,y:0}} transition={{duration:.18}}>
+    <header className="full-profile-hero" data-tone={details?.tone ?? 'forest'} data-banner={details?.banner ?? 'linen'}>
+      <img className="full-profile-art" src="/art/workspace-profile.webp" width="700" height="460" alt=""/>
+      <span className="full-profile-portrait"><Avatar animal={player.avatar} appearance={player.avatarStyle} size={104}/></span>
+      <div className="full-profile-identity">
+        {details?.badge && <span className="profile-achievement"><Medal size={16}/>{t(`profileBadge_${details.badge}`)}</span>}
+        <h1>{player.nickname}</h1>
+        {player.username && <p className="profile-handle">@{player.username}</p>}
+        {details?.bio && <p className="full-profile-bio">{details.bio}</p>}
+        {followCounts && <p className="full-profile-follows"><UserPlus size={18}/>{t('profileFollowers',{count:followCounts.followers})} · {t('profileFollowing',{count:followCounts.following})}</p>}
+      </div>
+      {actions && <div className="full-profile-actions">{actions}</div>}
+    </header>
+    {state ? <p role={state === 'loading' ? 'status' : 'alert'}>{t(state)}</p> : <>
+      {(owner || details || statistics) && <div className="full-profile-summary">
+        {publicBadges && <section><Medal aria-hidden="true"/><div><h2>{t('profileBadgeSummary')}</h2>
+          <p>{badges.length ? badges.map(badge=>t(`profileBadge_${badge}`)).join(' · ') : t('profileNoDetails')}</p></div></section>}
+        {(owner || details) && <>
+          <section><Pencil aria-hidden="true"/><div><h2>{t('profileInterestSummary')}</h2>
+            <p>{details?.interests.join(', ') || t('profileNoDetails')}</p>
+            {details?.preferredLanguages.length ? <p>{details.preferredLanguages.map(language=>languageNames[language]).join(', ')}</p> : null}
+            {details?.playStyle && <p>{t(`playStyle_${details.playStyle}`)}</p>}
+          </div></section>
+          <section><Gamepad2 aria-hidden="true"/><div><h2>{t('profileFavorites')}</h2>
+            {details?.favorites.length ? <ul>{details.favorites.map(game=><li key={game}>{t(game)}{!portfolio.includes(game) && ` · ${t('profileArchivedGame')}`}</li>)}</ul>
+              : <p>{t('profileNoDetails')}</p>}</div></section>
+        </>}
+      </div>}
+      <div className="full-profile-content">
+        {owner || details || statistics ? <Statistics full statistics={statistics} recent={recentStats}/> : <p className="muted">{t('profileStatsPrivate')}</p>}
+        <aside className="full-profile-aside">
+          {(owner || recentStats) && <RecentProfileActivity recent={recentStats}/>}
+          {privacy}
+          {extras && <div className="full-profile-extra">{extras}</div>}
+        </aside>
+      </div>
+    </>}
+  </motion.article>
+}
+
+function RecentProfileActivity({recent}:{recent?:SocialProfile['recentStats']}) {
+  const {t,i18n}=useTranslation()
+  const date=new Intl.DateTimeFormat(i18n.language,{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Istanbul'})
+  const last=recent?.lastMatch
+  return <section className="profile-activity-card">
+    <h2><Clock3 size={22}/>{t('profileLatestGame')}</h2>
+    {last && recent ? <>
+      <div className="profile-activity-row">
+        <img src={workspaceGameArt[last.game]} alt="" width="58" height="39" loading="lazy"/>
+        <div><strong>{t(last.game)}</strong><time dateTime={new Date(last.time).toISOString()}>{date.format(last.time)}</time></div>
+        <span data-outcome={last.result}>{t({completed:'cizgiCompleted',win:'profileWin',loss:'profileLoss',draw:'profileDraw'}[last.result])}</span>
       </div>
       <details className="profile-details">
-        <summary>{t('profileMoreActions')}</summary>
-        <div className="actions">
-          <BlockButton name={player.nickname} player={player.id} command={async value => { const ok = await command(value); if (ok) close(); return ok }}/>
-          <button type="button" className="quiet-button" onClick={() => setReport(true)}>{t('report')}</button>
-        </div>
+        <summary>{t('profileRecentActivity')}</summary>
+        <ul><li><strong>{t('profileFriendMatches')}</strong><span>{recent.friendMatches}</span></li>
+          <li><strong>{t('profileRematches')}</strong><span>{recent.rematches}</span></li></ul>
+        <p>{t('profileActivitySince',{date:date.format(recent.since)})}</p>
       </details>
-    </>}/>}
-    {report && <ReportDialog onClose={() => setReport(false)} onReport={reason => command({ type: 'social.report', player: player.id, reason })}/>}
-  </div>
+    </> : <p className="muted">{t('profileNoRecent')}</p>}
+  </section>
+}
+
+function ProfileShare({username}:{username?:string}) {
+  const {t}=useTranslation()
+  const [notice,setNotice]=useState('')
+  if(!username)return null
+  const url=new URL('/@'+encodeURIComponent(username),location.origin).href
+  async function share() {
+    try {
+      if(navigator.share) await navigator.share({title:'BiMasa',url})
+      else { await navigator.clipboard.writeText(url); setNotice(t('dailyCopied')) }
+    } catch(error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) setNotice(url)
+    }
+  }
+  return <div><button className="button secondary" type="button" onClick={()=>void share()}><Share2 size={18}/>{t('publicShare')}</button>
+    {notice && <p className="profile-share-status" role="status">{notice}</p>}</div>
 }

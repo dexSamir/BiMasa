@@ -18,6 +18,7 @@ import {LiveTablePreference} from './LiveTablePreference'
 const LiveTableNotice=lazy(()=>import('./LiveTableNotice').then(module=>({default:module.LiveTableNotice})))
 import { FollowInbox, FollowToast, FollowingList } from './FollowNotifications'
 import { Landing, type PlayMethod } from './Landing'
+import { MobileNavigation } from './MobileNavigation'
 import { GameSetup, JoinForm, Queue, languageNames } from './Lobby'
 import { InstallSuggestion } from './InstallSuggestion'
 import { changeLanguage } from './i18n'
@@ -36,6 +37,7 @@ const PublicProfile = lazy(() => import('./PublicProfile'))
 const DailyKelime = lazy(() => import('./DailyKelime'))
 const DirectConversation = lazy(() => import('./DirectConversation'))
 const ProfilePreferences = lazy(() => import('./PlayerProfile').then(module => ({ default: module.ProfilePreferences })))
+const FullContactProfile = lazy(() => import('./PlayerProfile').then(module => ({ default: module.FullContactProfile })))
 const ContactProfile = lazy(() => import('./PlayerProfile').then(module => ({ default: module.ContactProfile })))
 
 type InstantAction = QueueOptions | { roomId: string }
@@ -49,16 +51,16 @@ type ActionDialog =
   | { kind: 'direct' | 'contact'; player: Friend }
 type Modal = ActionDialog | { kind: 'rules' | 'guidelines' | 'feedback' | 'privacy' | 'survey' | 'tableSettings' } | { kind: 'age'; next: ActionDialog }
 
-function ProfileForm({ profile, busy, save, google, link, wakeSetting, error }: {
+function ProfileForm({ profile, busy, save, google, link, wakeSetting, error, full }: {
   profile: Profile; busy: boolean
   save: (fields: ProfileSave) => Promise<boolean>
-  google: boolean; link: () => void; wakeSetting: ReactNode; error?: string
+  google: boolean; link: () => void; wakeSetting: ReactNode; error?: string; full?: boolean
 }) {
   const { t } = useTranslation()
   const [linked, setLinked] = useState(false)
   const [vibrate, setVibrate] = useState(() => localStorage.getItem('bimasa.turnVibration') === 'on')
   useEffect(() => { if (google) void hasLinkedGoogle().then(setLinked).catch(() => {}) }, [google])
-  return <Suspense fallback={<p role="status">{t('loading')}</p>}><ProfilePreferences profile={profile} busy={busy} onSave={save}>
+  return <Suspense fallback={<p role="status">{t('loading')}</p>}><ProfilePreferences profile={profile} busy={busy} onSave={save} full={full}>
     {error && <p className="form-error" role="alert">{error}</p>}
     {wakeSetting}
     <TeachingPreference/>
@@ -88,7 +90,7 @@ export function App() {
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [surveySent, setSurveySent] = useState<string>()
   const [personalization, setPersonalization] = useState<string>()
-  const [modal, setModal] = useState<Modal | null>(null)
+  const [modalOverride, setModal] = useState<Modal | null>(null)
   const [busy, setBusy] = useState(false)
   const [instant, setInstant] = useState<InstantAction | null>(null)
   const processing = useRef(false)
@@ -126,6 +128,24 @@ export function App() {
   useEffect(() => { if (invite && !currentInvite) setInvite(null) }, [currentInvite, invite, setInvite])
   useEffect(() => { setGameplayState('idle'); setGameplayError('') }, [room?.id])
   const current = session?.profile ?? profile
+  const view = new URLSearchParams(location.search)
+  const primaryView = view.get('view')
+  const mainSurface = !room && !session?.queue && location.pathname !== '/masa'
+  const socialEntry = location.state as {fromMain?: boolean; fromThreads?: boolean} | null
+  const friendsRoute = mainSurface && location.pathname === '/' && primaryView === 'arkadaslar'
+  const profileRoute = mainSurface && location.pathname === '/' && primaryView === 'profil'
+  const profilePlayer = view.get('oyuncu')
+  const routedFriend = friendsRoute && session?.friends.find(friend => friend.id === view.get('sohbet'))
+  const modal: Modal | null = modalOverride ?? (current && friendsRoute
+    ? routedFriend ? {kind:'direct', player:routedFriend} : {kind:'friends'}
+    : null)
+  const scrollTarget = primaryView === 'masalar' ? 'canli-masalar' : location.hash.slice(1)
+  useEffect(() => {
+    if (!mainSurface || friendsRoute) return
+    if (scrollTarget) document.getElementById(scrollTarget)?.scrollIntoView()
+    else window.scrollTo(0, 0)
+  }, [location.key, mainSurface, friendsRoute, scrollTarget])
+
   const finished = room?.status === 'aftergame' && (room.board?.result?.reason === 'finish' || room.board?.result?.reason === 'draw')
   const started = room?.status === 'playing' && Boolean(room.board)
   const playing = room?.status === 'playing'
@@ -190,19 +210,23 @@ export function App() {
   useEffect(() => { setDrafts({}) }, [current?.id, expired])
   const socialFocus = useRef<HTMLElement | null>(null)
   const openThread = modal?.kind === 'direct' ? modal.player.id : undefined
+  const socialOpen = modal?.kind === 'friends' || modal?.kind === 'direct'
   useEffect(() => {
     if (modal?.kind === 'direct' || modal?.kind === 'friends') socialFocus.current?.focus({preventScroll:true})
   }, [modal?.kind, openThread])
   const directFriend = modal?.kind === 'direct' && session?.friends.find(({ id }) => id === modal.player.id)
   const openDirectAlert = useCallback((friend: Friend) => {
     setError('')
-    setModal({ kind:'direct', player:friend })
-  }, [])
-  const dmAlert = useDirectAlerts(directNotice, session, openThread, openDirectAlert)
+    if (mainSurface) {
+      setModal(null)
+      void navigate('/?view=arkadaslar&sohbet=' + encodeURIComponent(friend.id), {state:{fromMain:true}})
+    } else setModal({ kind:'direct', player:friend })
+  }, [mainSurface, navigate])
+  const dmAlert = useDirectAlerts(directNotice, session, openThread, openDirectAlert, socialOpen)
 
   useEffect(() => {
-    if (modal?.kind === 'direct' && session && !directFriend) setModal({ kind: 'friends' })
-  }, [directFriend, modal, session])
+    if (modalOverride?.kind === 'direct' && session && !directFriend) setModal({ kind: 'friends' })
+  }, [directFriend, modalOverride, session])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -273,14 +297,31 @@ export function App() {
   function show(next: Modal | null) {
     setError('')
     if(next?.kind==='daily'){setModal(null);void navigate('/gunun-7si');return}
+    if (mainSurface && (next?.kind === 'profile' || next?.kind === 'friends' || next?.kind === 'direct' || next?.kind === 'contact')) {
+      setModal(null)
+      if (friendsRoute && routedFriend && next.kind === 'friends') { backToThreads(); return }
+      const destination = next.kind === 'profile' ? '/?view=profil'
+        : next.kind === 'contact' ? '/?view=profil&oyuncu=' + encodeURIComponent(next.player.id)
+        : next.kind === 'direct' ? '/?view=arkadaslar&sohbet=' + encodeURIComponent(next.player.id) : '/?view=arkadaslar'
+      if (location.pathname + location.search !== destination) {
+        const switchingThread = friendsRoute && Boolean(routedFriend) && next.kind === 'direct'
+        const fromThreads = friendsRoute && !routedFriend && next.kind === 'direct'
+        void navigate(destination, {
+          replace: switchingThread,
+          state: switchingThread ? socialEntry : {fromMain: fromThreads ? socialEntry?.fromMain : true, fromThreads},
+        })
+      }
+      return
+    }
     setModal(next)
   }
 
   useEffect(()=>{
     if(current && new URLSearchParams(location.search).get('social')==='1') {
-      show({kind:'friends'});void navigate(location.pathname,{replace:true});
+      if (mainSurface) void navigate('/?view=arkadaslar', {replace:true})
+      else { setModal({kind:'friends'}); void navigate(location.pathname,{replace:true}) }
     }
-  },[current,location.search,location.pathname,navigate])
+  },[current,location.search,location.pathname,mainSurface,navigate])
 
   function withGuest(next: ActionDialog) {
     if (loading) return
@@ -503,6 +544,24 @@ export function App() {
     }
   }
 
+  function closeFriends() {
+    setModal(null)
+    if (!friendsRoute) return
+    if (socialEntry?.fromThreads) {
+      if (socialEntry.fromMain) void navigate(-2)
+      else void navigate('/', {replace:true})
+      return
+    }
+    if (socialEntry?.fromMain) void navigate(-1)
+    else void navigate('/', {replace:true})
+  }
+
+  function backToThreads() {
+    if (friendsRoute && socialEntry?.fromThreads) void navigate(-1)
+    else if (friendsRoute) void navigate('/?view=arkadaslar', {replace:true,state:{fromMain:socialEntry?.fromMain}})
+    else setModal({kind:'friends'})
+  }
+
   function goToGames() {
     if (session?.room || session?.queue) return
     navigate('/#oyunlar')
@@ -515,9 +574,23 @@ export function App() {
   const unreadTotal = Object.values(session?.unread ?? {}).reduce((sum, unread) => sum + unread, 0) + unreadFollows
   const friendsLabel = unreadTotal ? t(unreadFollows ? 'socialUnreadFriends' : 'dmUnreadFriends', { count:unreadTotal, friends:t('friends') }) : t('friends')
   const unreadBadge = unreadTotal > 0 && <span className="unread header-unread" aria-hidden="true">{unreadTotal > 99 ? '99+' : unreadTotal}</span>
-  const socialOpen = modal?.kind === 'friends' || modal?.kind === 'direct'
   const modalTitle = modal?.kind === 'survey' ? 'surveyTitle' : modal?.kind === 'feedback' ? 'betaFeedback' : modal?.kind === 'age' ? 'adultTitle' : modal?.kind === 'rules' ? 'rules' : modal?.kind === 'guidelines' ? 'guidelines' : modal?.kind === 'chooser' ? 'chooseGame' : modal?.kind === 'setup' ? 'goTable' : modal?.kind === 'join' ? modal.directChallenge ? 'directChallengeTitle' : 'join' : modal?.kind === 'direct' ? 'directMessage' : modal?.kind === 'contact' ? 'profile' : modal?.kind
+  function acceptFriendInvite() {
+    if (!currentInvite) return
+    void send({type:'room.join',code:currentInvite.code,inviteRoom:currentInvite.roomId}).then(ok=>{if(ok)setInvite(null)})
+  }
+
   const roomActive = room && current
+  const mainNav = mainSurface && <MobileNavigation
+    active={socialOpen || friendsRoute ? 'friends' : profileRoute || location.pathname.startsWith('/@') ? 'profile'
+      : primaryView === 'masalar' ? 'tables' : location.pathname === '/' ? 'games' : undefined}
+    unreadLabel={unreadTotal ? friendsLabel : undefined}
+    openFriends={() => withGuest({kind:'friends'})} openProfile={() => withGuest({kind:'profile'})}/>
+  const ownProfileForm = current && <ProfileForm profile={current} error={errorMessage} busy={busy} wakeSetting={wakeSetting}
+    save={save} google={google} link={() => { void useGoogle(true) }} full={profileRoute}/>
+  const account = <Suspense fallback={<p role="status">{t('loading')}</p>}><AccountControls onSignedOut={() => {
+    departingRoom.current = room?.id; setProfile(null); show(null); void navigate('/')
+  }}/></Suspense>
   const themeToggle = <button type="button" className="icon-button theme-button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={t(theme === 'dark' ? 'light' : 'dark')} title={t(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={19}/> : <Moon size={19}/>}</button>
   const friendsToggle = <button type="button" className="icon-button mobile-social-trigger" aria-label={friendsLabel} title={friendsLabel} onClick={() => withGuest({kind:'friends'})}><UsersRound size={19}/>{unreadBadge}</button>
   function chooseLanguage(value: string) {
@@ -533,7 +606,7 @@ export function App() {
         <div className="header-content">
           <a href="/" className="brand" aria-label={`BiMasa · ${t('home')}`} onClick={onHomeLink}><img src="/art/mark.svg" alt="" width="37" height="37"/><span>BiMasa</span></a>
           <nav className="site-nav" aria-label={t('rooms')}>
-            {!room && !session?.queue && <button className="nav-link active" onClick={goToGames}><Gamepad2 size={17}/>{t('games')}</button>}
+            {!room && !session?.queue && <button className={`nav-link ${!profileRoute && !friendsRoute ? 'active' : ''}`} onClick={goToGames}><Gamepad2 size={17}/>{t('games')}</button>}
             <button className="nav-link" aria-label={friendsLabel} onClick={() => withGuest({ kind: 'friends' })}><UsersRound size={17}/>{t('friends')}{unreadBadge}</button>
             <button className="nav-link" onClick={() => show({ kind: 'rules' })}><CircleHelp size={17}/>{t('how')}</button>
           </nav>
@@ -568,7 +641,7 @@ export function App() {
       </aside>}
       {currentInvite && !socialOpen && <div className="notice" role="status">
         {t('friendInviteReceived', { name: currentInvite.nickname })}
-        <button className="quiet-button" onClick={() => { void send({ type: 'room.join', code: currentInvite.code, inviteRoom: currentInvite.roomId }).then((ok) => { if (ok) setInvite(null) }) }}>{t('acceptInvite')}</button>
+        <button className="quiet-button" onClick={acceptFriendInvite}>{t('acceptInvite')}</button>
         <button className="quiet-button" onClick={() => setInvite(null)}>{t('close')}</button>
       </div>}
 
@@ -605,7 +678,15 @@ export function App() {
             }}/>
           : location.pathname.startsWith('/@') ? <Suspense fallback={<p role="status">{t('loading')}</p>}><PublicProfile username={location.pathname.slice(2)}/></Suspense>
           : location.pathname === '/gunun-7si' ? <Suspense fallback={<p role="status">{t('loading')}</p>}><DailyKelime profile={current} signIn={()=>withGuest({kind:'daily'})}/></Suspense>
-          : <Landing friends={session?.friends} openFriends={()=>withGuest({kind:'friends'})} goygoyAvailable={goygoyAvailable} profile={profile} play={(game) => setup(game, 'quick')} instant={playNow} instantPending={Boolean(instant) || busy || loading} tables={connected ? lobby : publicTables} watchPlayers={session?.publicWatches} joinPublic={roomId => {
+          : profileRoute ? <main id="main" className="site-main full-profile-page">
+            {loading ? <p role="status">{t('loading')}</p> : !current
+              ? <div className="status-panel"><h1>{t('profile')}</h1><button className="button primary" onClick={() => withGuest({kind:'profile'})}>{t('guestContinue')}</button></div>
+              : profilePlayer && profilePlayer !== current.id
+                ? <Suspense fallback={<p role="status">{t('loading')}</p>}><FullContactProfile key={profilePlayer} playerId={profilePlayer} viewer={current.id} session={session} command={send}
+                    close={() => void navigate('/?view=arkadaslar')} openDirect={player => show({kind:'direct',player})}/></Suspense>
+                : <div key={current.id}>{ownProfileForm}<div className="profile-account">{account}</div></div>}
+          </main>
+          : <Landing friends={session?.friends} openFriends={friend=>withGuest(friend ? {kind:'contact',player:friend} : {kind:'friends'})} goygoyAvailable={goygoyAvailable} profile={profile} play={(game) => setup(game, 'quick')} instant={playNow} instantPending={Boolean(instant) || busy || loading} tables={connected ? lobby : publicTables} watchPlayers={session?.publicWatches} joinPublic={roomId => {
               if (loading || instant || busy) return
               const game = (connected ? lobby : publicTables)?.find(table => table.id === roomId)?.game
               if (game) preloadTable(game)
@@ -637,9 +718,17 @@ export function App() {
           {errorMessage && <p className="form-error" role="alert">{errorMessage}</p>}
         </div>
       </Dialog>}
-      {!confirmingLeave && modal && modalTitle && <Dialog key={socialOpen ? 'social' : modal.kind} className={socialOpen ? 'social-workspace' : modal.kind === 'setup' ? 'matchmaking-dialog' : modal.kind === 'contact' || modal.kind === 'profile' ? 'player-preview' : undefined} animated={modal.kind === 'setup' || modal.kind === 'profile'} title={t(modalTitle === 'privacy' ? 'betaPrivacy' : modalTitle)} onClose={() => {
+      {!socialOpen && mainNav}
+      {!confirmingLeave && modal && modalTitle && <Dialog key={socialOpen ? 'social' : modal.kind} className={socialOpen ? 'social-workspace' + (modal.kind === 'direct' ? ' social-active-thread' : '') : modal.kind === 'setup' ? 'matchmaking-dialog' : modal.kind === 'contact' || modal.kind === 'profile' ? 'player-preview' : undefined} animated={modal.kind === 'setup' || modal.kind === 'profile'} accessibleLabel={modal.kind === 'direct' ? t('directMessage') : undefined} title={t(socialOpen ? 'friends' : modalTitle === 'privacy' ? 'betaPrivacy' : modalTitle)}
+        headingIcon={socialOpen && <UsersRound size={25}/>}
+        headingContent={socialOpen && <>
+          <span className="social-header-tagline">{t('discoveryFriendsText')}</span>
+          <img className="social-header-art" src="/art/workspace-friends.webp" width="140" height="80" alt=""/>
+          <span className="presence social-presence"><i/>{t('presence',{count:session?.friends.filter(friend => friend.connected).length ?? 0})}</span>
+        </>} onClose={() => {
         if (modal.kind === 'join' || (modal.kind === 'age' && modal.next.kind === 'join')) clearRoomInvitation()
-        show(null)
+        if (socialOpen) closeFriends()
+        else show(null)
       }}>
         {modal.kind === 'tableSettings' && <div className="form-stack">
           <label className="field"><span>{t('language')}</span><select value={language} onChange={event => chooseLanguage(event.currentTarget.value)}>
@@ -700,16 +789,16 @@ export function App() {
             show(null)
           }
         }} busy={busy || !connected}/>}
-        {modal.kind === 'profile' && current && <><ProfileForm profile={current} error={errorMessage} busy={busy} wakeSetting={wakeSetting} save={save} google={google} link={() => { void useGoogle(true) }}/><Suspense fallback={<p role="status">{t('loading')}</p>}><AccountControls onSignedOut={() => { departingRoom.current = room?.id; setProfile(null); show(null); void navigate('/') }}/></Suspense></>}
+        {modal.kind === 'profile' && current && <>{ownProfileForm}{account}</>}
         {modal.kind === 'contact' && <Suspense fallback={<p role="status">{t('loading')}</p>}><ContactProfile player={modal.player} session={session}
           command={send} close={() => show({kind:'friends'})}
           openDirect={() => show({kind:'direct', player:modal.player})}/></Suspense>}
         {socialOpen && <div className={`social-columns ${modal.kind === 'direct' ? 'has-thread' : ''}`}>
           <aside className="social-front" aria-label={t('friends')} tabIndex={-1} ref={modal.kind === 'friends' ? socialFocus : undefined}>
-            {currentInvite && <section aria-label={t('socialInvitations')}>
+            {currentInvite && currentInvite.by !== openThread && <section className="social-sidebar-invite" aria-label={t('socialInvitations')}>
               <h3>{t('socialInvitations')}</h3>
               <p>{t('friendInviteReceived', {name:currentInvite.nickname})}</p>
-              <button className="quiet-button" onClick={() => { void send({type:'room.join',code:currentInvite.code,inviteRoom:currentInvite.roomId}).then(ok=>{if(ok) setInvite(null)}) }}>{t('acceptInvite')}</button>
+              <button className="quiet-button" onClick={acceptFriendInvite}>{t('acceptInvite')}</button>
               <button className="quiet-button" onClick={()=>setInvite(null)}>{t('surveySkip')}</button>
             </section>}
             <Suspense fallback={<p role="status">{t('loading')}</p>}><FriendsPanel session={session} selected={modal.kind === 'direct' ? modal.player.id : undefined} command={send} openDirect={(player) => show({ kind: 'direct', player })} openProfile={(player) => show({ kind: 'contact', player })}/></Suspense>
@@ -739,12 +828,20 @@ export function App() {
           </aside>
           <section className="social-thread" aria-label={t('directMessage')} tabIndex={-1} ref={modal.kind === 'direct' ? socialFocus : undefined}>
             {modal.kind === 'direct' && current && directFriend ? <Suspense fallback={<p role="status">{t('loading')}</p>}>
-              <DirectConversation key={modal.player.id} player={current} friend={directFriend} incoming={direct[modal.player.id]} receiptUpdate={directReceipts[modal.player.id]} receiptsEnabled={session?.readReceiptsEnabled} connected={connected} command={send} onBack={() => show({ kind: 'friends' })}
+              <DirectConversation key={modal.player.id} player={current}
+                inviteCard={currentInvite && currentInvite.by === modal.player.id ? <section className="social-invite-card" aria-label={t('socialInvitations')}>
+                  <img src="/art/workspace-profile.webp" width="104" height="58" alt=""/>
+                  <p>{t('friendInviteReceived',{name:currentInvite.nickname})}</p>
+                  <button className="button primary" disabled={busy} onClick={acceptFriendInvite}>{t('acceptInvite')}</button>
+                  <button type="button" className="quiet-button" onClick={()=>setInvite(null)}>{t('close')}</button>
+                </section> : undefined}
+                canInvite={room?.status === 'waiting' && room.players.length < room.capacity && Boolean(room.code) && directFriend.connected} friend={directFriend} incoming={direct[modal.player.id]} receiptUpdate={directReceipts[modal.player.id]} receiptsEnabled={session?.readReceiptsEnabled} connected={connected} command={send} onBack={backToThreads} onFullProfile={mainSurface ? () => show({kind:'contact',player:directFriend}) : undefined}
                 muted={Boolean(session?.mutedDirect?.includes(modal.player.id))} busy={busy} unread={session?.unread[modal.player.id] ?? 0}
                 draft={drafts[modal.player.id] ?? ''} onDraft={(value) => { const id = modal.player.id; setDrafts(previous => ({...previous, [id]:value})) }}/>
-            </Suspense> : <div className="social-empty-thread"><img src="/art/goygoy.svg" alt="" width="220" height="110"/><h2>{t('discoveryFriendsText')}</h2><p>{t('socialChooseThread')}</p></div>}
+            </Suspense> : <div className="social-empty-thread"><img src="/art/workspace-friends.webp" alt="" width="220" height="126"/><h2>{t('conversations')}</h2><p>{t('socialChooseThread')}</p></div>}
           </section>
         </div>}
+        {socialOpen && mainNav}
         {modal.kind === 'guidelines' && <Guidelines />}
         {modal.kind === 'privacy' && <div className="form-stack">
           <p>{t('betaPrivacySessions')}</p><p>{t('betaPrivacyChat')}</p><p>{t('betaPrivacyEvidence')}</p>

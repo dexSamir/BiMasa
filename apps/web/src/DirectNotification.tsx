@@ -43,7 +43,7 @@ export function BrowserMessageSetting() {
 
 export function useDirectAlerts(
   incoming: DirectNotice | null, session: SessionView | null, openThread: string | undefined,
-  open: (friend: Friend) => void,
+  open: (friend: Friend) => void, suppressToast = false,
 ) {
   const { t } = useTranslation()
   const [notice, setNotice] = useState<DirectNotice | null>(null)
@@ -99,7 +99,7 @@ export function useDirectAlerts(
   }, [incoming, pending, friend, openThread, open, session, t])
 
   const sender = session?.friends.find(friend => friend.id === notice?.author.id)
-  const show = notice && sender && openThread !== sender.id && Boolean(session?.unread[sender.id]) && !session?.mutedDirect?.includes(sender.id)
+  const show = !suppressToast && notice && sender && openThread !== sender.id && Boolean(session?.unread[sender.id]) && !session?.mutedDirect?.includes(sender.id)
   return show ? <DirectToast key={notice.id} notice={notice} dismiss={() => setNotice(null)} open={() => {
     setNotice(null)
     open(sender)

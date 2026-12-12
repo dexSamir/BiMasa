@@ -466,7 +466,7 @@ test('a true Okey joker flips privately and can be dragged and discarded facedow
   await english(page);
   await page.getByRole('button', { name: /· Profile$/ }).click();
   await confirmAge(page);
-  await page.getByRole('dialog', { name: 'Profile' }).getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('link',{name:'BiMasa · Home'}).click();
   const wire = await WireSession.connect(page);
   try {
     let live;

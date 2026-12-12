@@ -41,6 +41,9 @@ export function Dialog({
   className = "",
   animated = false,
   anchor,
+  headingIcon,
+  headingContent,
+  accessibleLabel,
 }: {
   title: string;
   onClose: () => void;
@@ -48,6 +51,9 @@ export function Dialog({
   className?: string;
   animated?: boolean;
   anchor?: HTMLElement;
+  headingIcon?: ReactNode;
+  headingContent?: ReactNode;
+  accessibleLabel?: string;
 }) {
   const { t } = useTranslation();
   const panel = useRef<HTMLDialogElement>(null);
@@ -89,7 +95,8 @@ export function Dialog({
     <dialog
       ref={panel}
       className={`dialog ${className}`}
-      aria-labelledby={heading}
+      aria-label={accessibleLabel}
+      aria-labelledby={accessibleLabel ? undefined : heading}
       onCancel={(event) => {
         event.stopPropagation();
         event.preventDefault();
@@ -101,7 +108,9 @@ export function Dialog({
     >
       <div className="dialog-inner">
         <header className="dialog-header">
+          {headingIcon && <span className="dialog-heading-icon" aria-hidden="true">{headingIcon}</span>}
           <h2 id={heading}>{title}</h2>
+          {headingContent}
           <button
             type="button"
             className="icon-button"

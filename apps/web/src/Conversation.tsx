@@ -232,6 +232,8 @@ export function Conversation({ receipts, onReadVisible, recent, player, command,
   }
 
   const typingPlayer = room?.players.find(({ id }) => room.typing.includes(id))
+  const composerInput = <input ref={input} aria-label={t('findMessage')} placeholder={t('findMessage')} autoComplete="off" value={text} readOnly={pending} onChange={(event) => typing(event.target.value)} maxLength={400}/>
+
   return <div className={`conversation modern-conversation chat-theme ${direct ? 'direct-conversation' : ''}`}
     data-chat-pattern={chatTheme.pattern} data-chat-bubble={chatTheme.bubble} style={themeStyle}>
     <div className="chat-log" ref={log} role="log" aria-live="polite" aria-label={t('chat')} onScroll={(event) => {
@@ -317,10 +319,11 @@ export function Conversation({ receipts, onReadVisible, recent, player, command,
       {t(tools === 'emoji' ? 'quickMessages' : 'chooseEmoji')}
     </button>}
     <form className="composer" onSubmit={(event) => { event.preventDefault(); void submit(text) }}>
+      {direct && composerInput}
       <button type="button" className="icon-button" aria-label={t('chooseEmoji')} title={t('chooseEmoji')} aria-expanded={tools !== null} onClick={() => setTools(tools ? null : 'emoji')}><Smile size={19}/></button>
       <button type="button" className="icon-button chat-theme-trigger" aria-haspopup="dialog"
         aria-label={t('chatTheme')} title={t('chatTheme')} onClick={() => setThemeOpen(true)}><Palette size={17} aria-hidden="true"/></button>
-      <input ref={input} aria-label={t('findMessage')} placeholder={t('findMessage')} autoComplete="off" value={text} readOnly={pending} onChange={(event) => typing(event.target.value)} maxLength={400}/>
+      {!direct && composerInput}
       <button className="button primary send-button" disabled={!connected || pending || !text.trim()} aria-label={t('sendMessage')} title={t('sendMessage')}><Send size={17}/></button>
     </form>
     {themeOpen && <ChatThemeEditor key={player.id} player={player} initial={chatTheme} connected={connected} onClose={() => setThemeOpen(false)}/>}
