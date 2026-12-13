@@ -1,0 +1,64 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f5f2e8, #111914);
+  --surface: light-dark(#fffcf1, #19241d);
+  --panel: light-dark(#ebe9dd, #202c24);
+  --text: light-dark(#19241d, #f8efdc);
+  --muted: light-dark(#4f6154, #a8b7a8);
+  --border: light-dark(#c3ccc0, #35443a);
+  --field-border: light-dark(#677a6a, #788a7d);
+  --accent: light-dark(#31543c, #c2ec9b);
+  --on-accent: light-dark(#fff, #152017);
+  --focus: light-dark(#365c3e, #deee9e);
+  --danger: light-dark(#8f3424, #ffd0c4);
+  --felt: light-dark(#35614a, #254638);
+  --success: light-dark(#236645, #adddbb);
+  --warning: light-dark(#854600, #f6ce8d);
+  --clay: light-dark(#984326, #ffb69b);
+  --paper: #fff4dc;
+  --forest-ink: #192f27;
+  --tabletop-felt: #204939;
+  --tabletop-wood: #865031;
+  --tabletop-inlay: #c88852;
+  --tabletop-gold: #ffdf9e;
+  --tabletop-ivory: #fff2d9;
+  --drawing-paper: #fffaf0;
+  --elevated: light-dark(#fffef8, #29392f);
+  --secondary: color-mix(in srgb, var(--text) 55%, var(--muted));
+  --page-title: 500 clamp(2rem, 4.5vw, 3.5rem)/1.05 var(--display);
+  --section-title: 500 clamp(1.5rem, 3vw, 2rem)/1.12 var(--display);
+  --metadata: 650 .8125rem/1.5 var(--ui);
+  --caption: 700 .75rem/1.4 var(--ui);
+  --game-number: 800 1.5rem/1 var(--ui);
+  --space-5: 1.25rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --gutter: 16px;
+  --radius: 16px;
+  --radius-control: 10px;
+  --target: 2.75rem;
+  --space-1: .25rem;
+  --space-2: .5rem;
+  --space-3: .75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --display: Georgia, 'Times New Roman', serif;
+  --ui: "Manrope Variable", Manrope, system-ui, sans-serif;
+  --motion-quick: 150ms;
+  --ease-out: cubic-bezier(.2,.7,.3,1);
+  --shadow: 0 18px 40px #080e0950, 0 1px 2px #0b110d65;
+  --reading-title: 500 clamp(1.5rem, 5vw, 2.125rem)/1.1 var(--display);
+  --reading-number: italic 1.25rem var(--display);
+  --reading-copy: var(--secondary);
+  --reading-rule: 1px solid var(--border);
+  --reading-width: 68ch;
+}
+[data-theme="dark"] { color-scheme: only dark; }
+[data-theme="light"] {
+  color-scheme: only light;
+  --shadow: 0 16px 36px #33443125, 0 1px 2px #38281226;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-quick: 0ms; }
+}

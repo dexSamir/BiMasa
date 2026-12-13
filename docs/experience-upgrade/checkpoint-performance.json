@@ -1,0 +1,51 @@
+{
+  "method": "Ten synthetic Socket.IO participants, actual createServer game batches and Store.save JSON/write/rename to temporary disk. Eight draft changes/player, 1600ms simulated spacing; two fixtures, 40 checkpoint acknowledgments each. Timings use actual wall time; local disk and loopback only.",
+  "clientCoalescingMs": 1500,
+  "serverRateLimit": "8 checkpoints per player per 10 seconds",
+  "maximumDraftsPerActiveRoom": 10,
+  "duplicateWrites": 0,
+  "runs": [
+    {
+      "name": "typical",
+      "players": 10,
+      "checkpoints": 40,
+      "marks": 24,
+      "pointsPerMark": 50,
+      "commandBytes": 17887,
+      "snapshotBytes": 186886,
+      "baselineBytes": 8785,
+      "acknowledgmentMs": {
+        "samples": 40,
+        "p50": 22.656,
+        "p95": 29.035
+      },
+      "durableWrites": 8,
+      "persistMs": {
+        "samples": 8,
+        "p50": 3.509,
+        "p95": 4.107
+      }
+    },
+    {
+      "name": "dense",
+      "players": 10,
+      "checkpoints": 40,
+      "marks": 40,
+      "pointsPerMark": 60,
+      "commandBytes": 35229,
+      "snapshotBytes": 360360,
+      "baselineBytes": 8785,
+      "acknowledgmentMs": {
+        "samples": 40,
+        "p50": 39.431,
+        "p95": 44.343
+      },
+      "durableWrites": 7,
+      "persistMs": {
+        "samples": 7,
+        "p50": 6.328,
+        "p95": 7.311
+      }
+    }
+  ]
+}
