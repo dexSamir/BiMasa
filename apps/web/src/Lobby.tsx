@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
-  languages, defaultKelimeSettings, type KelimeSettings,
+  languages, defaultKelimeSettings, cizgiScoreTargets, defaultCizgiScoreTarget, type KelimeSettings,
   goygoyCardsNeeded, goygoyMaxPlayers,
   goygoyMinPlayers,
   lobbyCanStart,
@@ -119,6 +119,8 @@ export function GameSetup({
   const [beginner, setBeginner] = useState(defaults?.beginner === true);
   const cizgi=game==='cizgi';
   const [cizgiPace,setCizgiPace]=useState<NonNullable<QueueOptions['cizgiPace']>>(defaults?.cizgiPace??'normal');
+  const [cizgiMode,setCizgiMode]=useState<NonNullable<QueueOptions['cizgiMode']>>(method==='practice'?'chain':defaults?.cizgiMode??'chain');
+  const [cizgiTarget,setCizgiTarget]=useState(defaults?.cizgiTarget??defaultCizgiScoreTarget);
   const goygoy = game === "goygoy";
   const [goygoyMode,setGoygoyMode]=useState<'cards'|'writing'>(defaults?.goygoyMode??'cards');
   const kelime = game === "kelime";
@@ -132,7 +134,7 @@ export function GameSetup({
   const partyUnavailable = game==='kelime' && wordSettings.mode==='party' && partyEnabled!==true;
   const unavailable = !fits(capacity, length) || partyUnavailable;
 
-  const setupOptions:QueueOptions={ game, mode, chat, ...(cizgi&&{cizgiPace}), ...(goygoy&&{goygoyMode}), ...(game==='renk' && {sevenZero,stacking}), ...(game==='okey' && {circularSequences}), language: chatLanguage, length, beginner:!cizgi && !goygoy && !kelime && beginner, ...(kelime && {kelime:wordSettings}),
+  const setupOptions:QueueOptions={ game, mode, chat, ...(cizgi&&{cizgiPace,cizgiMode:method==='practice'?'chain':cizgiMode,...(method!=='practice'&&cizgiMode==='score'&&{cizgiTarget})}), ...(goygoy&&{goygoyMode}), ...(game==='renk' && {sevenZero,stacking}), ...(game==='okey' && {circularSequences}), language: chatLanguage, length, beginner:!cizgi && !goygoy && !kelime && beginner, ...(kelime && {kelime:wordSettings}),
           ...((cizgi || goygoy || kelime || game === "renk" && mode !== "teams") && { capacity }) }
   const storedDraft=JSON.stringify(setupOptions)
   useEffect(()=>{if(!draftKey)return;try{sessionStorage.setItem(draftKey,storedDraft)}catch{/* The current form remains usable when browser storage is unavailable. */}},[draftKey,storedDraft])
@@ -193,6 +195,16 @@ export function GameSetup({
           <ChevronDown size={15} aria-hidden="true"/>
         </label>}
         </fieldset>
+      {cizgi&&method!=='practice'&&<fieldset>
+        <legend>{t('cizgiMode')}</legend>
+        <div className="segmented">{(['chain','score'] as const).map(value=><label key={value}>
+          <input type="radio" name="cizgi-mode" checked={cizgiMode===value} onChange={()=>setCizgiMode(value)}/><span>{t(`cizgiMode_${value}`)}</span>
+        </label>)}</div>
+        {cizgiMode==='score'&&<label className="field"><span>{t('cizgiTarget')}</span><select value={cizgiTarget} onChange={event=>{
+          const target=cizgiScoreTargets.find(value=>String(value)===event.currentTarget.value);
+          if(target)setCizgiTarget(target);
+        }}>{cizgiScoreTargets.map(value=><option key={value} value={value}>{value}</option>)}</select></label>}
+      </fieldset>}
       {cizgi&&<fieldset><legend>{t('cizgiPace')}</legend><div className="segmented">{(['quick','normal','relaxed'] as const).map(pace=><label key={pace}><input type="radio" name="pace" checked={cizgiPace===pace} onChange={()=>setCizgiPace(pace)}/><span>{t(`cizgiPace_${pace}`)}</span></label>)}</div><p className="muted">{t('cizgiPlayers')}</p></fieldset>}
       {goygoy&&<fieldset><legend>{t('kelimeMode')}</legend><div className="segmented">{(['cards','writing'] as const).map(value=><label key={value}><input type="radio" name="goygoy-mode" checked={goygoyMode===value} onChange={()=>setGoygoyMode(value)}/><span>{t(`goygoyMode_${value}`)}</span></label>)}</div></fieldset>}
       {kelime && <fieldset><legend>{t('kelimeMode')}</legend><div className="segmented">{(['classic','party'] as const).map(wordMode=><label key={wordMode}><input type="radio" name="kelime-mode" disabled={wordMode==='party' && partyEnabled!==true} checked={(wordSettings.mode??'classic')===wordMode} onChange={()=>{setWordSettings({...wordSettings,mode:wordMode,...(wordMode==='party'?{lives:2}:{})});if(wordMode==='party' && capacity<3){setCapacity(3);setMode('trio');}}}/><span>{t(`kelimeMode_${wordMode}`)}</span></label>)}</div>{wordSettings.mode==='party' && <p className="muted">{t('kelimePartyRules')}</p>}</fieldset>}
@@ -405,7 +417,7 @@ export function Queue({
         <p className="queue-time"><span>{t("elapsedSearch")}</span> <strong>{elapsed}</strong></p>
         <div className="actions centered">
           <span className="small-pill">{t(queue.game)}</span>
-          <span className="small-pill">{t(queue.mode)}</span>
+          <span className="small-pill">{t(queue.game==='cizgi'?`cizgiMode_${queue.cizgiMode??'chain'}`:queue.mode)}</span>
           {queue.beginner && <span className="small-pill">{t("beginnerTable")}</span>}
           <span className="small-pill">
             {t(queue.chat ? "chatEnabled" : "gameOnly")}
@@ -489,6 +501,8 @@ export function WaitingRoom({
           {room.game==='renk' && ` · ${t(room.stacking ? 'stackingLabel' : 'stackingOff')}`}
           {room.game==='okey' && ` · ${t(room.circularSequences ? 'circularLabel' : 'circularTraditional')}`}
           {room.sevenZero && ` · ${t('sevenZeroLabel')}`}
+          {room.game==='cizgi' && ` · ${t(`cizgiMode_${room.cizgiMode??'chain'}`)}`}
+          {room.cizgiMode==='score' && ` · ${t('cizgiTargetCount',{count:room.cizgiTarget??defaultCizgiScoreTarget})}`}
         </p>
         <div className="lobby-introduction">
           <img src={workspaceGameArt[room.game]} width="132" height="90" alt=""/>
@@ -529,7 +543,7 @@ export function WaitingRoom({
             <button className="button primary" disabled={busy || room.goygoyUnavailable || !lobbyCanStart(room)} onClick={() => command({ type: "room.start" })}>
               <Play size={17}/>{t("start")}
             </button>
-            {!!missing && <>
+            {!!missing && room.cizgiMode!=='score' && <>
               <button className="button secondary" disabled={busy} onClick={() => command({ type: "room.bot.add" })}><Bot size={17}/>{t("addLobbyBot")}</button>
               {missing > 1 && <button className="quiet-button" disabled={busy} onClick={() => command({ type: "room.bot.fill" })}><UserRoundPlus size={17}/>{t("fillLobbyBots")}</button>}
             </>}

@@ -32,7 +32,7 @@ export function recordMatchProgress(data: SocialData, room: Room, result: GameRe
     const id = seat.id;
     const won = result.winners.includes(id);
     const partyDraw=room.game==='kelime'&&room.kelime?.mode==='party'&&result.reason==='draw';
-    const outcome = room.game==='cizgi'?'completed':partyDraw || result.winners.length === 0 ? 'draw' : won ? 'win' : 'loss';
+    const outcome = room.game==='cizgi'&&room.cizgiMode!=='score'?'completed':partyDraw || result.winners.length === 0 ? 'draw' : won ? 'win' : 'loss';
     const hasFriend = room.players.some(other => other.id !== id && mutualFriend(data, id, other.id));
     const lifetime = statistics[id] ??= {};
     const previousMatches = totals(lifetime).played;
@@ -47,7 +47,7 @@ export function recordMatchProgress(data: SocialData, room: Room, result: GameRe
     if (hasFriend) player.summary.friendMatches++;
     if (room.match?.rematch) player.summary.rematches++;
     const streak = previousSummary?.winningStreak;
-    if(room.game!=='cizgi') player.summary.winningStreak = outcome !== 'win' ? {count:0, exact:true}
+    if(outcome!=='completed') player.summary.winningStreak = outcome !== 'win' ? {count:0, exact:true}
       : streak ? {count:streak.count + 1, exact:streak.exact}
         : previousSummary?.lastMatch.result === 'win' ? {count:2, exact:false}
           : {count:1, exact:previousMatches === 0 || previousSummary !== undefined};

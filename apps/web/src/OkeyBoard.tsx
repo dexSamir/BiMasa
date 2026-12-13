@@ -62,13 +62,11 @@ function describe(tile: Tile, joker: OkeyView['joker'], t: (key: string) => stri
   return tile.joker ? `${t('trueJoker')} · ${label}` : label
 }
 
-const tileMotifs = {red:'✿', blue:'☾', yellow:'✧', black:'❧'} as const
-
 function TileFace({ tile, joker }: { tile: Tile; joker: OkeyView['joker'] }) {
   const face = actualFace(tile, joker)
   return <span className={`tile-print tile-${face.color ?? 'black'}`} aria-hidden="true">
     <b>{tile.color === null ? '★' : tile.number}</b>
-    {tile.color !== null && <span className="tile-motif">{tileMotifs[tile.color]}</span>}
+    {tile.color !== null && <span className="tile-dot"/>}
   </span>
 }
 

@@ -1,9 +1,19 @@
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { chatBubbleStyles, chatThemePatterns, chatThemePresets, type ChatTheme, type Profile } from '@bimasa/shared'
 import { sessionRequest } from './api'
 import { chatThemeStyle, setLocalChatTheme, themeColorFields, themeColors } from './chat-theme'
 import { Dialog } from './Dialog'
+
+function subscribeTheme(onChange: () => void) {
+  const observer = new MutationObserver(onChange)
+  observer.observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']})
+  return () => observer.disconnect()
+}
+
+function documentTheme() {
+  return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
+}
 
 export function ChatThemeEditor({ player, initial, connected, onClose }: {
   player: Profile; initial: ChatTheme; connected: boolean; onClose: () => void
@@ -12,7 +22,7 @@ export function ChatThemeEditor({ player, initial, connected, onClose }: {
   const [draft, setDraft] = useState(initial)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState(false)
-  const mode = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
+  const mode = useSyncExternalStore(subscribeTheme, documentTheme)
   const colors = themeColors(draft, mode)
 
   async function apply() {
@@ -41,10 +51,9 @@ export function ChatThemeEditor({ player, initial, connected, onClose }: {
       <fieldset disabled={pending}>
         <legend>{t('chatThemePresets')}</legend>
         <div className="chat-theme-presets">{chatThemePresets.map(preset => {
-          const [, incoming, outgoing] = themeColors({preset}, mode)
           return <label key={preset} className="chat-theme-preset">
             <input type="radio" name="chat-theme-preset" checked={draft.preset === preset} onChange={() => setDraft({preset})}/>
-            <span className="chat-theme-swatch" aria-hidden="true"><i style={{background:incoming}}/><i style={{background:outgoing}}/></span>
+            <span className="chat-theme chat-theme-swatch" style={chatThemeStyle({preset})} aria-hidden="true"><i/><i/></span>
             <span>{t(`chatPreset_${preset}`)}</span>
           </label>
         })}</div>

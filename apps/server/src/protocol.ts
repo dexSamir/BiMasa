@@ -13,8 +13,11 @@ const text = z.string().trim().min(1).max(400);
 const promptId = z.number().int().min(0).max(prompts.length - 1);
 const color = z.enum(['red', 'yellow', 'green', 'blue']);
 const challengeAnswer = {type: z.literal('challenge.answer'), matchId: sid, challengeId: sid};
+const drawingStep = z.number().int().nonnegative();
 const options = {
   cizgiPace:z.enum(['relaxed','normal','quick']).optional(),
+  cizgiMode:z.enum(['chain','score']).optional(),
+  cizgiTarget:z.union([z.literal(50),z.literal(100),z.literal(150)]).optional(),
   goygoyMode:z.enum(['cards','writing']).optional(),
   stacking: z.boolean().optional(),
   circularSequences: z.boolean().optional(),
@@ -31,7 +34,9 @@ const options = {
 };
 const gameAction = z.union([
   z.strictObject({type:z.literal('cizgi.text'),text:z.string().trim().min(1).max(160),step:z.number().int().min(0).max(9)}),
-  z.strictObject({type:z.literal('cizgi.drawing'),drawing:drawingSchema,step:z.number().int().min(0).max(9)}),
+  z.strictObject({type:z.literal('cizgi.drawing'),drawing:drawingSchema,step:drawingStep}),
+  z.strictObject({type:z.literal('cizgi.choose'),choice:z.union([z.literal(0),z.literal(1)]),step:drawingStep}),
+  z.strictObject({type:z.literal('cizgi.guess'),text:z.string().trim().min(1).max(80),step:drawingStep}),
   z.strictObject({type:z.literal('cizgi.revealReady'),ready:z.boolean()}),
   z.strictObject({type:z.literal('cizgi.consent'),allowed:z.boolean()}),
   z.strictObject({type:z.literal('cizgi.react'),chain:z.number().int().min(0).max(9),reaction:z.enum(['😂','❤️','👏'])}),
@@ -57,7 +62,7 @@ const gameAction = z.union([
 export const commandSchema = z.union([
   z.strictObject({type:z.literal('cizgi.draft'),roomId:sid,matchId:sid,revision:z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),action:z.union([
     z.strictObject({type:z.literal('cizgi.text'),text:z.string().trim().max(160),step:z.number().int().min(0).max(9)}),
-    z.strictObject({type:z.literal('cizgi.drawing'),drawing:drawingSchema,step:z.number().int().min(0).max(9)}),
+    z.strictObject({type:z.literal('cizgi.drawing'),drawing:drawingSchema,step:drawingStep}),
   ])}),
   z.object({type: z.enum(['queue.join', 'room.create', 'room.practice', 'room.challenge']), ...options}),
   z.object({type: z.literal('queue.practice'), keepSearching: z.boolean()}),
@@ -67,7 +72,7 @@ export const commandSchema = z.union([
   z.object({type:z.enum(['room.ready','room.rematch','room.next','room.continue']),ready:z.boolean().optional()}),
   z.object({type: z.enum(['queue.cancel', 'room.leave', 'room.start', 'room.bot.add', 'room.bot.fill', 'chat.typing', 'prompt.dismiss', 'prompt.clear', 'room.requeue', 'room.stay'])}),
   z.object({type: z.literal('room.switch'), game: z.enum(gameIds), stay: z.boolean().optional(), poll: z.number().int().positive().optional()}),
-  z.strictObject({type:z.literal('cizgi.report'),chain:z.number().int().min(0).max(9),step:z.number().int().min(0).max(9)}),
+  z.strictObject({type:z.literal('cizgi.report'),chain:z.number().int().min(0).max(9),step:drawingStep}),
   z.object({type: z.literal('goygoy.report'), card: z.string().regex(/^[a-z0-9-]{1,64}$/)}),
   z.object({type: z.enum(['room.challenges', 'friend.activity']), enabled: z.boolean()}),
   z.object({type: z.literal('room.spectators'), roomId: sid, enabled: z.boolean()}),

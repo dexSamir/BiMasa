@@ -1,13 +1,14 @@
 .room-layout .room-chat { border-radius: 18px; padding: 10px; }
 .room-chat .chat-heading { padding: 0 2px; }
 .chat-heading .icon-button { width: 44px; height: 44px; }
-.modern-conversation { grid-template-rows: minmax(0, 1fr); grid-auto-rows: auto; gap: 4px; }
+.modern-conversation { grid-template-rows: minmax(0, 1fr) auto; gap: 4px; min-block-size: 0; }
 .modern-conversation .chat-log {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
-  padding: 10px 5px;
+  min-block-size: 0;
+  padding: 10px 5px 22px;
   background: color-mix(in srgb, var(--bg) 72%, var(--surface));
   border-radius: 12px;
 }
@@ -48,6 +49,7 @@
 .modern-conversation .composer-dock {
   display: grid;
   align-content: end;
+  flex: none;
   gap: var(--space-1);
   padding: var(--space-2);
   border-block-start: 1px solid var(--border);
@@ -56,8 +58,8 @@
 }
 .modern-conversation .compose-reply {
   color: var(--text);
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
-  border-inline-start: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--text) 9%, var(--surface));
+  border-inline-start: 2px solid var(--chat-accent, var(--accent));
   padding: 4px 7px;
   border-radius: 4px 8px 8px 4px;
   margin: 3px 0;
@@ -72,11 +74,26 @@
 .modern-conversation .compose-reply strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .modern-conversation .compose-reply > div { min-width: 0; }
 .modern-conversation .compose-reply .icon-button { flex: none; }
-.modern-conversation .reaction-row { gap: var(--space-1); flex-wrap: wrap; padding-block-start: var(--space-1); }
+/* A chip overlaps the bubble edge. The gutter holds its tap area. */
+.modern-conversation .chat-message:has(.reaction-row) { margin-block-end: 13px; }
+.modern-conversation .reaction-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 2px;
+  position: absolute;
+  z-index: 2;
+  inset-block-end: -22px;
+  inset-inline-start: 6px;
+  color: var(--chat-text,var(--text));
+}
+.modern-conversation .mine .reaction-row { inset-inline: auto 6px; }
 .modern-conversation .reaction-row button {
   display: grid;
   place-items: center;
   width: auto;
+  min-width: 30px;
+  height: 34px;
   padding: 0;
   border: 0;
   color: inherit;
@@ -88,15 +105,15 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-1);
-  min-height: 1.5rem;
+  min-height: 1.25rem;
   padding: 2px .45rem;
   border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
   border-radius: 1rem;
   color: inherit;
-  background: color-mix(in srgb, currentColor 6%, transparent);
+  background: color-mix(in srgb, currentColor 8%, var(--chat-bg,var(--surface)));
   font: var(--caption);
 }
-.reaction-row button[aria-pressed=true] .reaction-chip { border-color: currentColor; background: color-mix(in srgb, currentColor 15%, transparent); }
+.reaction-row button[aria-pressed=true] .reaction-chip { border-color: currentColor; background: color-mix(in srgb, currentColor 16%, var(--chat-bg,var(--surface))); }
 .modern-conversation .chat-status { color: var(--danger); }
 .modern-conversation .composer { gap: 3px; padding: 3px 0 0; }
 .modern-conversation .composer > .icon-button { width: 44px; min-width: 44px; height: 44px; padding: 0; }
@@ -168,6 +185,7 @@
 }
 .modern-conversation .chat-message.mine .message-hover-tools { inset-inline: auto 100%; }
 .modern-conversation .message-hover-tools .icon-button { width:32px; min-width:32px; height:36px; min-height:36px; padding:0; color:color-mix(in srgb,var(--chat-text,var(--text)) 65%,var(--chat-bg,var(--bg))); background:transparent; border:0; border-radius:6px; }
+.modern-conversation .chat-message:is(:hover, :focus-within) .message-hover-tools .icon-button { color:var(--chat-text,var(--text)); }
 .modern-conversation .message-hover-tools .icon-button:hover { color:var(--chat-text,var(--text)); background:color-mix(in srgb,var(--chat-text,var(--text)) 6%,transparent); }
 .modern-conversation .chat-message[data-actions-open] { outline:1px solid color-mix(in srgb,var(--chat-text,var(--text)) 35%,transparent); outline-offset:2px; }
 .message-reaction-popover {
@@ -187,7 +205,7 @@
  .modern-conversation .message-hover-tools .icon-button { width:44px; min-width:44px; height:44px; min-height:44px; }
 }
 @media (pointer: fine) {
-  .modern-conversation .reaction-row button { min-width: 32px; height: 28px; min-height: 28px; }
+  .modern-conversation .reaction-row button { min-width: 29px; }
 }
 
 /* The timestamp owns a corner of the text block, including short bubbles. */
@@ -199,8 +217,12 @@
   align-items: center;
   gap: var(--space-1);
   margin: .28em 0 0 .65em;
-  font: var(--caption);
+  font-family: var(--ui);
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
   color: inherit;
+  opacity: 1;
 }
 @media (max-width: 359px) {
   .modern-conversation .composer-dock { padding-inline: var(--space-1); }

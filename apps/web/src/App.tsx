@@ -539,7 +539,7 @@ export function App() {
 
   async function findNew() {
     if (!room) return
-    const options: QueueOptions = { game: room.game, mode: room.mode, capacity: room.capacity, cizgiPace:room.cizgiPace,goygoyMode:room.goygoyMode, stacking:room.stacking,circularSequences:room.circularSequences,sevenZero:room.sevenZero, kelime:room.kelime, chat: room.chat, challenges: room.challenges, language: room.language, length: room.length, beginner: room.beginner }
+    const options: QueueOptions = { game: room.game, mode: room.mode, capacity: room.capacity, cizgiPace:room.cizgiPace,cizgiMode:room.cizgiMode,cizgiTarget:room.cizgiTarget,goygoyMode:room.goygoyMode, stacking:room.stacking,circularSequences:room.circularSequences,sevenZero:room.sevenZero, kelime:room.kelime, chat: room.chat, challenges: room.challenges, language: room.language, length: room.length, beginner: room.beginner }
     if (await sendCommand({ type: 'room.leave' }).then(({ ok }) => ok)) {
       await send({ type: 'queue.join', ...options })
     }

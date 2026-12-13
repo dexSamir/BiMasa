@@ -1,5 +1,5 @@
 import {currentGames} from './game-availability'
-import {  defaultKelimeSettings, goygoyMaxPlayers, goygoyMinPlayers, languages, seatCount, type GameId, type Language, type QueueOptions } from '@bimasa/shared'
+import { cizgiScoreTargets, defaultKelimeSettings, goygoyMaxPlayers, goygoyMinPlayers, languages, seatCount, type GameId, type Language, type QueueOptions } from '@bimasa/shared'
 
 const lastGameKey = 'bimasa.quickGame'
 
@@ -26,6 +26,8 @@ export function parseSavedOptions(value:string,selected:GameId):QueueOptions|und
     if (saved && (saved.goygoyMode===undefined || selected==='goygoy'&&['cards','writing'].includes(saved.goygoyMode)) && saved.game === selected && Object.hasOwn(seatCount, saved.mode) &&
         (selected !== 'kelime' || saved.mode !== 'teams' && (saved.kelime?.mode === undefined || ['classic','party'].includes(saved.kelime.mode)) && (saved.kelime?.mode !== 'party' || (saved.capacity ?? seatCount[saved.mode])>=3) && (!saved.kelime || Number.isInteger(saved.kelime.lives) && saved.kelime.lives >= 1 && saved.kelime.lives <= 5 && [5,10,15,20,30].includes(saved.kelime.turnSeconds) && ['easy','medium','hard','mixed'].includes(saved.kelime.difficulty))) &&
         (selected !== 'cizgi' || !saved.beginner && ['trio','classic'].includes(saved.mode) && (!saved.cizgiPace || ['relaxed','normal','quick'].includes(saved.cizgiPace))) &&
+        (saved.cizgiMode === undefined || selected==='cizgi' && ['chain','score'].includes(saved.cizgiMode)) &&
+        (saved.cizgiTarget === undefined || selected==='cizgi' && saved.cizgiMode==='score' && cizgiScoreTargets.includes(saved.cizgiTarget)) &&
         (selected !== 'okey' || saved.mode === 'classic' || saved.mode === 'teams') &&
         languages.includes(saved.language) && typeof saved.chat === 'boolean' &&
         (saved.length === 'quick' || saved.length === 'standard' || selected === 'goygoy' && saved.length === 'extended') &&

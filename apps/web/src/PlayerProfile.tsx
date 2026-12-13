@@ -102,7 +102,8 @@ function Statistics({ statistics, recent, compact = false, full = false }: {
     played:all.played + row.played, wins:all.wins + row.wins,
     draws:all.draws + (row.draws ?? 0), losses:all.losses + (row.losses ?? 0),
   }), {played:0, wins:0, draws:0, losses:0})
-  const creativeCompleted=statistics?.cizgi?.played??0
+  const drawing=statistics?.cizgi
+  const creativeCompleted=drawing?Math.max(0,drawing.played-drawing.wins-(drawing.draws??0)-(drawing.losses??0)):0
   const unknown = Math.max(0, totals.played-creativeCompleted - totals.wins - totals.draws - totals.losses)
   const outcomes = [
     {kind:'win', key:'profileWins', count:totals.wins},
@@ -112,7 +113,7 @@ function Statistics({ statistics, recent, compact = false, full = false }: {
     {kind:'unknown', key:'profileUnknownOutcomes', count:unknown},
   ]
   const rate = (row: {played:number; wins:number}) => row.played ? row.wins / row.played : 0
-  const best = bestVerifiedGame(rows)
+  const best = bestVerifiedGame(rows.map(row=>row.game==='cizgi'?{...row,played:row.played-creativeCompleted}:row))
   const mostPlayed = [...rows].sort((a,b) => b.played-a.played)[0]
   const streak = recent?.winningStreak
   const streakCount = streak ? `${streak.exact ? '' : '≥'}${integer.format(streak.count)}`
@@ -139,13 +140,18 @@ function Statistics({ statistics, recent, compact = false, full = false }: {
       {!full && mostPlayed && mostPlayed.played>0 && <p>{t('profileMostPlayed')} · {t(mostPlayed.game)}</p>}
       {best && <p className="profile-best"><Medal size={14} aria-hidden="true"/>{t('profileBestGame', {game:t(best)})}</p>}
       {full && <h3 className="profile-performance-heading"><ChartNoAxesColumnIncreasing size={21}/>{t('profilePerformance')}</h3>}
-      <ul className="profile-game-stats">{rows.map(row => <li key={row.game} data-game={row.game} data-best={best === row.game || undefined}>
-        <div>{full ? <img src={workspaceGameArt[row.game]} width="62" height="40" loading="lazy" alt=""/>
-          : row.game === 'goygoy' ? <img src="/art/goygoy-icon.svg" width="18" height="18" alt=""/>
-          : row.game==='cizgi'?<Pencil size={17} aria-hidden="true"/>:row.game === 'renk' ? <Layers2 size={17} aria-hidden="true"/> : <Dice5 size={17} aria-hidden="true"/>}<strong>{t(row.game)}{!portfolio.includes(row.game)&&<small className="profile-archived">{t('profileArchivedGame')}</small>}</strong></div>
-        <span>{row.game==='cizgi'?t('cizgiCompletedCount',{count:row.played}):line(row.game,row.played,row.wins)}</span>
-        {row.game!=='cizgi'&&row.played > 0 && <progress value={row.wins} max={row.played} aria-label={`${t(row.game)} · ${t('profileWinRate')}`}/>}
-      </li>)}</ul>
+      <ul className="profile-game-stats">{rows.map(row => {
+        const competitivePlayed = row.played - (row.game==='cizgi'?creativeCompleted:0)
+        return <li key={row.game} data-game={row.game} data-best={best === row.game || undefined}>
+          <div>{full ? <img src={workspaceGameArt[row.game]} width="62" height="40" loading="lazy" alt=""/>
+            : row.game === 'goygoy' ? <img src="/art/goygoy-icon.svg" width="18" height="18" alt=""/>
+            : row.game==='cizgi'?<Pencil size={17} aria-hidden="true"/>:row.game === 'renk' ? <Layers2 size={17} aria-hidden="true"/> : <Dice5 size={17} aria-hidden="true"/>}<strong>{t(row.game)}{!portfolio.includes(row.game)&&<small className="profile-archived">{t('profileArchivedGame')}</small>}</strong></div>
+          <span>{row.game==='cizgi'&&creativeCompleted>0&&t('cizgiCompletedCount',{count:creativeCompleted})}
+            {row.game==='cizgi'&&creativeCompleted>0&&competitivePlayed>0&&<br/>}
+            {competitivePlayed>0&&line(row.game,competitivePlayed,row.wins)}</span>
+          {competitivePlayed > 0 && <progress value={row.wins} max={competitivePlayed} aria-label={`${t(row.game)} · ${t('profileWinRate')}`}/>}
+        </li>
+      })}</ul>
       {!full && !compact && recent && <details className="profile-details">
         <summary>{t('profileRecentActivity')}</summary>
         <ul>

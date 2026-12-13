@@ -23,7 +23,6 @@
   color: var(--chat-text);
   background-color: var(--chat-bg);
 }
-.modern-conversation.chat-theme .chat-log { background: var(--chat-bg); }
 .chat-theme[data-chat-pattern=dots] .chat-log,
 .chat-theme-preview[data-chat-pattern=dots] {
   background-image: radial-gradient(circle, color-mix(in srgb, var(--chat-text) 7%, transparent) 1px, transparent 1.5px);
@@ -49,11 +48,13 @@
 .modern-conversation.chat-theme .chat-message.grouped { border-radius: var(--chat-radius); }
 .modern-conversation.chat-theme .chat-message :is(.message-author, .message-meta time, .message-menu-button, .challenge-kicker, .challenge-follow-up, .swipe-reply-icon) { color: inherit; }
 .modern-conversation.chat-theme .chat-message .bm-quote {
-  --quote-background: color-mix(in srgb, currentColor 8%, transparent);
+  --quote-background: color-mix(in srgb, currentColor 12%, transparent);
   --quote-accent: currentColor;
-  --quote-rule: 2px solid color-mix(in srgb, currentColor 48%, transparent);
+  --quote-rule: 2px solid color-mix(in srgb, currentColor 58%, transparent);
   color: inherit;
 }
+.chat-theme-swatch i { background: var(--chat-in-bg); }
+.chat-theme-swatch i:last-child { background: var(--chat-out-bg); }
 .chat-theme-trigger { width: fit-content; margin-inline-start: auto; min-height: 44px; }
 .chat-theme-preview { display: grid; gap: 7px; padding: 12px; border-radius: 12px; border-inline-start: 3px solid var(--chat-accent); }
 .chat-theme-preview p { justify-self: start; max-width: 85%; padding: 7px 10px; margin: 0; font-size: 14px; }

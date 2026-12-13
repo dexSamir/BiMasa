@@ -1,7 +1,7 @@
-import type { GameAction, GameView, MatchLength, KelimeSettings, RarityTier } from '@bimasa/shared';
+import type { CizgiMode, CizgiScoreTarget, GameAction, GameView, Language, MatchLength, KelimeSettings, RarityTier } from '@bimasa/shared';
 
 export type Random = (upperExclusive: number) => number;
-export type GameConfig = { cizgiPace?:'relaxed'|'normal'|'quick'; kelimeRarity?:Record<string,RarityTier>; goygoyMode?:'cards'|'writing'; capacity?:number; humans?:string[]; stacking?: boolean; circularSequences?: boolean; sevenZero?: boolean; players: string[]; length: MatchLength; teams: boolean; kelime?: KelimeSettings; recentQuestions?: readonly string[]; recentSituations?: readonly string[]; recentMemes?: readonly string[] };
+export type GameConfig = { cizgiPace?:'relaxed'|'normal'|'quick'; cizgiMode?:CizgiMode; cizgiTarget?:CizgiScoreTarget; language?:Language; kelimeRarity?:Record<string,RarityTier>; goygoyMode?:'cards'|'writing'; capacity?:number; humans?:string[]; stacking?: boolean; circularSequences?: boolean; sevenZero?: boolean; players: string[]; length: MatchLength; teams: boolean; kelime?: KelimeSettings; recentQuestions?: readonly string[]; recentSituations?: readonly string[]; recentMemes?: readonly string[] };
 
 export interface GamePlugin<State, View extends GameView> {
   readonly ruleVersion: string;

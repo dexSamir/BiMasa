@@ -236,7 +236,7 @@ export function Conversation({ receipts, onReadVisible, recent, player, command,
   const typingPlayer = room?.players.find(({ id }) => room.typing.includes(id))
   const composerInput = <input ref={input} aria-label={t('findMessage')} placeholder={t('findMessage')} autoComplete="off" value={text} readOnly={pending} onChange={(event) => typing(event.target.value)} maxLength={400}/>
 
-  return <div className={`conversation modern-conversation chat-theme ${direct ? 'direct-conversation' : ''}`}
+  return <div className="conversation modern-conversation chat-theme"
     data-chat-pattern={chatTheme.pattern} data-chat-bubble={chatTheme.bubble} style={themeStyle}>
     <div className="chat-log bm-scroll" ref={log} role="log" aria-live="polite" aria-label={t('chat')} onScroll={(event) => {
       const list = event.currentTarget
@@ -287,12 +287,12 @@ export function Conversation({ receipts, onReadVisible, recent, player, command,
                 if (!text.trim()) typing(t('challengeWhy'))
               }}>{t('challengeFollowUp')}</button>
             </div>}
-            {reactionList.length > 0 && <div className="reaction-row">
+          </div>
+          {reactionList.length > 0 && <div className="reaction-row">
               {reactionList.map((reaction) => <button key={reaction} type="button" aria-pressed={message.reactions[reaction]?.includes(player.id) ?? false} aria-label={`${t('react')} ${reaction}`} disabled={!connected} onClick={() => { void react(reaction) }}>
                 <span className="reaction-chip"><Indicator compact symbol={reaction}/>{' '}<span>{message.reactions[reaction].length}</span></span>
               </button>)}
-            </div>}
-          </div>
+          </div>}
         </MessageInteraction></Fragment>
       })}
       {activity}
@@ -303,7 +303,7 @@ export function Conversation({ receipts, onReadVisible, recent, player, command,
       {(!connected || status) && <p className="typing chat-status" role="status">{!connected ? t('offline') : status}</p>}
       {reply && <div className="compose-reply">
         <div><strong>{t('replying', { name: reply.author.nickname })}</strong><span>{messageText(reply)}</span></div>
-        <button type="button" className="icon-button" onClick={() => { setReply(null); input.current?.focus() }} aria-label={t('cancelReply')} title={t('cancelReply')}><X size={16}/></button>
+        <button type="button" className="icon-button" onClick={() => { setReply(null); input.current?.focus({preventScroll:true}) }} aria-label={t('cancelReply')} title={t('cancelReply')}><X size={16}/></button>
       </div>}
       {promptReply !== undefined && <div className="compose-reply">
         <div><span>{prompts[promptReply]?.text[language]}</span></div>

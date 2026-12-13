@@ -3,7 +3,7 @@ import {useEffect,useRef,useState,type ReactNode} from 'react'
 import {motion,useReducedMotion} from 'motion/react'
 import {useTranslation} from 'react-i18next'
 import {ArrowLeft,ArrowRight,Play,Pause,RotateCcw,Flag,Download,Check,CheckCheck,GalleryVerticalEnd,PanelsTopLeft,PenLine} from 'lucide-react'
-import type {CizgiView,CizgiChain,CizgiChainView,CizgiEntryView,Drawing,GameAction,RoomView} from '@bimasa/shared'
+import type {CizgiScoreView,CizgiView,CizgiChain,CizgiChainView,CizgiEntryView,Drawing,GameAction,RoomView} from '@bimasa/shared'
 import type {RunCommand} from './Conversation'
 import {Avatar} from './Avatar'
 import {useTeachingHints} from './teaching-preference'
@@ -18,12 +18,12 @@ export default function CizgiBoard(props:Props){
  const {board,room,player}=props
  useEffect(()=>()=>clearCizgiDrawings(),[room.id,room.rackKey,player])
  useEffect(()=>{if(board.phase!=='reveal')return;try{const prefix=`bimasa.cizgi.${room.rackKey??room.id}.`;for(let i=sessionStorage.length-1;i>=0;i--){const key=sessionStorage.key(i);if(key?.startsWith(prefix))sessionStorage.removeItem(key)}}catch{/* Browser storage may be unavailable. */}},[board.phase,room.rackKey,room.id])
+ if(board.scoreGame)return <CizgiScoreBoard {...props} score={board.scoreGame}/>
  return <>{board.autoSubmitted&&<p className="cizgi-autosave-notice" role="status">{board.autoSubmitted.kind==='drawing'?<CheckCheck size={16}/>:<Check size={16}/>}<AutoSubmissionNotice kind={board.autoSubmitted.kind}/></p>}{board.phase==='reveal'?<CizgiStories {...props}/>:<CizgiPhase key={`${room.rackKey}:${board.step}:${player}`} {...props}/>}</>
 }
 function AutoSubmissionNotice({kind}:{kind:'text'|'drawing'}){const {t}=useTranslation();return <>{t(kind==='drawing'?'cizgiAutoDrawing':'cizgiAutoText')}</>}
-function CizgiPhase({board,room,player,action,command,busy,clockOffset=0}:Props){
- const {t}=useTranslation(),teaching=useTeachingHints(),key=draftKey(room,board,player)
- const submitted=board.submittedByYou,draw=board.phase==='draw'
+function useCizgiDraft({board,room,player,command,clockOffset=0}:Props,draw:boolean,submitted:boolean){
+ const key=draftKey(room,board,player)
  const [draft,setDraft]=useState(()=>{
   const local=readDraft(key),saved=board.draft;
   return saved&&saved.revision>=local.revision?{revision:saved.revision,text:saved.action.type==='cizgi.text'?saved.action.text:'',drawing:saved.action.type==='cizgi.drawing'?saved.action.drawing:{strokes:[]}}:local
@@ -54,6 +54,13 @@ function CizgiPhase({board,room,player,action,command,busy,clockOffset=0}:Props)
  function checkpoint(drawing:Drawing){const value={...latest.current,drawing,revision:Math.max(latest.current.revision,board.draft?.revision??0)+1};latest.current=value;try{sessionStorage.setItem(key,JSON.stringify(value))}catch{/* Best effort local recovery. */}}
  function update(patch:Partial<typeof draft>){setSaveState('saving');setDraft(value=>({...value,...patch,revision:Math.max(value.revision,latest.current.revision,board.draft?.revision??0)+1}))}
  useEffect(()=>{try{for(let i=sessionStorage.length-1;i>=0;i--){const old=sessionStorage.key(i);if(old?.startsWith('bimasa.cizgi.')&&old!==key)sessionStorage.removeItem(old)}if(submitted)sessionStorage.removeItem(key);else sessionStorage.setItem(key,JSON.stringify(draft))}catch{/* Drawing remains in memory if browser storage is unavailable. */}},[draft,key,submitted])
+ return {draft,saveState,checkpoint,update}
+}
+function CizgiPhase(props:Props){
+ const {board,room,player,action,command,busy,clockOffset=0}=props
+ const {t}=useTranslation(),teaching=useTeachingHints()
+ const submitted=board.submittedByYou,draw=board.phase==='draw'
+ const {draft,saveState,checkpoint,update}=useCizgiDraft(props,draw,submitted)
  const source=board.previous
  const reduced=useReducedMotion()
  return <motion.section className="cizgi-board cizgi-workspace" initial={{opacity:0,y:reduced?0:6}} animate={{opacity:1,y:0}} transition={{duration:reduced?0:.18}}>
@@ -68,6 +75,72 @@ function CizgiPhase({board,room,player,action,command,busy,clockOffset=0}:Props)
  {submitted&&<p className="cizgi-waiting-note" role="status"><CheckCheck size={18}/>{t('cizgiWaitingNote')}</p>}
  </motion.section>
 }
+function CizgiScoreDrawing(props:Props){
+ const {board,room,player,action,busy}=props
+ const {t}=useTranslation()
+ const {draft,saveState,checkpoint,update}=useCizgiDraft(props,true,false)
+ return <>
+  <DrawingCanvas settingsKey={room.rackKey+':'+player} drawing={draft.drawing} onCheckpoint={checkpoint}
+    onChange={drawing=>update({drawing})} disabled={busy}/>
+  <p className="cizgi-save-status" role="status">{t(saveState==='saving'?'cizgiSavingDrawing':saveState==='retry'?'cizgiDraftRetry':'cizgiAutoHint')}</p>
+  <div className="cizgi-submit"><button className="button primary" disabled={busy||!draft.drawing.strokes.length}
+    onClick={()=>void action({type:'cizgi.drawing',drawing:draft.drawing,step:board.step})}>{t('cizgiSendDrawing')}<ArrowRight size={17}/></button></div>
+ </>
+}
+
+function CizgiScoreGuess({step,action,busy}:{step:number;action:Props['action'];busy:boolean}){
+ const {t}=useTranslation(),[guess,setGuess]=useState('')
+ return <form className="cizgi-score-guess" onSubmit={event=>{
+  event.preventDefault()
+  if(!busy&&guess.trim())void action({type:'cizgi.guess',text:guess.trim(),step})
+ }}>
+  <label className="field"><span>{t('cizgiScoreGuess')}</span><input maxLength={80} autoComplete="off" value={guess}
+    onChange={event=>setGuess(event.currentTarget.value)}/></label>
+  <button className="button primary" disabled={busy||!guess.trim()}>{t('cizgiSubmitGuess')}<ArrowRight size={17}/></button>
+ </form>
+}
+
+function CizgiScoreBoard(props:Props&{score:CizgiScoreView}){
+ const {board,room,player,action,command,busy,score,clockOffset=0}=props
+ const {t}=useTranslation()
+ const drawer=room.players.find(seat=>seat.id===score.drawer)
+ const canDraw=score.drawer===player&&score.phase==='draw'
+ const source=board.previous?.kind==='drawing'?board.previous:undefined
+ const scores=room.players.filter(seat=>board.roster.includes(seat.id)).sort((a,b)=>(board.scores[b.id]??0)-(board.scores[a.id]??0))
+ useEffect(()=>{pruneCizgiDrawings(room,player,source?[source]:[])},[room.id,room.rackKey,player,source?.ref.step])
+ return <section className="cizgi-board cizgi-workspace cizgi-score-board">
+  <div className="cizgi-phase-heading"><div><small>{t('cizgiScoreRound',{count:board.round})} · {t('cizgiTargetCount',{count:score.target})}</small>
+    {drawer&&<strong>{t('cizgiScoreDrawer',{name:drawer.nickname})}</strong>}</div>
+    <CizgiCountdown room={room} clockOffset={clockOffset}/>
+  </div>
+  <ol className="cizgi-score-list" aria-label={t('scores')}>{scores.map(seat=><li key={seat.id}>
+    <Avatar animal={seat.avatar} appearance={seat.avatarStyle} size={28}/><span>{seat.nickname}</span>
+    {score.correct.includes(seat.id)&&<Check size={15} aria-label={t('cizgiGuessCorrect')}/>}
+    <strong>{board.scores[seat.id]??0}</strong>
+  </li>)}</ol>
+  {score.last&&(score.phase==='choose'||score.phase==='recap')&&<p className="cizgi-count" role="status">{t('cizgiRound_'+score.last.reason,{
+    name:room.players.find(seat=>seat.id===score.last?.drawer)?.nickname??'',count:score.last.correct,
+  })}</p>}
+  {score.phase==='choose'&&score.choices&&<fieldset className="cizgi-score-choices"><legend>{t('cizgiChoosePrompt')}</legend>
+    {([0,1] as const).map(choice=><button key={choice} type="button" className="button secondary" disabled={busy}
+      onClick={()=>void action({type:'cizgi.choose',choice,step:board.step})}>{score.choices?.[choice]}</button>)}
+  </fieldset>}
+  {(score.phase==='choose'&&!score.choices||score.phase==='draw'&&!canDraw)&&<p className="cizgi-waiting-note" role="status">{t('cizgiWaitingForDrawer')}</p>}
+  {score.answer&&<div className="cizgi-source"><blockquote>{score.answer}</blockquote></div>}
+  {canDraw&&<CizgiScoreDrawing key={draftKey(room,board,player)} {...props}/>}
+  {source&&<div className="cizgi-source">
+    <PrivateDrawing entry={source} room={room} player={player} label={t('cizgiDrawingBy',{name:drawer?.nickname??''})}/>
+    {source.player!==player&&<button className="quiet-button" disabled={busy}
+      onClick={()=>void command({type:'cizgi.report',chain:source.ref.chain,step:source.ref.step})}><Flag size={14}/>{t('cizgiReport')}</button>}
+  </div>}
+  {score.phase==='guess'&&(score.correct.includes(player)
+    ?<p className="cizgi-waiting-note" role="status"><CheckCheck size={18}/>{t('cizgiGuessCorrect')}</p>
+    :board.legal.includes('cizgi.guess')
+      ?<CizgiScoreGuess key={board.step} step={board.step} action={action} busy={busy}/>
+      :<p className="cizgi-waiting-note" role="status">{t('cizgiWaitingForGuesses')}</p>)}
+ </section>
+}
+
 async function exportChain(chain:CizgiChain,room:RoomView,title:string){
  const width=900,padding=50,cardHeight=560,canvas=document.createElement('canvas');canvas.width=width;canvas.height=140+chain.entries.length*cardHeight
  const ctx=canvas.getContext('2d');if(!ctx)return

@@ -44,8 +44,14 @@ export const kelimePartyRules = {rounds:5, points:{common:10,uncommon:25,rare:50
 export type KelimeAnswer = {id:string; text:string; player:string; tier?:RarityTier; points?:number; total?:number; jury?:true};
 export type DailyKelimeView = {date:string; serverNow:number; resetAt:number; started:boolean; complete:boolean; index:number; total:number; deadline:number|null; question?:{text:string}; results:Array<{tier:RarityTier|null;points:number}>};
 export const defaultKelimeSettings: KelimeSettings = {lives:3, turnSeconds:20, difficulty:'mixed'};
+export const cizgiScoreTargets = [50, 100, 150] as const;
+export const defaultCizgiScoreTarget = 100;
+export type CizgiMode = 'chain' | 'score';
+export type CizgiScoreTarget = typeof cizgiScoreTargets[number];
 export type QueueOptions = {
   cizgiPace?: 'relaxed' | 'normal' | 'quick';
+  cizgiMode?: CizgiMode;
+  cizgiTarget?: CizgiScoreTarget;
   goygoyMode?:'cards'|'writing';
   stacking?: boolean; circularSequences?: boolean; sevenZero?: boolean;
   kelime?: KelimeSettings;
@@ -455,14 +461,20 @@ export type CizgiEntry = {player:string; step:number; fallback?:true; automatic?
 export type CizgiChain = {author:string; entries:CizgiEntry[]};
 export type CizgiEntryView=Exclude<CizgiEntry,{kind:'drawing'}>|{kind:'drawing';player:string;step:number;fallback?:true;ref:{chain:number;step:number}};
 export type CizgiChainView={author:string;entries:CizgiEntryView[]};
-export type CizgiAction = {type:'cizgi.text'; text:string; step:number}|{type:'cizgi.drawing'; drawing:Drawing; step:number}|{type:'cizgi.revealReady'; ready:boolean}|{type:'cizgi.consent'; allowed:boolean}|{type:'cizgi.react'; chain:number; reaction:'😂'|'❤️'|'👏'};
+export type CizgiAction = {type:'cizgi.text'; text:string; step:number}|{type:'cizgi.drawing'; drawing:Drawing; step:number}|{type:'cizgi.choose'; choice:0|1; step:number}|{type:'cizgi.guess'; text:string; step:number}|{type:'cizgi.revealReady'; ready:boolean}|{type:'cizgi.consent'; allowed:boolean}|{type:'cizgi.react'; chain:number; reaction:'😂'|'❤️'|'👏'};
 export type CizgiDraftAction = Extract<CizgiAction,{type:'cizgi.text'|'cizgi.drawing'}>;
 export type CizgiDraft = {revision:number;action:CizgiDraftAction};
+export type CizgiScoreView = {
+ phase:'choose'|'draw'|'guess'|'recap'|'finished'; target:CizgiScoreTarget; drawer:string;
+ choices?:readonly [string,string]; answer?:string; correct:string[];
+ last?:{drawer:string; reason:'choiceExpired'|'drawingExpired'|'guessesClosed'; correct:number};
+};
 export type CizgiView = GameBase & {
  draft?:CizgiDraft; autoSubmitted?:{step:number;kind:'text'|'drawing'};
  kind:'cizgi'; phase:'write'|'draw'|'guess'|'reveal'; step:number; phases:number; hand:never[];
  roster:string[]; submitted:string[]; submittedByYou:boolean; previous?:CizgiEntryView;
  chains?:CizgiChainView[]; consent:string[]; readiness:string[]; reactions:Record<string,Record<string,string>>;
+ scoreGame?:CizgiScoreView;
 };
 export type PortfolioFeatures = {kelime:boolean; cizgi:boolean};
 export function availableGames(features:Partial<PortfolioFeatures> = {}):GameId[] {

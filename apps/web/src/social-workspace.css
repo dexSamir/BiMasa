@@ -43,7 +43,7 @@
 
 /* A conversation owns its scroll area; the composer stays within the visible viewport. */
 .social-workspace > .dialog-inner { display: flex; flex-direction: column; max-height: inherit; overflow: hidden; }
-.social-columns { min-height: 0; flex: 1; align-items: stretch; }
+.social-columns { min-height: 0; flex: 1; align-items: stretch; grid-template-rows: minmax(0, 1fr); }
 .social-front { max-height: min(72dvh, 720px); overflow-y: auto; overscroll-behavior: contain; }
 .social-thread { display: flex; flex-direction: column; min-height: 0; }
 .friends-list { display: grid; gap: 18px; }
@@ -71,8 +71,8 @@
 .direct-header small { color: var(--text); font-size: 11px; font-weight: 500; }
 .direct-context-actions { display: flex; gap: 4px; flex-wrap: wrap; padding: 6px; background: var(--panel); border-radius: 12px; flex: none; }
 .direct-context-actions .quiet-button, .direct-context-actions .button { font-size: 12px; padding: 7px 9px; }
-.direct-conversation .modern-conversation { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
-.direct-conversation .modern-conversation .chat-log { flex: 1; min-height: 0; max-height: none; overflow-y: auto; }
+.direct-conversation .modern-conversation { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.direct-conversation .modern-conversation .chat-log { flex: 1 1 0; min-height: 0; max-height: none; overflow-y: auto; }
 .direct-conversation .safety-explanation { font-size: 11px; line-height: 1.45; margin: 0; flex: none; }
 @media (max-width: 680px) {
   .social-workspace > .dialog-inner { height: 100%; min-height: 0; }
@@ -135,7 +135,7 @@
 .direct-header { padding:0 4px 18px; margin-bottom:8px; gap:10px; }
 .direct-header strong { font-size:19px; }
 .direct-header small { color:var(--muted); font-size:12px; }
-.social-workspace .modern-conversation .chat-log { background:transparent; padding:18px 8px; }
+.social-workspace .modern-conversation .chat-log { padding:18px 8px; }
 .social-workspace .modern-conversation .chat-message { border:1px solid var(--border); }
 .social-workspace .modern-conversation:not([data-chat-bubble=compact]) .chat-message { border-radius:19px 19px 19px 5px; }
 .social-workspace .modern-conversation .message-content { padding:9px 13px 3px; }
@@ -204,11 +204,10 @@
   content:''; width:7px; height:7px; border-radius:50%; background:var(--accent);
 }
 .social-workspace .modern-conversation .chat-log {
-  border:0; padding:14px 10px 9px;
+  border:0; padding:14px 10px 23px;
 }
 .social-workspace .modern-conversation .chat-message:not(.mine) { background:var(--chat-in-bg,var(--panel)); }
 .social-workspace .modern-conversation .chat-message .message-content { padding:8px 12px 2px; }
-.social-workspace .modern-conversation .chat-message .message-time { font-size:.68rem; }
 .social-workspace .modern-conversation .chat-message.mine { background:var(--chat-out-bg,var(--accent)); color:var(--chat-out-text,var(--on-accent)); }
 .social-workspace .composer { border:0; border-radius:0; background:none; min-height:0; padding:0; gap:var(--space-1); }
 .social-workspace .composer input { border-radius:12px; }

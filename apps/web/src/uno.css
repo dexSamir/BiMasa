@@ -4,10 +4,6 @@
 .card-green, .color-green { --fill: #168449; --edge: #8ed5a6; --ink: #f4ffeb; }
 .card-blue, .color-blue { --fill: #2466d0; --edge: #a9c8ff; --ink: #f7fbff; }
 .card-wild { --fill: #39334f; --edge: #d4bae9; --ink: #fff6df; }
-.renk-card.card-red { --fill:var(--tabletop-ivory); --edge:#d4af81; --ink:#923d2b; }
-.renk-card.card-blue { --fill:var(--tabletop-ivory); --edge:#d4af81; --ink:#1e5775; }
-.renk-card.card-yellow { --fill:var(--tabletop-ivory); --edge:#d4af81; --ink:#8d530b; }
-.renk-card.card-green { --fill:var(--tabletop-ivory); --edge:#d4af81; --ink:#254c39; }
 
 .renk-card, .stock-card {
   --card-width: clamp(52px, 8vw, 78px);
@@ -38,12 +34,9 @@
   background: color-mix(in srgb, var(--ink) 9%, transparent);
   border-radius: 50%;
 }
-.uno-face .card-center { font: 700 clamp(26px, 4.5vw, 40px)/1 var(--display); }
+.uno-face .card-center { font: 850 clamp(26px, 4.5vw, 40px)/1 "Manrope Variable", Manrope, system-ui, sans-serif; letter-spacing: -.09em; }
 .uno-face .card-center > svg { width: .86em; height: .86em; display: block; }
-.uno-face .card-center:has(>.tabletop-suit) { width:63%; }
-.uno-face .card-center > .tabletop-suit { width:100%; height:auto; }
-.uno-face:has(.tabletop-suit)::before { inset:3px; rotate:0deg; transform:none; border:1px solid currentColor; border-radius:5px; background:none; }
-.uno-face .card-corner { position: absolute; inset: 5px auto auto 6px; display: flex; align-items: center; font: 700 .8rem/1 var(--display); }
+.uno-face .card-corner { position: absolute; inset: 5px auto auto 6px; display: flex; align-items: center; font: 850 11px/1 "Manrope Variable", Manrope, system-ui, sans-serif; }
 .uno-face .card-corner[data-mark]::before { content: attr(data-mark); }
 .uno-face .card-corner-end { inset: auto 6px 5px auto; rotate: 180deg; }
 .uno-face .card-corner svg { width: 11px; height: 11px; }
@@ -57,15 +50,15 @@
 .uno-back {
   position: relative;
   isolation: isolate;
-  background: #a04631;
-  border: 2px solid var(--tabletop-ivory);
-  color: var(--tabletop-gold);
+  background: repeating-linear-gradient(135deg, #23483e 0 2px, #294e42 2px 4px);
+  border: 1px solid #a8ba95;
+  color: #f8f0da;
 }
 .uno-back::before, .uno-back::after { content: ''; position: absolute; pointer-events: none; }
-.uno-back::before { inset: 8%; border: 1px solid currentColor; border-radius: 17%; }
-.uno-back::after { content:'✧'; inset: 0; display:grid; place-items:center; font:500 1.35em/1 var(--display); }
+.uno-back::before { inset: 8%; border: 1px solid #b8c79f69; border-radius: 17%; }
+.uno-back::after { inset: 29% 31%; border: 1px solid #e8d8a6; border-radius: 21%; rotate: 24deg; background: #31564a; box-shadow: -2px 2px 0 #e8d8a69e; }
 .stock-card { display: grid; place-content: center; place-items: center; box-shadow: 2px 2px 0 #183229, 4px 4px 0 #8a9e7e, 6px 6px 0 #183229, 8px 8px 0 #748d73; }
-.stock-card span { z-index: 1; align-self:end; margin-block-end:.4em; padding: 0 3px; background: #793526; border-radius: 2px; font-size: 11px; }
+.stock-card span { z-index: 1; padding: 0 3px; background: #23483e; border-radius: 2px; font-size: 11px; }
 .stock-card:not(:disabled) { cursor: pointer; outline: 2px solid #d0f1a8; outline-offset: 3px; }
 .stock-card:focus-visible { outline: 3px solid #f6e7a0; outline-offset: 5px; }
 .stock-card:disabled { opacity: 1; cursor: default; }

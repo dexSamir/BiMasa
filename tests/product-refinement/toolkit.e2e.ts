@@ -5,14 +5,18 @@ import AxeBuilder from '@axe-core/playwright';
 const evidence=resolve('docs/game-refinement');
 async function setup(page:Page,stage='draw',count=5){await page.request.get(`/__fixture/setup?stage=${stage}&count=${count}`);await page.goto('/masa');await expect(page.locator('.cizgi-workspace,.cizgi-stories')).toBeVisible()}
 async function drag(page:Page,from:[number,number],to:[number,number],shift=false){const canvas=page.locator('[data-drawing-canvas]');await canvas.scrollIntoViewIfNeeded();const box=(await canvas.boundingBox())!;if(shift)await page.keyboard.down('Shift');await page.mouse.move(box.x+box.width*from[0],box.y+box.height*from[1]);await page.mouse.down();for(let i=1;i<=12;i++)await page.mouse.move(box.x+box.width*(from[0]+(to[0]-from[0])*i/12),box.y+box.height*(from[1]+(to[1]-from[1])*i/12));await page.mouse.up();if(shift)await page.keyboard.up('Shift')}
-async function chooseShape(page:Page,name:string,fill:boolean){await page.getByRole('button',{name:'Şekiller',exact:true}).click();const popover=page.getByRole('dialog',{name:'Şekiller',exact:true});await popover.getByRole('button',{name:fill?'İçi dolu':'İçi boş',exact:true}).click();await popover.getByRole('button',{name,exact:true}).click()}
+async function chooseShape(page:Page,name:string,fill:boolean){
+ const tools=page.getByRole('group',{name:'Şekiller',exact:true});
+ await tools.getByRole('button',{name,exact:true}).click();
+ await tools.getByRole('button',{name:fill?'İçi dolu':'İçi boş',exact:true}).click();
+}
 async function draft(page:Page){return page.evaluate(()=>JSON.parse(sessionStorage.getItem(Object.keys(sessionStorage).find(k=>k.startsWith('bimasa.cizgi.'))!)??'{}').drawing)}
 
 test('all shape tools commit one bounded primitive per gesture; fill, reverse drag, Shift, history, picker and remembered colors',async({page})=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.setViewportSize({width:1440,height:1050});await setup(page);
  await expect(page.getByRole('heading',{name:'Şimdi çiz!',exact:true})).toHaveCount(1);
- await page.getByRole('button',{name:'Renk paleti',exact:true}).click();const colors=page.getByRole('dialog',{name:'Renk paleti',exact:true});await expect(colors.locator('.cizgi-swatch')).toHaveCount(24);await expect(colors.getByRole('button',{name:'Beyaz',exact:true})).toBeVisible();
- await colors.getByRole('button',{name:'Kırmızı',exact:true}).click();await page.keyboard.press('Escape');
+ const colors=page.getByRole('group',{name:'Renk paleti',exact:true});await expect(colors.locator('.cizgi-swatch')).toHaveCount(24);await expect(colors.getByRole('button',{name:'Beyaz',exact:true})).toBeVisible();
+ await colors.getByRole('button',{name:'Kırmızı',exact:true}).click();
  const shapeNames=['Kare','Dikdörtgen','Daire','Elips','Üçgen'];let count=0;
  for(const [i,name] of shapeNames.entries())for(const filled of [false,true]){
   await chooseShape(page,name,filled);const x=.05+(i%3)*.31,y=.08+Math.floor(i/3)*.42+(filled?.18:0);await drag(page,filled?[x+.2,y+.16]:[x,y],filled?[x,y]:[x+.2,y+.16]);
@@ -20,13 +24,13 @@ test('all shape tools commit one bounded primitive per gesture; fill, reverse dr
  }
  await page.getByRole('button',{name:'Düz çizgi',exact:true}).click();await drag(page,[.15,.65],[.8,.85],true);expect((await draft(page)).strokes).toHaveLength(++count);
  await page.getByRole('button',{name:'Geri al',exact:true}).click();expect((await draft(page)).strokes).toHaveLength(count-1);await page.getByRole('button',{name:'Yinele',exact:true}).click();expect((await draft(page)).strokes).toHaveLength(count);
- await page.getByRole('button',{name:'Kalınlık',exact:true}).click();const brush=page.getByRole('slider',{name:'Kalınlık',exact:true});await brush.focus();await brush.press('End');await expect(brush).toHaveValue('32');await page.keyboard.press('Escape');
+ const brush=page.getByRole('slider',{name:'Kalınlık',exact:true});await brush.focus();await brush.press('End');await expect(brush).toHaveValue('32');
  await page.getByRole('button',{name:'Silgi',exact:true}).click();await drag(page,[.2,.2],[.5,.5]);expect((await draft(page)).strokes.at(-1).tool).toBe('eraser');
  await page.getByRole('button',{name:'Renk seçici',exact:true}).click();const canvas=page.locator('[data-drawing-canvas]');await canvas.click({position:{x:5,y:5}});expect((await draft(page)).strokes).toHaveLength(count+1);
- await page.getByRole('button',{name:'Renk paleti',exact:true}).click();await page.getByRole('dialog',{name:'Renk paleti'}).getByRole('button',{name:'Mavi',exact:true}).click();await page.keyboard.press('Escape');
+ await colors.getByRole('button',{name:'Mavi',exact:true}).click();
  await page.getByRole('button',{name:'Kalem',exact:true}).click();await page.screenshot({path:`${evidence}/polish-desktop-dark.png`,fullPage:true});
  const before=await draft(page);await page.reload();await expect(page.getByRole('button',{name:'Geri al',exact:true})).toBeEnabled();expect(await draft(page)).toEqual(before);
- await page.getByRole('button',{name:'Renk paleti',exact:true}).click();await expect(page.getByRole('dialog',{name:'Renk paleti'}).getByRole('button',{name:'Mavi',exact:true})).toHaveAttribute('aria-pressed','true');await page.screenshot({path:`${evidence}/polish-palette-desktop.png`,fullPage:true});await page.keyboard.press('Escape');
+ await expect(colors.getByRole('button',{name:'Mavi',exact:true})).toHaveAttribute('aria-pressed','true');await page.screenshot({path:`${evidence}/polish-palette-desktop.png`,fullPage:true});
  await chooseShape(page,'Dikdörtgen',true);await drag(page,[.05,.05],[.18,.18]);
  const pixel=await canvas.evaluate((el:HTMLCanvasElement)=>[...el.getContext('2d')!.getImageData(Math.floor(el.width*.1),Math.floor(el.height*.1),1,1).data]);expect(pixel.slice(0,3)).toEqual([25,118,210]);
  await page.getByRole('button',{name:'Silgi',exact:true}).click();await drag(page,[.05,.1],[.18,.1]);const erased=await canvas.evaluate((el:HTMLCanvasElement)=>[...el.getContext('2d')!.getImageData(Math.floor(el.width*.1),Math.floor(el.height*.1),1,1).data]);expect(erased.slice(0,3)).toEqual([255,253,246]);
@@ -36,7 +40,7 @@ test('all shape tools commit one bounded primitive per gesture; fill, reverse dr
  expect(errors).toEqual([]);
 });
 
-test('mobile popovers, touch shapes, countdown urgency, chat, themes and focus preserve the workspace',async({browser})=>{
+test('scrolling mobile toolbar, touch shapes, countdown urgency, chat, themes and focus preserve the workspace',async({browser})=>{
  const context=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true,reducedMotion:'reduce'}),page=await context.newPage();
  try{await page.addInitScript(()=>localStorage.setItem('bimasa.theme','light'));await setup(page);await chooseShape(page,'Daire',true);const canvas=page.locator('[data-drawing-canvas]');await canvas.scrollIntoViewIfNeeded();const box=(await canvas.boundingBox())!;
   const input=await context.newCDPSession(page);await input.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:box.x+30,y:box.y+30}]});await input.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:box.x+160,y:box.y+140}]});await input.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
@@ -44,7 +48,7 @@ test('mobile popovers, touch shapes, countdown urgency, chat, themes and focus p
   await page.getByRole('button',{name:'Kalem',exact:true}).click();await canvas.scrollIntoViewIfNeeded();const pen=(await canvas.boundingBox())!;await input.send('Input.dispatchMouseEvent',{type:'mousePressed',x:pen.x+40,y:pen.y+40,button:'left',clickCount:1,pointerType:'pen'});await input.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:pen.x+120,y:pen.y+90,buttons:1,pointerType:'pen'});await input.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:pen.x+120,y:pen.y+90,button:'left',clickCount:1,pointerType:'pen'});await input.detach();expect((await draft(page)).strokes).toHaveLength(2);
   for(const el of await page.locator('.cizgi-toolbar button').all()){const rect=(await el.boundingBox())!;expect(rect.width).toBeGreaterThanOrEqual(44);expect(rect.height).toBeGreaterThanOrEqual(44)}
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:`${evidence}/polish-mobile-light.png`,fullPage:true});
-  await page.getByRole('button',{name:'Renk paleti',exact:true}).click();await page.screenshot({path:`${evidence}/polish-palette-mobile-light.png`,fullPage:true});const audit=await new AxeBuilder({page}).include('.cizgi-board').include('.cizgi-tool-popover:popover-open').withTags(['wcag2a','wcag2aa']).analyze();expect(audit.violations).toEqual([]);await page.keyboard.press('Escape');
+  await page.getByRole('group',{name:'Renk paleti',exact:true}).getByRole('button',{name:'Mavi',exact:true}).scrollIntoViewIfNeeded();await page.screenshot({path:`${evidence}/polish-palette-mobile-light.png`,fullPage:true});const audit=await new AxeBuilder({page}).include('.cizgi-board').withTags(['wcag2a','wcag2aa']).analyze();expect(audit.violations).toEqual([]);
   await page.setViewportSize({width:844,height:390});await expect(page.locator('.cizgi-workspace')).toHaveCSS('padding','18px');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);expect((await draft(page)).strokes).toHaveLength(2);await page.screenshot({path:`${evidence}/polish-landscape-light.png`,fullPage:true});
   await page.setViewportSize({width:390,height:844});await expect(page.locator('.cizgi-workspace')).toHaveCSS('padding','12px');const before=await canvas.boundingBox();const chat=page.getByRole('button',{name:'Sohbeti aç',exact:true});if(await chat.isVisible())await chat.click();const after=await canvas.boundingBox();expect(after!.width).toBe(before!.width);expect(after!.height).toBe(before!.height);await page.getByRole('textbox',{name:'Mesaj yaz',exact:true}).focus();await page.setViewportSize({width:390,height:500});await expect(page.locator('.cizgi-workspace')).toHaveCSS('padding','12px');expect((await canvas.boundingBox())!.width).toBe(before!.width);expect((await canvas.boundingBox())!.height).toBe(before!.height);await page.setViewportSize({width:390,height:844});
   const clock=await (await page.request.get('/__fixture/view')).json();await page.request.get(`/__fixture/advance?ms=${Math.max(0,clock.room.deadline-clock.serverNow-9000)}`);await page.reload();await expect(page.locator('.cizgi-countdown')).toHaveAttribute('data-urgent','true');

@@ -8,7 +8,7 @@ import {messages, peer, player, time} from './presentation-data'
 
 const web = fileURLToPath(new URL('../../apps/web/', import.meta.url))
 const entry = fileURLToPath(new URL('./presentation-fixture.tsx', import.meta.url))
-const origin = 'http://bimasa-fixture.test'
+const origin = 'https://bimasa-fixture.test'
 const artTypes: Record<string,string> = {'.svg':'image/svg+xml','.webp':'image/webp','.png':'image/png'}
 let output: string
 let stylesheet: string
@@ -36,7 +36,7 @@ test.beforeEach(async ({page,context}) => {
     if (url.pathname === '/api/config') return route.fulfill({json:{features:{cizgi:true,publicProfiles:true}}})
     if (url.pathname === '/api/profile/me') return route.fulfill({json:{
       ...player, username:'ada', details:{bio:'A quiet evening by the window.',interests:['Illustration'],preferredLanguages:['az','en'],favorites:['okey'],tone:'forest',share:false,banner:'coast'},
-      statistics:{okey:{played:12,wins:4}}, recentStats:{since:time,friendMatches:2,rematches:1,lastMatch:{game:'okey',result:'win',time}},
+      statistics:{okey:{played:12,wins:4},cizgi:{played:7,wins:2,losses:1}}, recentStats:{since:time,friendMatches:2,rematches:1,lastMatch:{game:'okey',result:'win',time}},
     }})
     if (url.pathname === '/api/public-profile/settings') return route.fulfill({json:{username:'ada',visible:false}})
     if (url.pathname === '/api/push') return route.fulfill({json:{enabled:false}})
@@ -44,6 +44,9 @@ test.beforeEach(async ({page,context}) => {
     if (url.pathname.startsWith('/api/cizgi/')) return route.fulfill({json:{strokes:[]}})
     if (url.pathname === '/fixture.js' || url.pathname.startsWith('/assets/')) {
       return route.fulfill({path:join(output,url.pathname.startsWith('/assets/')?'assets':'',basename(url.pathname))})
+    }
+    if (url.pathname.startsWith('/goygoy/memes/global/') && artTypes[extname(url.pathname)]) {
+      return route.fulfill({path:join(web,'public/goygoy/memes/global',basename(url.pathname)),contentType:artTypes[extname(url.pathname)]})
     }
     if (url.pathname.startsWith('/art/') && artTypes[extname(url.pathname)]) {
       return route.fulfill({path:join(web,'public/art',basename(url.pathname)),contentType:artTypes[extname(url.pathname)]})
@@ -67,7 +70,10 @@ test('private profile retains authorized details and editor entry in the illustr
     await expect(profile.getByRole('heading',{name:'Ada',exact:true})).toBeVisible()
     await expect(profile).toContainText('Illustration')
     await expect(profile.locator('.full-profile-favorites img')).toHaveAttribute('src',/workspace-okey\.webp$/)
-    await expect(profile.locator('.profile-metrics')).toContainText('12')
+    await expect(profile.locator('.profile-metrics')).toContainText('19')
+    const drawingStats=profile.locator('.profile-game-stats [data-game=cizgi]')
+    await expect(drawingStats).toContainText('4 completed stories')
+    await expect(drawingStats.locator('progress')).toHaveAttribute('max','3')
     await expect(profile.getByRole('switch')).not.toBeChecked()
     await expect(profile.getByRole('button',{name:'Edit profile'})).toBeEnabled()
     await expect(profile.locator('.full-profile-cover')).toHaveCSS('background-color','rgb(73, 132, 138)')
@@ -93,8 +99,11 @@ test('direct message stamps, quoted text, indicators and action targets fit thei
   const row = page.locator('.chat-message').first()
   await expect(row.locator('.reaction-row button')).toHaveText('👏 1')
   expect((await row.locator('.reaction-chip').boundingBox())!.height).toBeLessThanOrEqual(28)
-  await row.locator('.message-content').hover()
+  const input = page.locator('.composer input')
+  const originalInputY = (await input.boundingBox())!.y
   const tools = row.locator('.message-hover-tools')
+  await expect(tools).toHaveCSS('opacity','1')
+  await row.locator('.message-content').hover()
   const start = (await row.locator('.message-content').boundingBox())!
   const end = (await tools.getByRole('button',{name:'React',exact:true}).boundingBox())!
   for (let step=1;step<=6;step++) {
@@ -103,10 +112,22 @@ test('direct message stamps, quoted text, indicators and action targets fit thei
       start.y+start.height/2+(end.y+end.height/2-start.y-start.height/2)*progress)
     await expect(tools).toHaveCSS('opacity','1')
   }
+  const bubbleHeight=(await row.boundingBox())!.height
+  await row.locator('.reaction-row button').click()
+  await expect(row.locator('.reaction-chip')).toHaveCount(0)
+  expect((await row.boundingBox())!.height).toBe(bubbleHeight)
+  await tools.getByRole('button',{name:'React',exact:true}).click()
+  await page.getByRole('dialog',{name:'Message actions'}).getByRole('button',{name:'React 👏',exact:true}).click()
+  await expect(row.locator('.reaction-chip')).toHaveText('👏 1')
+  expect((await row.boundingBox())!.height).toBe(bubbleHeight)
   await tools.getByRole('button',{name:'Reply',exact:true}).click()
   await expect(page.locator('.composer-dock .compose-reply')).toContainText(messages[0].text)
-  const input = page.locator('.composer input')
   await expect(input).toBeFocused()
+  expect(Math.abs((await input.boundingBox())!.y-originalInputY)).toBeLessThan(2)
+  await expect(time).toHaveCSS('font-size','12px')
+  const light = await reply.evaluate(el=>getComputedStyle(el).backgroundColor)
+  await page.evaluate(()=>{document.documentElement.dataset.theme='dark'})
+  await expect.poll(()=>reply.evaluate(el=>getComputedStyle(el).backgroundColor)).not.toBe(light)
   for (const width of [390,768,1440]) {
     await page.setViewportSize({width,height:850})
     await expect.poll(()=>reply.evaluate(el=>{
@@ -130,9 +151,15 @@ test('results keep scores for a team and a draw and preserve the draft across bo
   await expect(page.locator('.lounge-expanded')).toBeVisible()
   await expect(page.locator('.result-seal')).toBeHidden()
   const row=chat.locator('.chat-message').first()
+  const expandedInputY=(await draft.boundingBox())!.y
+  const log=chat.getByRole('log')
+  const dark=await log.evaluate(el=>getComputedStyle(el).backgroundColor)
+  await page.evaluate(()=>{document.documentElement.dataset.theme='light'})
+  await expect.poll(()=>log.evaluate(el=>getComputedStyle(el).backgroundColor)).not.toBe(dark)
   await row.locator('.message-touch-trigger').click()
   await page.getByRole('dialog',{name:'Message actions'}).getByRole('button',{name:'Reply',exact:true}).click()
   await expect(chat.locator('.composer-dock .compose-reply')).toBeVisible()
+  expect(Math.abs((await draft.boundingBox())!.y-expandedInputY)).toBeLessThan(2)
   await expect(draft).toHaveValue('An unsent draft')
   await expect(draft).toBeInViewport({ratio:1})
   await page.setViewportSize({width:390,height:445})
@@ -156,8 +183,8 @@ test('Goygoy ballot and recap render the same caption cards and visible score in
   for (const width of [390,1440]) {
     await page.setViewportSize({width,height:900})
     await show(page,'goygoy-voting','light')
-    await expect(page.locator('.goygoy-ballot .goygoy-meme strong')).toHaveCount(3)
-    await expect(page.locator('.goygoy-ballot')).toContainText('Table card okey')
+    await expect(page.locator('.goygoy-ballot .goygoy-meme img')).toHaveCount(3)
+    await expect(page.locator('.goygoy-ballot .goygoy-meme').nth(1)).toHaveAttribute('aria-label','Grumpy cat')
     await fits(page)
     await show(page,'goygoy-recap')
     await expect(page.locator('.goygoy-revealed .goygoy-credit')).toHaveCount(3)
@@ -177,11 +204,11 @@ test('matchmaking, waiting room and game boards use the existing illustrations, 
       await expect(page.locator(selector)).toBeVisible()
       if (view === 'renk' || view === 'okey') await expect(page.locator('.tabletop-felt')).toHaveCSS('background-color','rgb(32, 73, 57)')
       if (view === 'renk') {
-        await expect(page.locator('.tabletop-suit').first()).toBeVisible()
+        await expect(page.locator('.uno-face .card-center').first()).toBeVisible()
         await expect(page.locator('.room-chat .composer input')).toBeVisible()
       }
-      if (view === 'okey') await expect(page.locator('.rack-tile .tile-motif')).toHaveCount(14)
-      if (view === 'goygoy') await expect(page.locator('.goygoy-hand .goygoy-meme strong')).toHaveCount(3)
+      if (view === 'okey') await expect(page.locator('.rack-tile .tile-dot')).toHaveCount(14)
+      if (view === 'goygoy') await expect(page.locator('.goygoy-hand .goygoy-meme img')).toHaveCount(3)
       if (view === 'waiting') await expect(page.locator(selector)).toHaveAttribute('value','2')
       await fits(page)
     }
@@ -201,4 +228,78 @@ test('Hikâyeler keeps captions, illustrations and named actions in story and ov
   await page.setViewportSize({width:1440,height:900})
   await expect(overview).toBeVisible()
   await fits(page)
+})
+
+test('drawing tools and the full palette are reachable above the canvas on desktop and mobile', async ({page}) => {
+  for (const width of [390,1440]) {
+    await page.setViewportSize({width,height:880})
+    await show(page,'drawing')
+    const toolbar=page.locator('.cizgi-toolbar')
+    const rows=toolbar.locator('.cizgi-tool-row')
+    const canvas=page.locator('[data-drawing-canvas]')
+    await expect(rows).toHaveCount(2)
+    await expect(toolbar).toBeVisible()
+    expect((await toolbar.boundingBox())!.y+(await toolbar.boundingBox())!.height).toBeLessThan((await canvas.boundingBox())!.y)
+    if(width===390) for (const row of await rows.all()) {
+      expect(await row.evaluate(el=>el.scrollWidth>el.clientWidth&&getComputedStyle(el).overflowX==='auto')).toBe(true)
+    }
+    await rows.first().getByRole('button',{name:'Triangle',exact:true}).click()
+    await rows.first().getByRole('button',{name:'Filled',exact:true}).click()
+    await rows.last().getByRole('slider',{name:'Brush size'}).press('End')
+    await expect(rows.last().getByRole('slider')).toHaveValue('32')
+    await expect(rows.last().locator('input[type=color]')).toBeVisible()
+    await expect(rows.last().locator('.cizgi-swatch')).toHaveCount(24)
+    await rows.last().getByRole('button',{name:'Blue',exact:true}).click()
+    await canvas.scrollIntoViewIfNeeded()
+    const frame=(await canvas.boundingBox())!
+    const start={x:frame.x+frame.width*.2,y:frame.y+frame.height*.15}
+    const end={x:frame.x+frame.width*.45,y:frame.y+frame.height*.35}
+    if(width===390) {
+      const cdp=await page.context().newCDPSession(page)
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[start]})
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[end]})
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+      await cdp.detach()
+    } else {
+      await page.mouse.move(start.x,start.y)
+      await page.mouse.down()
+      await page.mouse.move(end.x,end.y,{steps:5})
+      await page.mouse.up()
+    }
+    const undo=rows.first().getByRole('button',{name:'Undo',exact:true})
+    await expect(undo).toBeEnabled()
+    await undo.click()
+    await expect(rows.first().getByRole('button',{name:'Redo',exact:true})).toBeEnabled()
+    await expect(page.locator('dialog:visible')).toHaveCount(0)
+    await fits(page)
+  }
+})
+
+test('Draw & Guess setup, prompt choice, guessing and scores render on real app components', async ({page}) => {
+  await page.setViewportSize({width:390,height:844})
+  await show(page,'score-setup')
+  await page.getByText('Draw & Guess',{exact:true}).click()
+  await expect(page.getByRole('radio',{name:'Draw & Guess'})).toBeChecked()
+  await expect(page.getByRole('combobox',{name:'Target score'})).toHaveValue('100')
+  await page.getByRole('combobox',{name:'Target score'}).selectOption('150')
+  await page.locator('.matchmaking-submit').click()
+  await expect(page.locator('html')).toHaveAttribute('data-submission',/"cizgiTarget":150/)
+  await show(page,'score-choose')
+  await page.getByRole('button',{name:'umbrella',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'Time to draw'})).toBeVisible()
+  await expect(page.locator('.cizgi-source blockquote')).toHaveText('umbrella')
+  await expect(page.locator('[data-drawing-canvas]')).toBeVisible()
+  await show(page,'score-guess','light')
+  await expect(page.locator('.cizgi-source canvas')).toBeVisible()
+  await expect(page.getByText('umbrella',{exact:true})).toHaveCount(0)
+  await page.getByRole('textbox',{name:'Your guess'}).fill('umbrella')
+  await page.getByRole('button',{name:'Submit guess'}).click()
+  await expect(page.getByRole('status').filter({hasText:'Correct guess!'})).toBeVisible()
+  await expect(page.locator('.cizgi-score-list li').first()).toContainText('12')
+  await fits(page)
+  await page.setViewportSize({width:1440,height:900})
+  await show(page,'score-finished')
+  await expect(page.locator('.result-winner')).toContainText('100')
+  await expect(page.locator('.result-summary .score-list li')).toHaveCount(4)
+  await expect(page.getByRole('button',{name:'Stories',exact:true})).toHaveCount(0)
 })

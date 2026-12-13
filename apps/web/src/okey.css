@@ -46,7 +46,7 @@
   color-scheme: only light;
   border: 1px solid #faf3da;
   border-bottom: 3px solid #bca57f;
-  background: var(--tabletop-ivory);
+  background: linear-gradient(152deg, #fffaec, #eee3ca);
   box-shadow: 0 2px 3px #100c0870;
   color: #253b33;
   user-select: none;
@@ -56,11 +56,11 @@
 .okey-tile:not(:disabled) { touch-action: manipulation; }
 .okey-tile:not(:disabled):is(.rack-tile, .take-tile, .stock-tile) { touch-action: pan-x; }
 .okey-tile .tile-print { place-items: center; gap: 3px; line-height: .95; }
-.okey-tile .tile-print b { font: 700 clamp(18px, 4vw, 32px)/1 var(--display); letter-spacing: -.04em; }
-.okey-tile .tile-red { color: #923d2b; }
-.okey-tile .tile-blue { color: #1e5775; }
-.okey-tile .tile-yellow { color: #8d530b; }
-.okey-tile .tile-black { color: #254c39; }
+.okey-tile .tile-print b { font: 900 clamp(18px, 4vw, 32px)/1 "Manrope Variable", system-ui, sans-serif; letter-spacing: -.09em; }
+.okey-tile .tile-red { color: #c81920; }
+.okey-tile .tile-blue { color: #1648db; }
+.okey-tile .tile-yellow { color: #a66b00; }
+.okey-tile .tile-black { color: #303238; }
 .okey-table .stock-tile {
   background: #e8d9bb;
   box-shadow: 3px 3px 0 #a69273, 5px 5px 0 #122d24;
@@ -156,7 +156,7 @@
 .rack-space[aria-disabled=false]:hover, .rack-space:focus-visible { background: #ffffff1b; }
 .rack-slot.slot-valid::after { content: ''; position: absolute; inset: 1px; border: 1px solid #f6e2a45f; border-radius: 6px; pointer-events: none; }
 .rack-slot.slot-over::after { border: 2px solid #e2f3a1; background: #e2f3a138; }
-.tile-motif { font: 700 .6875rem/1 var(--display); }
+.tile-dot { width: clamp(4px, 1vw, 6px); aspect-ratio: 1; border-radius: 50%; background: currentColor; }
 .okey-tile-back { display: grid; place-items: center; width: 100%; height: 100%; border: 1px solid #aa9567; border-radius: 4px; background: #e3d4ad; color: #395246; font-size: clamp(16px, 3vw, 24px); }
 .rack-tile-face { display: grid; width: 100%; height: 100%; place-items: center; }
 .rack-tile:has([data-facedown=true]) { background: #f0e4c9; padding: 2px; }

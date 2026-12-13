@@ -65,7 +65,7 @@ function Timer({ deadline, clockOffset = 0, duration }: { deadline: number | nul
 }
 
 function roomTitle(result: GameResult | null | undefined, room: RoomView, t: TFunction) {
-  if(room.game==='cizgi'&&result?.reason!=='abandoned')return t('cizgiCompleted')
+  if(room.game==='cizgi'&&room.cizgiMode!=='score'&&result?.reason!=='abandoned')return t('cizgiCompleted')
   if (result?.reason === 'abandoned') return t('abandoned')
   if (room.game==='kelime'&&room.kelime?.mode==='party'&&result?.reason==='draw') return t('roundDraw')
   if (!result?.winners.length) return t('roundDraw')
@@ -80,7 +80,7 @@ function ScoreList({ board, room }: { board: GameView; room: RoomView }) {
   const number = new Intl.NumberFormat(i18n.language, {maximumFractionDigits:2})
   const winners = (board.result ?? board.roundResult)?.winners ?? []
   return <ul className="score-list" aria-label={t(board.kind === "kelime" && !board.party ? "kelimeRanking" : "scores")}>
-    {[...roomResultPlayers(room)].sort((a,b) => board.kind === 'kelime' ? board.ranking.indexOf(a.id)-board.ranking.indexOf(b.id) : 0).map((player,index) => <li key={player.id}>
+    {[...roomResultPlayers(room)].sort((a,b) => board.kind === 'kelime' ? board.ranking.indexOf(a.id)-board.ranking.indexOf(b.id) : board.kind==='cizgi' ? (board.scores[b.id]??0)-(board.scores[a.id]??0) : 0).map((player,index) => <li key={player.id}>
       {board.kind === 'kelime' && <small>{index + 1}.</small>}
       <Avatar animal={player.avatar} appearance={player.avatarStyle} size={30}/><span>{player.nickname}</span>{winners.includes(player.id) && <Trophy size={15}/>}<strong>{number.format(board.scores[player.id] ?? 0)}</strong>
     </li>)}
@@ -314,10 +314,13 @@ function Aftergame({ room, player, command, findNew, busy, goHome, evaluateTable
   const { t } = useTranslation()
   const [panel, setPanel] = useState<'options' | 'results' | 'games'>()
   const board = room.board
+  const scoreDrawing = board?.kind === 'cizgi' && Boolean(board.scoreGame)
+  const chainResult = room.game === 'cizgi' && !scoreDrawing
   const result = board?.result
   const title = roomTitle(result, room, t)
   const winner = roomResultPlayers(room).find(seat => result?.winners.includes(seat.id))
-  const requested = room.rematch.includes(player.id)
+  const regroup = scoreDrawing && room.canContinue
+  const requested = regroup ? Boolean(room.groupRequeueVotes?.includes(player.id)) : room.rematch.includes(player.id)
   const humanSeats = room.players.filter(seat => !seat.bot)
   const switchGames = room.switchPollUntil ? [] : room.switchGames ?? []
   const gameChoices = switchGames.map(game => <button type="button" key={game} className="quiet-button" disabled={busy} onClick={async () => {
@@ -327,19 +330,19 @@ function Aftergame({ room, player, command, findNew, busy, goHome, evaluateTable
   const winningRack = board?.kind === 'okey' && board.winningHand
   const practiceResult = room.practice || room.casualRestart || room.game === 'goygoy' && room.players.some(seat => seat.bot)
   const reduce=useReducedMotion()
-  const winners=result?.reason==='finish'&&room.game!=='cizgi'?roomResultPlayers(room).filter(seat=>result.winners.includes(seat.id)):[]
+  const winners=result?.reason==='finish'&&!chainResult?roomResultPlayers(room).filter(seat=>result.winners.includes(seat.id)):[]
   return <div className="aftergame" data-outcome={result?.reason}>
     <motion.section className="result-celebration" initial={reduce?false:{opacity:0,y:12}} animate={{opacity:1,y:0}} transition={{duration:.28}}>
       <div className="result-seal">
-        <span className="result-game-label"><Gamepad2 aria-hidden="true"/>{t(room.game)} · {t(room.mode)}</span>
+        <span className="result-game-label"><Gamepad2 aria-hidden="true"/>{scoreDrawing?t('cizgiMode_score'):`${t(room.game)} · ${t(room.mode)}`}</span>
         <img className="result-game-art" src={workspaceGameArt[room.game]} alt="" width="208" height="112"/>
-        <h1>{room.game!=='cizgi'&&result?.reason==='finish'?<>{t('resultHeadingFirst')} <em>{t('resultHeadingSecond')}</em></>:t(room.game==='cizgi'&&result?.reason!=='abandoned'?'cizgiCompleted':result?.reason==='abandoned'?'abandoned':result?.reason==='draw'?'roundDraw':'gameOver')}</h1>
+        <h1>{!chainResult&&result?.reason==='finish'?<>{t('resultHeadingFirst')} <em>{t('resultHeadingSecond')}</em></>:t(chainResult&&result?.reason!=='abandoned'?'cizgiCompleted':result?.reason==='abandoned'?'abandoned':result?.reason==='draw'?'roundDraw':'gameOver')}</h1>
         {winners.length>0&&<p>{title}</p>}
       </div>
-      {winners.length > 0 && <div className="result-winners">{winners.map(seat=><div className="result-winner" key={seat.id}><Avatar animal={seat.avatar} appearance={seat.avatarStyle} size={34}/><strong>{seat.nickname}</strong><Crown size={17} aria-hidden="true"/>{(board?.kind==='goygoy'||board?.kind==='kelime')&&<span>{board.scores[seat.id]}</span>}</div>)}</div>}
+      {winners.length > 0 && <div className="result-winners">{winners.map(seat=><div className="result-winner" key={seat.id}><Avatar animal={seat.avatar} appearance={seat.avatarStyle} size={34}/><strong>{seat.nickname}</strong><Crown size={17} aria-hidden="true"/>{(board&&(scoreDrawing||board.kind==='goygoy'||board.kind==='kelime'))&&<span>{board.scores[seat.id]}</span>}</div>)}</div>}
     </motion.section>
-    <section className="result-summary"><h2>{t('matchSummary')}</h2><div><span><UsersRound aria-hidden="true"/>{t('players')}<strong>{roomResultPlayers(room).length}</strong></span><span><Layers3 aria-hidden="true"/>{t('mode')}<strong>{t(room.mode)}</strong></span>{board&&board.kind!=='cizgi'&&<span><Layers3 aria-hidden="true"/>{t('matchRound')}<strong>{board.round}</strong></span>}</div>
-      {board && board.kind !== 'cizgi' && <ScoreList board={board} room={room}/>}
+    <section className="result-summary"><h2>{t('matchSummary')}</h2><div><span><UsersRound aria-hidden="true"/>{t('players')}<strong>{roomResultPlayers(room).length}</strong></span><span><Layers3 aria-hidden="true"/>{t('mode')}<strong>{scoreDrawing?t('cizgiMode_score'):t(room.mode)}</strong></span>{board&&!chainResult&&<span><Layers3 aria-hidden="true"/>{t('matchRound')}<strong>{board.round}</strong></span>}</div>
+      {board && !chainResult && <ScoreList board={board} room={room}/>}
     </section>
     <div className="aftergame-top">
       <motion.div className="aftergame-result" initial={board?.kind === "kelime" ? {opacity:0} : false} animate={{opacity:1}} transition={{duration:.2}}>
@@ -348,9 +351,9 @@ function Aftergame({ room, player, command, findNew, busy, goHome, evaluateTable
           {practiceResult && ` · ${t('practice')}`}</p><h1>{title}</h1></div>
       </motion.div>
       <div className="aftergame-actions">
-        {(room.canContinue || lobbyCanStart(room)) && <button type="button" className="button secondary" disabled={busy || !requested && room.goygoyUnavailable}
-          onClick={() => void command({ type:room.canContinue ? 'room.continue' : 'room.rematch', ready:!requested })}>
-          <RotateCw size={17} aria-hidden="true"/>{t(requested ? 'cancelReady' : room.canContinue ? 'casualContinue' : 'rematch')}
+        {(room.canContinue || lobbyCanStart(room)) && <button type="button" className="button secondary" disabled={busy || regroup&&requested || !requested && room.goygoyUnavailable}
+          onClick={() => void command(regroup ? {type:'room.requeue'} : {type:room.canContinue ? 'room.continue' : 'room.rematch', ready:!requested})}>
+          <RotateCw size={17} aria-hidden="true"/>{t(regroup ? 'groupRequeue' : requested ? 'cancelReady' : room.canContinue ? 'casualContinue' : 'rematch')}
         </button>}
         {Boolean(switchGames.length) && <button type="button" className="quiet-button" aria-haspopup="dialog" onClick={() => setPanel('games')}>
           <Repeat2 size={17} aria-hidden="true"/>{t('switchGameChoose')}
@@ -372,7 +375,7 @@ function Aftergame({ room, player, command, findNew, busy, goHome, evaluateTable
       {requested && <p role="status">{t('rematchWhenReady')}</p>}
     </div>}
     {(winningRack || board?.kind==='cizgi' || board?.kind === 'goygoy') && <button type="button" className="quiet-button aftergame-result-link" onClick={() => setPanel('results')}>
-      <Trophy size={16} aria-hidden="true"/>{t(board?.kind==='cizgi'?'cizgiStories':winningRack ? 'aftergameWinningHand' : 'goygoyMatchMemes')}
+      <Trophy size={16} aria-hidden="true"/>{t(chainResult?'cizgiStories':scoreDrawing?'scores':winningRack ? 'aftergameWinningHand' : 'goygoyMatchMemes')}
     </button>}
     {participants}
     {children}
@@ -381,20 +384,20 @@ function Aftergame({ room, player, command, findNew, busy, goHome, evaluateTable
     </Dialog>}
     {panel === 'options' && <Dialog title={t('aftergameOptions')} className="aftergame-options" onClose={() => setPanel(undefined)}>
       <div className="form-stack">
-        <button type="button" className="quiet-button" onClick={() => setPanel('results')}><Trophy size={17} aria-hidden="true"/>{t(board?.kind==='cizgi'?'cizgiStories':'scores')}</button>
+        <button type="button" className="quiet-button" onClick={() => setPanel('results')}><Trophy size={17} aria-hidden="true"/>{t(chainResult?'cizgiStories':'scores')}</button>
         {board?.kind!=='cizgi'&&<ResultShare room={room} title={title}/>}
         <SpectatorConsent room={room} command={command} busy={busy} showLabel/>
         {gameChoices}
-        {room.canContinue && <button type="button" className="quiet-button" disabled={busy || room.groupRequeueVotes?.includes(player.id)}
+        {room.canContinue && !regroup && <button type="button" className="quiet-button" disabled={busy || room.groupRequeueVotes?.includes(player.id)}
           onClick={() => void command({ type:'room.requeue' })}><Repeat2 size={17} aria-hidden="true"/>{t('groupRequeue')}</button>}
         <button type="button" className="quiet-button" disabled={busy} onClick={findNew}><ArrowRight size={17} aria-hidden="true"/>{t('findNew')}</button>
         {evaluateTable && <button type="button" className="quiet-button" onClick={() => { setPanel(undefined); evaluateTable() }}><MessageCircle size={17} aria-hidden="true"/>{t('surveyTitle')}</button>}
         <button type="button" className="quiet-button" onClick={toggleSound}>{sound ? <Volume2 size={17} aria-hidden="true"/> : <VolumeX size={17} aria-hidden="true"/>}{t(sound ? 'soundOff' : 'soundOn')}</button>
       </div>
     </Dialog>}
-    {panel === 'results' && <Dialog title={t(board?.kind==='cizgi'?'cizgiStories':'scores')} className="aftergame-results" onClose={() => setPanel(undefined)}>
-      {board && board.kind!=='cizgi' && <ScoreList board={board} room={room}/>}
-      {board?.kind==='cizgi'&&<CizgiStories board={board} room={room} player={player.id} action={action=>command({type:'game.action',roomId:room.id,version:board.version,actionId:crypto.randomUUID(),action})} command={command} busy={busy}/>}
+    {panel === 'results' && <Dialog title={t(chainResult?'cizgiStories':'scores')} className="aftergame-results" onClose={() => setPanel(undefined)}>
+      {board && !chainResult && <ScoreList board={board} room={room}/>}
+      {board?.kind==='cizgi'&&chainResult&&<CizgiStories board={board} room={room} player={player.id} action={action=>command({type:'game.action',roomId:room.id,version:board.version,actionId:crypto.randomUUID(),action})} command={command} busy={busy}/>}
       {board?.kind === 'okey' && <WinningRack board={board}/>}
       {board?.kind === 'goygoy' && <GoygoyResults board={board} room={room} command={command}/>}
       {board?.kind === 'okey' && board.drawCause === 'no_stock_progress' && <p>{t('stalledHand')}</p>}
@@ -817,9 +820,9 @@ export default function Table({ room, player, friends, requests, language, comma
       {!showAftergame && <header className="table-header">
         <div className="table-identity"><span className="table-game-label">
           {room.game === 'goygoy' && <img className="goygoy-label-icon" src="/art/goygoy-icon.svg" width="18" height="18" alt=""/>}
-          {t(room.game)} · {(uno || room.game==='cizgi' || room.game === 'goygoy' || room.game === 'kelime') && room.mode !== 'teams' ? t('lobbyCapacity', { count: room.players.length }) : t(room.mode)}
+          {t(board?.kind==='cizgi'&&board.scoreGame?'cizgiMode_score':room.game)} · {(uno || room.game==='cizgi' || room.game === 'goygoy' || room.game === 'kelime') && room.mode !== 'teams' ? t('lobbyCapacity', { count: room.players.length }) : t(room.mode)}
           {room.practice || room.casualRestart || room.game === 'goygoy' && room.players.some(seat => seat.bot) ? ' · ' + t('practice') : room.beginner ? ' · ' + t('beginnerTable') : ''}</span>
-          <h1 aria-live="polite" aria-atomic="true">{board?.kind==='cizgi'?t(`cizgiPhase_${board.phase}`):board?.kind === 'goygoy' ? t(board.rule === 'goygoy-3' && board.phase === 'selection' ? 'goygoyCaptionSelection' : board.rule === 'goygoy-3' && board.phase === 'voting' ? 'goygoyCaptionVoting' : board.rule === 'goygoy-2' && board.phase === 'voting' ? 'goygoyFavoritePhase' : `goygoyPhase_${board.phase}`) : presentingResult ? roomTitle(board?.result ?? board?.roundResult, room, t) : board
+          <h1 aria-live="polite" aria-atomic="true">{board?.kind==='cizgi'?t(board.scoreGame?`cizgiScore_${board.scoreGame.phase}`:`cizgiPhase_${board.phase}`):board?.kind === 'goygoy' ? t(board.rule === 'goygoy-3' && board.phase === 'selection' ? 'goygoyCaptionSelection' : board.rule === 'goygoy-3' && board.phase === 'voting' ? 'goygoyCaptionVoting' : board.rule === 'goygoy-2' && board.phase === 'voting' ? 'goygoyFavoritePhase' : `goygoyPhase_${board.phase}`) : presentingResult ? roomTitle(board?.result ?? board?.roundResult, room, t) : board
             ? t(board.roundResult ? 'gameOver' : board.turn === player.id ? 'yourTurn' : 'otherTurn', { name: currentTurn?.nickname ?? '' })
             : t('gameStarting')}</h1>
         </div>

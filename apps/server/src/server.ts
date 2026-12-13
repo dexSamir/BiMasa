@@ -1,5 +1,5 @@
 import {registerCizgiContent} from './cizgi-content';
-import {cizgi} from '../../../packages/game-cizgi/src/index';
+import {cizgiGame} from '../../../packages/game-cizgi/src/index';
 import {indexingAllowed,missingPage,publicMetadata,publicNavigation,registerPublicContent} from './public-content';
 import {releaseFeaturesFromEnv,type ReleaseFeatures} from './release-features';
 import {registerPublicProfileActions} from './public-profile-actions';
@@ -91,7 +91,7 @@ export async function createServer(options: ServerOptions) {
   const reviewCards = memeCatalog.filter(card => !published.has(card.id));
   const reviewById = new Map(reviewCards.map(card => [card.id, card]));
   const rooms: SocialRooms = new SocialRooms(store, now, options.grace,
-    {cizgi:measuredGame(cizgi),kelime: measuredGame(kelime), renk: measuredGame(renk), okey: measuredGame(okey), goygoy: measuredGame(options.goygoyGame ?? goygoy)}, options.turnMs, options.goygoyTiming);
+    {cizgi:measuredGame(cizgiGame),kelime: measuredGame(kelime), renk: measuredGame(renk), okey: measuredGame(okey), goygoy: measuredGame(options.goygoyGame ?? goygoy)}, options.turnMs, options.goygoyTiming);
   rooms.releaseFeatures=features;
   rooms.riskVerification = options.riskVerification === true;
   const requests = new Map<string, {count: number; expiry: number}>();

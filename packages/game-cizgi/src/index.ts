@@ -1,3 +1,5 @@
+import {cizgiScore, type CizgiScoreState} from './score';
+
 import {RuleError,type GameConfig,type GamePlugin} from '../../game-core/src/index';
 import type {CizgiChain,CizgiEntry,CizgiEntryView,CizgiView,CizgiDraft,GameAction} from '../../shared/src/index';
 import {drawingSchema} from './drawing';
@@ -70,3 +72,13 @@ function apply(state:CizgiState,player:string,action:GameAction):CizgiState {
  return cizgiSubmitted(next).length===state.players.length?advanceCizgi(next):next;
 }
 export const cizgi:GamePlugin<CizgiState,CizgiView>={ruleVersion:'cizgi-1',start,project,apply,next:state=>state,bot:()=>null,timeout:()=>null};
+
+export type ActiveCizgiState = CizgiState | CizgiScoreState;
+
+export const cizgiGame:GamePlugin<ActiveCizgiState,CizgiView> = {
+ ruleVersion:'cizgi-1',
+ start:(config,random)=>config.cizgiMode==='score'?cizgiScore.start(config,random):cizgi.start(config,random),
+ project:(state,player,version)=>state.rule==='cizgi-2'?cizgiScore.project(state,player,version):cizgi.project(state,player,version),
+ apply:(state,player,action,random)=>state.rule==='cizgi-2'?cizgiScore.apply(state,player,action,random):cizgi.apply(state,player,action,random),
+ next:state=>state, bot:()=>null, timeout:()=>null,
+};
