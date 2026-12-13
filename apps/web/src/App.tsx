@@ -3,10 +3,10 @@ import {motion, useReducedMotion} from 'motion/react'
 import {serverConfiguration} from './api'
 import {TeachingPreference} from './teaching-preference'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type MouseEvent, type FormEvent, type ReactNode } from 'react'
-import { ArrowRight, BookOpen, ChevronDown, CircleHelp, Ellipsis, Gamepad2, Globe2, LoaderCircle, Moon, Sun, UsersRound } from 'lucide-react'
+import { ArrowRight, ChevronDown, CircleHelp, Ellipsis, Gamepad2, Globe2, LoaderCircle, Moon, Rows2, Sun, UsersRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import {  goygoyCardsNeeded, goygoyMinPlayers, languages, type Command, type Friend, type GameId, type Profile, type QueueOptions, type PublicTable } from '@bimasa/shared'
-import { useBlocker, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import { ChallengeAccept } from './ChallengeAccept'
 import { Avatar } from './Avatar'
 import { GoogleMark } from './GoogleMark'
@@ -18,7 +18,8 @@ import {LiveTablePreference} from './LiveTablePreference'
 const LiveTableNotice=lazy(()=>import('./LiveTableNotice').then(module=>({default:module.LiveTableNotice})))
 import { FollowInbox, FollowToast, FollowingList } from './FollowNotifications'
 import { Landing, type PlayMethod } from './Landing'
-import { MobileNavigation } from './MobileNavigation'
+import { MobileNavigation, tablesDestination, type MainDestination } from './MobileNavigation'
+import { LanguageSelect, Navigation } from './ui/Reading'
 import { GameSetup, JoinForm, Queue, languageNames } from './Lobby'
 import { InstallSuggestion } from './InstallSuggestion'
 import { changeLanguage } from './i18n'
@@ -574,6 +575,8 @@ export function App() {
   const unreadTotal = Object.values(session?.unread ?? {}).reduce((sum, unread) => sum + unread, 0) + unreadFollows
   const friendsLabel = unreadTotal ? t(unreadFollows ? 'socialUnreadFriends' : 'dmUnreadFriends', { count:unreadTotal, friends:t('friends') }) : t('friends')
   const unreadBadge = unreadTotal > 0 && <span className="unread header-unread" aria-hidden="true">{unreadTotal > 99 ? '99+' : unreadTotal}</span>
+  const safetyNotice = modal?.kind === 'guidelines' || modal?.kind === 'privacy' ? modal.kind : undefined
+  const readingDialog = safetyNotice ? 'reading-dialog safety-dialog' : modal?.kind === 'rules' && !room ? 'reading-dialog rules-dialog' : undefined
   const modalTitle = modal?.kind === 'survey' ? 'surveyTitle' : modal?.kind === 'feedback' ? 'betaFeedback' : modal?.kind === 'age' ? 'adultTitle' : modal?.kind === 'rules' ? 'rules' : modal?.kind === 'guidelines' ? 'guidelines' : modal?.kind === 'chooser' ? 'chooseGame' : modal?.kind === 'setup' ? 'goTable' : modal?.kind === 'join' ? modal.directChallenge ? 'directChallengeTitle' : 'join' : modal?.kind === 'direct' ? 'directMessage' : modal?.kind === 'contact' ? 'profile' : modal?.kind
   function acceptFriendInvite() {
     if (!currentInvite) return
@@ -581,9 +584,11 @@ export function App() {
   }
 
   const roomActive = room && current
+  const activeDestination: MainDestination | undefined = socialOpen || friendsRoute ? 'friends'
+    : profileRoute || location.pathname.startsWith('/@') ? 'profile'
+    : primaryView === 'masalar' ? 'tables' : location.pathname === '/' ? 'games' : undefined
   const mainNav = mainSurface && <MobileNavigation
-    active={socialOpen || friendsRoute ? 'friends' : profileRoute || location.pathname.startsWith('/@') ? 'profile'
-      : primaryView === 'masalar' ? 'tables' : location.pathname === '/' ? 'games' : undefined}
+    active={activeDestination}
     unreadLabel={unreadTotal ? friendsLabel : undefined}
     openFriends={() => withGuest({kind:'friends'})} openProfile={() => withGuest({kind:'profile'})}/>
   const ownProfileForm = current && <ProfileForm profile={current} error={errorMessage} busy={busy} wakeSetting={wakeSetting}
@@ -593,10 +598,6 @@ export function App() {
   }}/></Suspense>
   const themeToggle = <button type="button" className="icon-button theme-button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={t(theme === 'dark' ? 'light' : 'dark')} title={t(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={19}/> : <Moon size={19}/>}</button>
   const friendsToggle = <button type="button" className="icon-button mobile-social-trigger" aria-label={friendsLabel} title={friendsLabel} onClick={() => withGuest({kind:'friends'})}><UsersRound size={19}/>{unreadBadge}</button>
-  function chooseLanguage(value: string) {
-    const choice = languages.find(candidate => candidate === value)
-    if (choice) changeLanguage(choice)
-  }
   const goygoyAvailable = goygoyDeckSize === null ? undefined : goygoyDeckSize >= goygoyCardsNeeded(goygoyMinPlayers, 'quick')
   const canEvaluateTable = betaFeedback && room?.status === 'aftergame' && (room.board?.result?.reason === 'finish' || room.board?.result?.reason === 'draw') && !room.practice && !room.casualRestart && surveySent !== `${room.id}:${room.board?.version}`
   return (
@@ -605,15 +606,24 @@ export function App() {
       <header className={`site-header${playing ? " site-header-in-match" : ""}`}>
         <div className="header-content">
           <a href="/" className="brand" aria-label={`BiMasa · ${t('home')}`} onClick={onHomeLink}><img src="/art/mark.svg" alt="" width="37" height="37"/><span>BiMasa</span></a>
-          <nav className="site-nav" aria-label={t('rooms')}>
-            {!room && !session?.queue && <button className={`nav-link ${!profileRoute && !friendsRoute ? 'active' : ''}`} onClick={goToGames}><Gamepad2 size={17}/>{t('games')}</button>}
-            <button className="nav-link" aria-label={friendsLabel} onClick={() => withGuest({ kind: 'friends' })}><UsersRound size={17}/>{t('friends')}{unreadBadge}</button>
+          <Navigation className="site-nav" label={t('mainNavigation')}>
+            {!room && !session?.queue && <button type="button" className="nav-link" aria-current={activeDestination === 'games' ? 'page' : undefined} onClick={goToGames}><Gamepad2 size={17}/>{t('games')}</button>}
+            {mainSurface && <Link className="nav-link" to={tablesDestination} aria-current={activeDestination === 'tables' ? 'page' : undefined}><Rows2 size={17}/>{t('discoveryTablesTab')}</Link>}
+            <button type="button" className="nav-link" aria-label={friendsLabel} aria-current={activeDestination === 'friends' ? 'page' : undefined} onClick={() => withGuest({ kind: 'friends' })}><UsersRound size={17}/>{t('friends')}{unreadBadge}</button>
             <button className="nav-link" onClick={() => show({ kind: 'rules' })}><CircleHelp size={17}/>{t('how')}</button>
-          </nav>
+          </Navigation>
           <div className="header-actions">
             {count !== null && <span className="presence" role="status"><i />{t('presence', { count })}</span>}
-            <label className="language-control"><Globe2 size={18}/><select value={language} aria-label={t('language')} onChange={event => chooseLanguage(event.currentTarget.value)}>{languages.map((option) => <option key={option} value={option}>{languageNames[option]}</option>)}</select><ChevronDown size={12}/></label>
-            {themeToggle}
+            <div className="reading-preferences">
+              <label className="language-control">
+                <Globe2 size={16} aria-hidden="true"/>
+                <span className="language-code" aria-hidden="true">{language.toUpperCase()}</span>
+                <span className="language-name" aria-hidden="true">{languageNames[language]}</span>
+                <LanguageSelect label={t('language')} value={language} languages={languages} names={languageNames} onChange={changeLanguage}/>
+                <ChevronDown size={13} aria-hidden="true"/>
+              </label>
+              {themeToggle}
+            </div>
             {friendsToggle}
             <button type="button" className="profile-button" onClick={() => withGuest({ kind: 'profile' })} aria-label={`${current?.nickname ?? t('guest')} · ${t('profile')}`} title={t('profile')}><Avatar size={34} animal={current?.avatar ?? 'fox'} appearance={current?.avatarStyle}/><span>{current?.nickname ?? t('guest')}</span><ChevronDown size={13}/></button>
           </div>
@@ -676,7 +686,7 @@ export function App() {
                 show({ kind: 'setup', method, game: options.game })
               })()
             }}/>
-          : location.pathname.startsWith('/@') ? <Suspense fallback={<p role="status">{t('loading')}</p>}><PublicProfile username={location.pathname.slice(2)}/></Suspense>
+          : location.pathname.startsWith('/@') ? <Suspense fallback={<p role="status">{t('loading')}</p>}><PublicProfile key={location.pathname} username={location.pathname.slice(2)}/></Suspense>
           : location.pathname === '/gunun-7si' ? <Suspense fallback={<p role="status">{t('loading')}</p>}><DailyKelime profile={current} signIn={()=>withGuest({kind:'daily'})}/></Suspense>
           : profileRoute ? <main id="main" className="site-main full-profile-page">
             {loading ? <p role="status">{t('loading')}</p> : !current
@@ -702,11 +712,13 @@ export function App() {
       </aside>}
       <InstallSuggestion engaged={finished} available={!loading && !modal && (room?.status === 'aftergame' || (!room && location.pathname !== '/masa')) && !session?.queue}/>
       {!playing && <footer className="site-footer">
-        {betaFeedback && current && <button className="quiet-button" onClick={() => { setFeedbackSent(false); show({ kind: 'feedback' }) }}>{t('betaFeedback')}</button>}
-        <a href="/" onClick={onHomeLink}>BiMasa</a>
-        <button className="quiet-button" onClick={() => show({ kind: 'rules' })}><BookOpen size={15}/>{t('rules')}</button>
-        <button className="quiet-button" onClick={() => show({ kind: 'guidelines' })}>{t('guidelines')}</button>
-        <button className="quiet-button" onClick={() => show({ kind: 'privacy' })}>{t('betaPrivacy')}</button>
+        <a href="/" onClick={onHomeLink}><img src="/art/mark.svg" width="26" height="26" alt=""/>BiMasa</a>
+        <div className="information-actions">
+          {betaFeedback && current && <button className="quiet-button" onClick={() => { setFeedbackSent(false); show({ kind: 'feedback' }) }}>{t('betaFeedback')}</button>}
+          <button className="quiet-button" onClick={() => show({ kind: 'rules' })}>{t('rules')}</button>
+          <button className="quiet-button" onClick={() => show({ kind: 'guidelines' })}>{t('guidelines')}</button>
+          <button className="quiet-button" onClick={() => show({ kind: 'privacy' })}>{t('betaPrivacy')}</button>
+        </div>
       </footer>}
 
       {confirmingLeave && <Dialog title={t(room?.practice ? 'leavePracticeTitle' : 'leaveMatchTitle')}
@@ -719,8 +731,8 @@ export function App() {
         </div>
       </Dialog>}
       {!socialOpen && mainNav}
-      {!confirmingLeave && modal && modalTitle && <Dialog key={socialOpen ? 'social' : modal.kind} className={socialOpen ? 'social-workspace' + (modal.kind === 'direct' ? ' social-active-thread' : '') : modal.kind === 'setup' ? 'matchmaking-dialog' : modal.kind === 'contact' || modal.kind === 'profile' ? 'player-preview' : undefined} animated={modal.kind === 'setup' || modal.kind === 'profile'} accessibleLabel={modal.kind === 'direct' ? t('directMessage') : undefined} title={t(socialOpen ? 'friends' : modalTitle === 'privacy' ? 'betaPrivacy' : modalTitle)}
-        headingIcon={socialOpen && <UsersRound size={25}/>}
+      {!confirmingLeave && modal && modalTitle && <Dialog key={socialOpen ? 'social' : modal.kind} className={readingDialog ?? (socialOpen ? 'social-workspace' + (modal.kind === 'direct' ? ' social-active-thread' : '') : modal.kind === 'setup' ? 'matchmaking-dialog' : modal.kind === 'contact' || modal.kind === 'profile' ? 'player-preview' : undefined)} animated={modal.kind === 'setup' || modal.kind === 'profile'} accessibleLabel={modal.kind === 'direct' ? t('directMessage') : undefined} title={t(socialOpen ? 'friends' : modalTitle === 'privacy' ? 'betaPrivacy' : modalTitle)}
+        headingIcon={safetyNotice ? <img src="/art/community-post.svg" width="80" height="56" alt=""/> : socialOpen && <UsersRound size={25}/>}
         headingContent={socialOpen && <>
           <span className="social-header-tagline">{t('discoveryFriendsText')}</span>
           <img className="social-header-art" src="/art/workspace-friends.webp" width="140" height="80" alt=""/>
@@ -731,9 +743,9 @@ export function App() {
         else show(null)
       }}>
         {modal.kind === 'tableSettings' && <div className="form-stack">
-          <label className="field"><span>{t('language')}</span><select value={language} onChange={event => chooseLanguage(event.currentTarget.value)}>
-            {languages.map(option => <option key={option} value={option}>{languageNames[option]}</option>)}
-          </select></label>
+          <label className="field"><span>{t('language')}</span>
+            <LanguageSelect label={t('language')} value={language} languages={languages} names={languageNames} onChange={changeLanguage}/>
+          </label>
           {themeToggle}
           {wakeSetting}
           <TeachingPreference/>
@@ -842,10 +854,7 @@ export function App() {
           </section>
         </div>}
         {socialOpen && mainNav}
-        {modal.kind === 'guidelines' && <Guidelines />}
-        {modal.kind === 'privacy' && <div className="form-stack">
-          <p>{t('betaPrivacySessions')}</p><p>{t('betaPrivacyChat')}</p><p>{t('betaPrivacyEvidence')}</p>
-        </div>}
+        {safetyNotice && <SafetyNotice kind={safetyNotice} />}
         {modal.kind === 'rules' && <div className="form-stack rules-copy">{gameIds.map(game =>
           <section key={game}><img src={`/art/${game}.svg`} width="54" height="40" alt=""/>
             <div><h3>{t(game)}</h3><p>{t(`${game}Rules`)}</p>{game==='renk' && <p>{t(room?.game==='renk' && room.board?.kind==='renk' && !room.board.stacking ? 'stackingOff' : 'stackingDescription')}</p>}{game==='okey' && <p>{t(room?.game==='okey' && room.board?.kind==='okey' && !room.board.circularSequences ? 'circularTraditional' : 'circularDescription')}</p>}</div></section>)}</div>}
@@ -855,7 +864,31 @@ export function App() {
   )
 }
 
+const safetyTopics = {
+  guidelines: [
+    ['respectTitle', 'guideRespect'],
+    ['personalDetailsTitle', 'guidePrivate'],
+    ['reportTitle', 'guideReport'],
+  ],
+  privacy: [
+    ['sessionsTitle', 'betaPrivacySessions'],
+    ['retentionTitle', 'betaPrivacyChat'],
+    ['reviewTitle', 'betaPrivacyEvidence'],
+  ],
+} as const
+
+function SafetyNotice({ kind }: { kind: keyof typeof safetyTopics }) {
+  const { t } = useTranslation()
+  return <div className="safety-notice">
+    {safetyTopics[kind].map(([title, body], index) => <section key={body}>
+      <span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+      <h3>{t(title)}</h3>
+      <p>{t(body)}</p>
+    </section>)}
+  </div>
+}
+
 function Guidelines() {
   const { t } = useTranslation()
-  return <ul className="guidelines">{(['guideRespect', 'guidePrivate', 'guideReport'] as const).map((key) => <li key={key}>{t(key)}</li>)}</ul>
+  return <ul className="guidelines">{safetyTopics.guidelines.map(([, key]) => <li key={key}>{t(key)}</li>)}</ul>
 }

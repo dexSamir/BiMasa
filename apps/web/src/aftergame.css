@@ -174,35 +174,45 @@ button.aftergame-participant:hover { background: var(--panel); }
 .challenge-invite-options>div { display:grid; max-width:160px; }
 .challenge-invite-options .quiet-button { min-height:44px; text-align:start; font-size:12px; }
 
-/* Results and conversation share a workspace; expansion never replaces chat. */
-.room-layout.aftergame-layout { width:100%; max-width:1480px; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:24px; align-items:stretch; }
-.aftergame-layout .game-board { min-width:0; background:var(--surface); border:1px solid var(--border); border-radius:24px; overflow:hidden; }
-.aftergame-layout .aftergame { display:flex; flex-direction:column; gap:20px; padding:24px; }
-.result-celebration { position:relative; display:flex; align-items:center; flex-direction:column; text-align:center; padding:6px 0 24px; overflow:hidden; min-height:300px; }
-.result-game-label { display:inline-flex; gap:8px; align-items:center; border:1px solid var(--border); border-radius:24px; padding:8px 16px; font-size:13px; }
-.result-game-label svg { width:19px; }
-.result-celebration h2 { font-size:clamp(34px,4.5vw,66px); letter-spacing:-.045em; line-height:1.1; margin:20px 0 12px; }
-.result-celebration > p { font-size:20px; font-weight:700; z-index:1; }
-.result-game-art { position:absolute; width:100%; height:220px; object-fit:contain; bottom:-45px; opacity:.2; pointer-events:none; }
-.result-winners { display:flex; flex-wrap:wrap; justify-content:center; gap:24px; margin-top:26px; z-index:1; }
-.result-winner { display:flex; align-items:center; flex-direction:column; gap:8px; }
-.result-winner > svg { color:#e6ba59; transform:rotate(-12deg); }
-.result-winner > .avatar { border:3px solid #d1ac58; box-shadow:0 8px 20px #0002; }
-.result-winner > strong { font-size:24px; }
-.result-winner > span:not(.avatar) { background:var(--panel); padding:4px 15px; border-radius:20px; font-weight:750; }
-.result-summary { padding:18px; border:1px solid var(--border); border-radius:20px; background:var(--bg); }
-.result-summary h3 { display:flex; align-items:center; gap:10px; font-size:20px; }
-.result-summary > div { display:flex; gap:20px; padding-top:20px; }
-.result-summary > div > span { flex:1; display:grid; justify-items:center; gap:5px; font-size:13px; border-inline-end:1px solid var(--border); }
+/* Results and conversation share the table, with the seal above the standings. */
+.room-layout.aftergame-layout { width:100%; max-width:78rem; grid-template-columns:minmax(19rem,34%) minmax(0,1fr); gap:clamp(1rem,2vw,2rem); align-items:start; }
+.aftergame-layout .game-board { min-width:0; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; }
+.aftergame-layout .aftergame { display:flex; flex-direction:column; gap:var(--space-4); padding:var(--space-4); }
+.result-celebration { display:grid; gap:var(--space-2); }
+.result-seal {
+  position:relative; display:grid; justify-items:center; text-align:center; gap:var(--space-2);
+  padding:var(--space-8) var(--space-4); background:var(--forest-ink); color:var(--paper); border-radius:var(--radius);
+}
+.result-seal::after { content:""; position:absolute; inset:12px; border:1px solid #fdcf8154; border-radius:9px; pointer-events:none; }
+.result-game-label { display:inline-flex; align-items:center; gap:var(--space-2); color:var(--tabletop-gold); font:italic 1.0625rem/1.25 var(--display); }
+.result-game-label svg { width:1rem; }
+.result-seal h1 { font:500 clamp(1.8rem,2.8vw,2.6rem)/1.08 var(--display); letter-spacing:-.04em; overflow-wrap:anywhere; }
+.result-seal h1 em { font-style:italic; color:var(--tabletop-gold); }
+.result-seal > p { font:var(--metadata); overflow-wrap:anywhere; }
+.result-game-art { width:clamp(8rem,22vh,15rem); max-width:75%; height:clamp(5rem,14vh,10rem); object-fit:contain; }
+.result-winners { display:grid; }
+.result-winner { display:flex; align-items:center; gap:var(--space-2); padding:var(--space-2); min-height:3.25rem; overflow-wrap:anywhere; }
+.result-winner + .result-winner { border-block-start:1px solid var(--border); }
+.result-winner > svg { color:var(--warning); flex:none; }
+.result-winner > span:not(.avatar) { margin-inline-start:auto; font:var(--game-number); }
+.result-summary { display:grid; gap:var(--space-2); padding:var(--space-1) var(--space-2); }
+.result-summary h2 { font:var(--section-title); letter-spacing:-.035em; }
+.result-summary > div { display:flex; gap:var(--space-2); }
+.result-summary > div > span { flex:1; min-width:0; display:grid; align-content:start; justify-items:center; gap:var(--space-1); padding:var(--space-2); border-inline-end:1px solid var(--border); font:var(--metadata); text-align:center; overflow-wrap:anywhere; }
 .result-summary > div > span:last-child { border:0; }
-.result-summary strong { font-size:16px; }
+.result-summary > div svg { width:16px; color:var(--accent); }
+.result-summary > div strong { font:var(--game-number); font-size:1.0625rem; }
+.result-summary .score-list { display:grid; gap:0; }
+.result-summary .score-list li { border:0; border-block-start:1px solid var(--border); border-radius:0; background:none; min-height:3.25rem; }
+.result-summary .score-list span { min-width:0; overflow-wrap:anywhere; }
+.result-summary .score-list strong { font:var(--game-number); }
 .aftergame-layout .aftergame-top { flex-direction:column; align-items:stretch; border:0; background:transparent; padding:0; gap:16px; }
 .aftergame-layout .aftergame-result { flex:none; }
 .aftergame-layout:not(.lounge-expanded) .aftergame-result { display:none; }
 .aftergame-layout .aftergame-actions { display:flex; flex-wrap:wrap; gap:8px; }
 .aftergame-layout .aftergame-actions > .button { background:var(--accent); color:var(--on-accent); flex:1; }
 .aftergame-layout .aftergame-actions > .quiet-button,.aftergame-layout .aftergame-leave { border:1px solid var(--border); border-radius:14px; padding:10px 12px; }
-.aftergame-layout .room-chat.aftergame-chat { border:1px solid var(--border); background:var(--surface); border-radius:24px; padding:22px; box-shadow:none; display:flex; flex-direction:column; gap:12px; min-width:0; max-height:850px; }
+.aftergame-layout .room-chat.aftergame-chat { border:1px solid var(--border); background:var(--surface); border-radius:24px; padding:22px; box-shadow:none; display:flex; flex-direction:column; gap:12px; min-width:0; height:clamp(31rem,72dvh,52rem); max-height:52rem; }
 .aftergame-chat .chat-heading { padding-bottom:15px; border-bottom:1px solid var(--border); }
 .aftergame-chat .chat-heading h2 { font-size:23px; letter-spacing:-.035em; }
 .aftergame-layout .aftergame-chat .aftergame-participants { padding:0; margin-inline-start:auto; }
@@ -210,12 +220,8 @@ button.aftergame-participant:hover { background: var(--panel); }
 .lounge-expand { font-size:12px; min-height:44px; display:flex; align-items:center; gap:7px; }
 .aftergame-chat .chat-state { flex:1; min-height:0; display:flex; flex-direction:column; }
 .aftergame-chat .modern-conversation { flex:1; display:flex; flex-direction:column; min-height:0; }
-.aftergame-layout .room-chat.aftergame-chat .chat-log { background:transparent; flex:1; min-height:300px; max-height:none; padding:15px 5px; }
-.aftergame-chat .modern-conversation .chat-message.mine { background:var(--accent); color:var(--on-accent); border-radius:18px 18px 4px 18px; }
-.aftergame-chat .mine .message-time { color:var(--chat-out-text,var(--on-accent)); }
-.aftergame-chat .modern-conversation .chat-message { border-radius:18px 18px 18px 4px; }
-.aftergame-chat .composer { padding-top:12px; border-top:1px solid var(--border); }
-.room-layout.aftergame-layout.lounge-expanded { grid-template-columns:minmax(0,1fr); }
+.aftergame-layout .room-chat.aftergame-chat .chat-log { flex:1; min-height:0; max-height:none; padding:var(--space-4); }
+.room-layout.aftergame-layout.lounge-expanded { grid-template-columns:minmax(0,1fr); max-width:58rem; }
 .lounge-expanded .result-celebration,.lounge-expanded .result-summary,.lounge-expanded .aftergame-result-link { display:none; }
 .lounge-expanded .aftergame { padding:16px 20px; }
 .lounge-expanded .aftergame-top { flex-direction:row; align-items:center; flex-wrap:wrap; }
@@ -225,13 +231,7 @@ button.aftergame-participant:hover { background: var(--panel); }
  .room-layout.aftergame-layout { grid-template-columns:minmax(0,1fr); gap:16px; }
  .aftergame-layout .aftergame { padding:18px; gap:16px; }
  .aftergame-layout .room-chat.aftergame-chat { position:static; max-height:none; padding:16px; }
- .aftergame-layout .room-chat.aftergame-chat .chat-log { min-height:250px; max-height:430px; }
- .result-celebration { min-height:250px; padding-bottom:12px; }
- .result-celebration h2 { font-size:42px; }
- .result-summary { padding:15px; }
- .result-summary h3 { font-size:18px; }
- .result-winner > .avatar { width:88px; height:88px; }
- .result-winner > strong { font-size:21px; }
+ .aftergame-layout .room-chat.aftergame-chat .chat-log { max-height:none; }
  .aftergame-chat .chat-heading { display:flex; }
  .aftergame-chat .chat-heading h2 { font-size:21px; }
  .aftergame-chat .chat-heading-actions { width:100%; justify-content:space-between; }
@@ -242,18 +242,22 @@ button.aftergame-participant:hover { background: var(--panel); }
  .lounge-expanded .aftergame-actions { gap:4px; }
  .lounge-expanded .aftergame-actions .button,.lounge-expanded .aftergame-actions .quiet-button { font-size:11px; padding:7px; }
  .lounge-expanded .aftergame { padding:10px; }
- .lounge-expanded .room-chat.aftergame-chat { height:calc(var(--lounge-viewport,100dvh) - 220px - env(safe-area-inset-bottom)); min-height:250px; }
  .lounge-expanded .room-chat.aftergame-chat .chat-log { min-height:0; max-height:none; }
- .lounge-expanded .aftergame-chat .aftergame-participants { display:none; }
 }
 .room-layout.aftergame-layout:not(:has(.aftergame-chat)) { grid-template-columns:minmax(0,1fr); max-width:900px; }
 @media(max-width:900px) {
- .room-layout.aftergame-layout.lounge-expanded { position:fixed; inset:0; z-index:20; width:100%; height:var(--lounge-viewport,100dvh); padding:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom)); display:flex; flex-direction:column; background:var(--bg); overflow:hidden; margin:0; }
+ .room-layout.aftergame-layout.lounge-expanded { position:fixed; inset:var(--lounge-offset,0px) 0 auto; z-index:20; width:100%; height:var(--lounge-viewport,100dvh); padding:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom)); display:flex; flex-direction:column; background:var(--bg); overflow:hidden; margin:0; }
  .lounge-expanded > .game-board { flex:none; }
  .lounge-expanded .room-chat.aftergame-chat { flex:1; height:auto; min-height:0; }
 }
-.result-celebration h2 { font-weight:800; }
-.result-celebration h2 em { font-family:Georgia,serif; font-weight:400; color:var(--accent); }
+@media (max-width: 900px) {
+  .room-layout.aftergame-layout[data-lounge-compact] { gap: var(--space-2); }
+  [data-lounge-compact] .room-chat.aftergame-chat { padding: var(--space-2); gap: var(--space-1); }
+  [data-lounge-compact] .aftergame-chat .chat-heading { padding-block-end: var(--space-1); }
+  [data-lounge-compact] .aftergame-chat .chat-heading-actions { width: auto; margin-inline-start: auto; }
+  [data-lounge-compact] .room-chat.aftergame-chat .chat-log { padding-block: var(--space-1); }
+  [data-lounge-compact] .aftergame-chat .aftergame-quick-messages { flex-wrap: nowrap; overflow-x: auto; }
+}
 @media(max-width:599px) {
  .aftergame-system .challenge-card[data-invitation] .challenge-heading h2 { font-size:13px; overflow-wrap:normal; word-break:normal; }
  .aftergame-system .challenge-invitation-actions > .button { font-size:11px; padding-inline:8px; }

@@ -46,7 +46,7 @@
 @media(max-width:760px){
  .cizgi-workspace{padding:12px}.cizgi-workspace .cizgi-phase-heading>div:first-child{display:grid;gap:4px}.cizgi-countdown{min-width:78px}.cizgi-toolbar{display:grid;grid-template-columns:1fr;gap:5px;padding-top:10px}.cizgi-tool-group{justify-content:space-between;gap:2px}.cizgi-history{padding-left:0;padding-top:5px;border-left:0;border-top:1px solid var(--border)}.cizgi-brush-trigger{flex:1;justify-content:flex-start;margin-right:14px}.cizgi-toolbar .cizgi-tool{min-width:44px;min-height:44px}.cizgi-personal-state{font-size:11px}.cizgi-workspace .cizgi-count{margin-bottom:10px}.cizgi-workspace .cizgi-submit{margin-top:12px}.cizgi-source blockquote{font-size:16px;padding:12px 44px 12px 12px}.cizgi-chain-owner{padding:6px;min-width:46px}.cizgi-chain-owner span{display:none}.cizgi-chain-owner small{position:absolute;bottom:0;right:0;padding:1px 4px;border-radius:6px;background:var(--surface)}.cizgi-story-controls .button>span{display:none}.cizgi-story-controls .button{padding:10px 14px}.cizgi-story-controls .button svg{width:20px}.cizgi-compare-pair{grid-template-columns:1fr;gap:12px}.cizgi-compare-pair>svg{rotate:90deg;margin:auto}.cizgi-custom{font-size:14px}.cizgi-story-overview li{padding-left:25px}
 }
-@media(max-height:500px) and (orientation:landscape){.cizgi-workspace .cizgi-players,.cizgi-workspace .cizgi-count{display:none}.cizgi-workspace .cizgi-toolbar{display:flex;gap:5px}.cizgi-brush-trigger{margin-right:3px}.cizgi-history{border:0;padding:0}.cizgi-canvas-frame{max-width:640px;margin-inline:auto}.cizgi-tool-popover{max-height:85dvh}}
+@media(max-height:500px) and (orientation:landscape){.cizgi-workspace .cizgi-toolbar{display:flex;gap:5px}.cizgi-brush-trigger{margin-right:3px}.cizgi-history{border:0;padding:0}.cizgi-canvas-frame{max-width:640px;margin-inline:auto}.cizgi-tool-popover{max-height:85dvh}}
 @media(prefers-reduced-motion:reduce){.cizgi-tool,.cizgi-countdown{transition:none}}
 .cizgi-drawing-area{container-type:inline-size}
 @container(max-width:650px){.cizgi-toolbar{display:grid;grid-template-columns:1fr;gap:5px}.cizgi-tool-group{justify-content:space-between}.cizgi-history{border-left:0;border-top:1px solid var(--border);padding:5px 0 0}.cizgi-brush-trigger{flex:1;margin-right:14px}}
@@ -58,3 +58,35 @@
 }
 .cizgi-save-status { color: var(--muted); font-size: .8rem; line-height: 1.5; margin: 8px 0; }
 .cizgi-autosave-notice { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid var(--border); background: var(--panel); color: var(--accent); border-radius: 12px; font-size: .85rem; }
+
+.cizgi-board { --cizgi-paper: var(--drawing-paper); --cizgi-plum: var(--accent); border-radius: var(--radius); }
+.cizgi-workspace, .cizgi-stories { max-width: 60rem; margin-inline: auto; background: var(--surface); }
+.cizgi-phase-heading h2 { font: var(--section-title); letter-spacing: -.04em; }
+.cizgi-phase-heading small { font: var(--metadata); color: var(--clay); }
+.cizgi-source blockquote, .cizgi-story-card blockquote { font-family: var(--display); font-weight: 500; }
+.cizgi-source blockquote { background: var(--drawing-paper); border-color: var(--tabletop-wood); }
+.cizgi-canvas-frame {
+  padding: clamp(.5rem, 2vw, 1.5rem); background: var(--drawing-paper);
+  border-radius: var(--radius-control); box-shadow: 0 3px #d1b998;
+}
+.cizgi-toolbar { padding-block-start: var(--space-4); }
+.cizgi-tool[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cizgi-timeline [aria-current=step] span { color: var(--on-accent); }
+.cizgi-players li span { display: inline; }
+.cizgi-players li { flex: none; }
+.cizgi-stories { container-type: inline-size; }
+.cizgi-story-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+.cizgi-story-overview li { padding-inline-start: 0; }
+.cizgi-story-overview .cizgi-overview-step {
+  position: relative; inset: auto; margin-block-end: var(--space-1);
+  color: var(--muted); border: 0; font: italic 1.125rem var(--display);
+}
+.cizgi-story-card { background: var(--surface); border-radius: var(--radius); }
+.cizgi-story-overview .cizgi-entry-author { flex-wrap: wrap; gap: var(--space-1); }
+.cizgi-story-overview .cizgi-entry-author strong { min-width: 0; overflow-wrap: anywhere; }
+.cizgi-chain-owner span { display: inline; }
+.cizgi-chain-owner { padding-inline: var(--space-2); }
+.cizgi-chain-owner small { position: static; }
+@container (max-width: 44rem) {
+  .cizgi-story-overview { grid-template-columns: minmax(0, 1fr); }
+}

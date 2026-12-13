@@ -68,8 +68,8 @@ function ProfileIdentity({ profile, tone, banner, badge, status, edit }: {
 }) {
   const { t } = useTranslation(),reduced=useReducedMotion()
   return <motion.header className="profile-identity" data-tone={tone ?? 'forest'} data-banner={banner??'linen'} initial={reduced?false:{opacity:0}} animate={{opacity:1}} transition={{duration:.16}}>
-    <div className="profile-banner" aria-hidden="true"><span>BiMasa</span><i/><i/><i/></div>
-    <div className="profile-identity-row"><span className="profile-portrait"><Avatar animal={profile.avatar} appearance={profile.avatarStyle} size={64} square/></span>
+    <div className="profile-banner" aria-hidden="true"><img src="/art/workspace-profile.webp" width="168" height="90" alt=""/></div>
+    <div className="profile-identity-row"><span className="profile-portrait"><Avatar animal={profile.avatar} appearance={profile.avatarStyle} size={64}/></span>
       <div className="profile-identity-label"><strong>{profile.nickname}</strong>
         {profile.username&&<small className="profile-handle">@{profile.username}</small>}
         {status && <small className="profile-presence">{status}</small>}
@@ -461,8 +461,10 @@ function FullProfile({player,owner=false,actions,privacy,extras,state}:{
   const publicBadges=owner || details || statistics
   return <motion.article className="full-profile" initial={reduce ? false : {opacity:0,y:5}} animate={{opacity:1,y:0}} transition={{duration:.18}}>
     <header className="full-profile-hero" data-tone={details?.tone ?? 'forest'} data-banner={details?.banner ?? 'linen'}>
-      <img className="full-profile-art" src="/art/workspace-profile.webp" width="700" height="460" alt=""/>
-      <span className="full-profile-portrait"><Avatar animal={player.avatar} appearance={player.avatarStyle} size={104}/></span>
+      <div className="full-profile-cover">
+        <img className="full-profile-art" src="/art/workspace-profile.webp" width="320" height="176" alt=""/>
+        <span className="full-profile-portrait"><Avatar animal={player.avatar} appearance={player.avatarStyle} size={104}/></span>
+      </div>
       <div className="full-profile-identity">
         {details?.badge && <span className="profile-achievement"><Medal size={16}/>{t(`profileBadge_${details.badge}`)}</span>}
         <h1>{player.nickname}</h1>
@@ -483,7 +485,7 @@ function FullProfile({player,owner=false,actions,privacy,extras,state}:{
             {details?.playStyle && <p>{t(`playStyle_${details.playStyle}`)}</p>}
           </div></section>
           <section><Gamepad2 aria-hidden="true"/><div><h2>{t('profileFavorites')}</h2>
-            {details?.favorites.length ? <ul>{details.favorites.map(game=><li key={game}>{t(game)}{!portfolio.includes(game) && ` · ${t('profileArchivedGame')}`}</li>)}</ul>
+            {details?.favorites.length ? <ul className="full-profile-favorites">{details.favorites.map(game=><li key={game}><img src={workspaceGameArt[game]} width="58" height="39" loading="lazy" alt=""/><span>{t(game)}{!portfolio.includes(game) && ` · ${t('profileArchivedGame')}`}</span></li>)}</ul>
               : <p>{t('profileNoDetails')}</p>}</div></section>
         </>}
       </div>}

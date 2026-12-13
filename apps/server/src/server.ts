@@ -1,6 +1,6 @@
 import {registerCizgiContent} from './cizgi-content';
 import {cizgi} from '../../../packages/game-cizgi/src/index';
-import {indexingAllowed,publicMetadata,publicNavigation,registerPublicContent} from './public-content';
+import {indexingAllowed,missingPage,publicMetadata,publicNavigation,registerPublicContent} from './public-content';
 import {releaseFeaturesFromEnv,type ReleaseFeatures} from './release-features';
 import {registerPublicProfileActions} from './public-profile-actions';
 import {randomInt, randomUUID} from 'node:crypto';
@@ -1005,7 +1005,7 @@ export async function createServer(options: ServerOptions) {
     app.get('/index.html',async(_request,reply)=>reply.redirect('/',301));
     app.get('/',async(_request,reply)=>{
       const html=publicMetadata(await readFile(resolve(root,'index.html'),'utf8'),origin);
-      return reply.header('Cache-Control','no-cache').type('text/html').send(html.replace('</body>',`<footer class="public-guide-links"><nav aria-label="Oyun rehberleri">${publicNavigation(features)}</nav></footer></body>`));
+      return reply.header('Cache-Control','no-cache').type('text/html').send(html.replace('</body>',`${publicNavigation(features)}</body>`));
     });
     app.get('/@:username',async(request,reply)=>{
       return serialize(async()=>{
@@ -1031,6 +1031,12 @@ export async function createServer(options: ServerOptions) {
     app.setNotFoundHandler((request, reply) => {
       if (request.method === 'GET' && request.headers.accept?.includes('text/html') && !request.url.startsWith('/api/') && !request.url.startsWith('/assets/') && !request.url.startsWith('/goygoy/') && ['/masa','/gunun-7si'].includes(request.url.split('?')[0]!)) {
         return reply.header('Cache-Control', 'no-cache').sendFile('index.html', {cacheControl: false});
+      }
+      if (request.method === 'GET' && request.headers.accept?.includes('text/html') &&
+          !/^\/(api|assets|goygoy|socket\.io)(?:[/?]|$)/.test(request.url)) {
+        return reply.code(404).type('text/html').header('Cache-Control', 'no-store')
+          .header('X-Robots-Tag', 'noindex, nofollow').header('Vary', 'Accept, Accept-Language')
+          .send(missingPage(request.headers['accept-language']));
       }
       return reply.code(404).send({error: 'not_found'});
     });

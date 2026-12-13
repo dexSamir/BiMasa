@@ -129,7 +129,7 @@ export function MessageInteraction({ children, onReply, onReact, onReport, conne
     onPointerLeave={event => { cancelHold(); article.onPointerLeave?.(event) }}
     onContextMenu={event => { if (openedByHold.current && open) event.preventDefault() }}>
     {children}
-    <div className="message-hover-tools" role="group" aria-label={t('messageActions')}>
+    <div className="message-hover-tools bm-hover-controls" role="group" aria-label={t('messageActions')}>
       <button type="button" className="icon-button" title={t('reply')} aria-label={t('reply')} onClick={onReply}><Reply size={16}/></button>
       <button ref={reactButton} type="button" className="icon-button" title={t('react')} aria-label={t('react')} aria-expanded={open} aria-controls={open ? pickerId : undefined} aria-haspopup="dialog" onClick={show}><Smile size={16}/></button>
     </div>

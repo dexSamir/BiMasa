@@ -83,8 +83,9 @@ function RoundMemes({entries, situation, room, open, favorites, winners}: {
       const best = winners ? winners.includes(entry.owner) : entry.qualified && entry.score === highestQualified && entry.score > 0
       return <motion.li key={entry.id} data-best={best || undefined}
         initial={{opacity:0, y:reducedMotion ? 0 : 8}} animate={{opacity:1, y:0}} transition={{duration:.2}}>
-        <button type="button" className="goygoy-meme" onClick={() => open({meme:entry.meme,situation})}>
-          <MemeArt meme={entry.meme}/><span className="sr-only">{entry.meme.caption[language] ?? entry.meme.caption.tr}</span>
+        <button type="button" className="goygoy-meme" aria-label={entry.meme.caption[language] ?? entry.meme.caption.tr} onClick={() => open({meme:entry.meme,situation})}>
+          <MemeArt meme={entry.meme}/>
+          {!entry.meme.originalCaption && <strong>{entry.meme.caption[language] ?? entry.meme.caption.tr}</strong>}
         </button>
         <div className="goygoy-credit">
           {owner && <><Avatar animal={owner.avatar} appearance={owner.avatarStyle} size={25} square/><span>{owner.nickname}</span></>}
@@ -136,6 +137,7 @@ function PlayableMeme({meme, label, selected, choose, open, disabled, revealInde
     <button type="button" className="goygoy-meme" aria-label={label} aria-pressed={choose ? Boolean(selected) : undefined}
       onClick={choose ?? open} disabled={Boolean(choose && disabled)}>
       <MemeArt meme={meme}/>
+      {!meme.originalCaption && <strong>{label}</strong>}
       {selected && <span className="goygoy-selected"><Check size={13} aria-hidden="true"/></span>}
     </button>
     <button type="button" className="icon-button goygoy-card-preview" aria-label={t('goygoyPreview',{caption:label})}

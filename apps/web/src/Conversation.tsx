@@ -10,6 +10,7 @@ import { Dialog } from './Dialog'
 import { ChatThemeEditor } from './ChatThemeEditor'
 import { MessageInteraction } from './MessageInteraction'
 import { chatThemeStyle, useChatTheme } from './chat-theme'
+import { Indicator, LocalizedTime, QuotedText, useTimestampFormat } from './ui/Reading'
 import './conversation.css'
 
 export type RunCommand = (command: Command) => Promise<boolean>
@@ -86,7 +87,8 @@ export function Conversation({ receipts, onReadVisible, recent, player, command,
     .filter(item => !hiddenAuthors?.includes(item.author.id) && (!item.challenge?.prediction || !hiddenAuthors?.includes(item.challenge.prediction.peer)))
     .map(item => [item.id, item])), [older, recent, hiddenAuthors])
   const messages = useMemo(() => [...byId.values()].sort((left, right) => left.time - right.time), [byId])
-  const formatter = useMemo(() => new Intl.DateTimeFormat(i18n.language, { hour: 'numeric', minute: '2-digit' }), [i18n.language])
+  const messageTime = useTimestampFormat(i18n.language, undefined, 'message')
+  const messageDay = useTimestampFormat(i18n.language, undefined, 'day')
   const endpoint = direct ? '/api/dm/' + encodeURIComponent(direct) : '/api/chat'
   const lastMessage = recent.at(-1)
   const lastId = lastMessage?.id
@@ -236,7 +238,7 @@ export function Conversation({ receipts, onReadVisible, recent, player, command,
 
   return <div className={`conversation modern-conversation chat-theme ${direct ? 'direct-conversation' : ''}`}
     data-chat-pattern={chatTheme.pattern} data-chat-bubble={chatTheme.bubble} style={themeStyle}>
-    <div className="chat-log" ref={log} role="log" aria-live="polite" aria-label={t('chat')} onScroll={(event) => {
+    <div className="chat-log bm-scroll" ref={log} role="log" aria-live="polite" aria-label={t('chat')} onScroll={(event) => {
       const list = event.currentTarget
       nearBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight < 48
       if(nearBottom.current) onReadVisible?.()
@@ -258,9 +260,9 @@ export function Conversation({ receipts, onReadVisible, recent, player, command,
           } catch { setStatus(t('error')); return false }
         }
         const dateBreak=direct && (!previous || new Date(previous.time).toDateString()!==new Date(message.time).toDateString());
-        return <Fragment key={message.id}>{dateBreak && <div className="dm-date"><time dateTime={new Date(message.time).toISOString()}>{new Intl.DateTimeFormat(i18n.language,{day:'numeric',month:'short'}).format(message.time)}</time></div>}<MessageInteraction connected={connected} onReply={() => startReply(message)} onReact={react}
+        return <Fragment key={message.id}>{dateBreak && <div className="dm-date"><LocalizedTime date={message.time} format={messageDay}/></div>}<MessageInteraction connected={connected} onReply={() => startReply(message)} onReact={react}
           selectedReactions={reactionList.filter(reaction => message.reactions[reaction].includes(player.id))}
-          onReport={mine ? undefined : () => setReport(message)} className={`chat-message ${mine ? 'mine' : ''} ${grouped ? 'grouped' : ''}`} key={message.id} onPointerDown={startSwipe} onPointerMove={moveSwipe}
+          onReport={mine ? undefined : () => setReport(message)} className={`chat-message bm-hover-region ${mine ? 'mine' : ''} ${grouped ? 'grouped' : ''}`} key={message.id} onPointerDown={startSwipe} onPointerMove={moveSwipe}
           onPointerUp={event => finishSwipe(event, message)} onPointerCancel={finishSwipe}
           onPointerLeave={event => { if (!swipe.current?.active) finishSwipe(event) }}
           id={message.challenge ? `chat-message-${message.id}` : undefined} tabIndex={message.challenge ? -1 : undefined}
@@ -272,15 +274,13 @@ export function Conversation({ receipts, onReadVisible, recent, player, command,
             : <Avatar animal={message.author.avatar} appearance={message.author.avatarStyle} size={25}/>)}
           <div className="message-content">
             {!mine && !grouped && <strong className="message-author">{message.author.nickname}</strong>}
-            {message.replyTo && <blockquote>
-              {quoting ? <><strong>{quoting.author.nickname}</strong><span>{messageText(quoting)}</span></> : t('quoteUnavailable')}
-            </blockquote>}
-            {message.prompt !== undefined && <blockquote>{prompts[message.prompt]?.text[language]}</blockquote>}
+            {message.replyTo && <QuotedText source={quoting?.author.nickname}>{quoting ? messageText(quoting) : t('quoteUnavailable')}</QuotedText>}
+            {message.prompt !== undefined && <QuotedText>{prompts[message.prompt]?.text[language]}</QuotedText>}
             {message.challenge && (!message.challenge.prediction || message.challenge.id !== quoting?.challenge?.id) &&
-              <blockquote>{challengeById[message.challenge.promptId]?.text[language]}</blockquote>}
+              <QuotedText>{challengeById[message.challenge.promptId]?.text[language]}</QuotedText>}
             {message.challenge?.prediction && <small className="challenge-kicker">{t(message.challenge.prediction.role === 'guess' ? 'challengeGuessLabel' : 'challengePreferenceLabel')}</small>}
-            <p className="message-text"><span className="message-body">{messageText(message)}</span><span className="message-time-space" aria-hidden="true"/><time className="message-time" dateTime={new Date(message.time).toISOString()}>{formatter.format(message.time)}{direct && mine && <span className="dm-receipt" data-read={Boolean(receipts && receipts.read >= message.time)} role="img" aria-label={t(receipts && receipts.read >= message.time ? 'receiptRead' : receipts && receipts.delivered >= message.time ? 'receiptDelivered' : 'receiptSent')}>
-              {receipts && receipts.delivered >= message.time ? <CheckCheck size={13}/> : <Check size={13}/>}</span>}</time></p>
+            <p className="message-text"><span className="message-body">{messageText(message)}</span>{' '}<LocalizedTime className="message-time" date={message.time} format={messageTime}>{direct && mine && <span className="dm-receipt" data-read={Boolean(receipts && receipts.read >= message.time)} role="img" aria-label={t(receipts && receipts.read >= message.time ? 'receiptRead' : receipts && receipts.delivered >= message.time ? 'receiptDelivered' : 'receiptSent')}>
+              {receipts && receipts.delivered >= message.time ? <CheckCheck size={13}/> : <Check size={13}/>}</span>}</LocalizedTime></p>
             {message.challenge && !mine && <div className="challenge-message-actions">
               <button type="button" className="quiet-button challenge-follow-up" onClick={() => {
                 startReply(message)
@@ -288,44 +288,48 @@ export function Conversation({ receipts, onReadVisible, recent, player, command,
               }}>{t('challengeFollowUp')}</button>
             </div>}
             {reactionList.length > 0 && <div className="reaction-row">
-              {reactionList.map((reaction) => <button key={reaction} aria-pressed={message.reactions[reaction]?.includes(player.id) ?? false} aria-label={`${t('react')} ${reaction}`} disabled={!connected} onClick={() => { void react(reaction) }}>{reaction} {message.reactions[reaction]?.length || ''}</button>)}
+              {reactionList.map((reaction) => <button key={reaction} type="button" aria-pressed={message.reactions[reaction]?.includes(player.id) ?? false} aria-label={`${t('react')} ${reaction}`} disabled={!connected} onClick={() => { void react(reaction) }}>
+                <span className="reaction-chip"><Indicator compact symbol={reaction}/>{' '}<span>{message.reactions[reaction].length}</span></span>
+              </button>)}
             </div>}
           </div>
         </MessageInteraction></Fragment>
       })}
       {activity}
     </div>
-    {unread && <button type="button" className="quiet-button history-button" onClick={scrollToLatest}><ChevronDown size={16}/>{t('newMessages')}</button>}
-    {typingPlayer && <p className="typing" role="status">{t('typing', { name: typingPlayer.nickname })}</p>}
-    {(!connected || status) && <p className="typing chat-status" role="status">{!connected ? t('offline') : status}</p>}
-    {reply && <div className="compose-reply">
-      <div><strong>{t('replying', { name: reply.author.nickname })}</strong><span>{messageText(reply)}</span></div>
-      <button type="button" className="icon-button" onClick={() => { setReply(null); input.current?.focus() }} aria-label={t('cancelReply')} title={t('cancelReply')}><X size={16}/></button>
-    </div>}
-    {promptReply !== undefined && <div className="compose-reply">
-      <div><span>{prompts[promptReply]?.text[language]}</span></div>
-      <button type="button" className="icon-button" onClick={clearPromptReply} aria-label={t('cancelReply')} title={t('cancelReply')}><X size={16}/></button>
-    </div>}
-    {aftergame && <div className="quick-messages aftergame-quick-messages" role="group" aria-label={t('quickMessages')}>
-      {aftergameQuickMessages.map(key => <button type="button" key={key} disabled={!connected || pending} onClick={() => void submit(t(key), false)}>{t(key)}</button>)}
-    </div>}
-    {tools === 'quick' && <div className="quick-messages">{(aftergame ? moreAftergameMessages : quickMessages).map(key =>
-      <button type="button" key={key} disabled={!connected || pending} onClick={() => void submit(t(key), false)}>{t(key)}</button>)}</div>}
-    {tools === 'emoji' && <div className="emoji-picker" role="group" aria-label={t('chooseEmoji')}>
-      {emojis.map(emoji => <button key={emoji} type="button" disabled={pending} onClick={() => insertEmoji(emoji)}>{emoji}</button>)}
-    </div>}
-    {tools && !direct && <button type="button" className="quiet-button chat-tool-switch" onClick={() => setTools(tools === 'emoji' ? 'quick' : 'emoji')}>
-      {tools === 'emoji' ? <Zap size={16}/> : <Smile size={16}/>}
-      {t(tools === 'emoji' ? 'quickMessages' : 'chooseEmoji')}
-    </button>}
-    <form className="composer" onSubmit={(event) => { event.preventDefault(); void submit(text) }}>
-      {direct && composerInput}
-      <button type="button" className="icon-button" aria-label={t('chooseEmoji')} title={t('chooseEmoji')} aria-expanded={tools !== null} onClick={() => setTools(tools ? null : 'emoji')}><Smile size={19}/></button>
-      <button type="button" className="icon-button chat-theme-trigger" aria-haspopup="dialog"
-        aria-label={t('chatTheme')} title={t('chatTheme')} onClick={() => setThemeOpen(true)}><Palette size={17} aria-hidden="true"/></button>
-      {!direct && composerInput}
-      <button className="button primary send-button" disabled={!connected || pending || !text.trim()} aria-label={t('sendMessage')} title={t('sendMessage')}><Send size={17}/></button>
-    </form>
+    <div className="composer-dock bm-anchored-input">
+      {unread && <button type="button" className="quiet-button history-button" onClick={scrollToLatest}><ChevronDown size={16}/>{t('newMessages')}</button>}
+      {typingPlayer && <p className="typing" role="status">{t('typing', { name: typingPlayer.nickname })}</p>}
+      {(!connected || status) && <p className="typing chat-status" role="status">{!connected ? t('offline') : status}</p>}
+      {reply && <div className="compose-reply">
+        <div><strong>{t('replying', { name: reply.author.nickname })}</strong><span>{messageText(reply)}</span></div>
+        <button type="button" className="icon-button" onClick={() => { setReply(null); input.current?.focus() }} aria-label={t('cancelReply')} title={t('cancelReply')}><X size={16}/></button>
+      </div>}
+      {promptReply !== undefined && <div className="compose-reply">
+        <div><span>{prompts[promptReply]?.text[language]}</span></div>
+        <button type="button" className="icon-button" onClick={clearPromptReply} aria-label={t('cancelReply')} title={t('cancelReply')}><X size={16}/></button>
+      </div>}
+      {aftergame && <div className="quick-messages aftergame-quick-messages" role="group" aria-label={t('quickMessages')}>
+        {aftergameQuickMessages.map(key => <button type="button" key={key} disabled={!connected || pending} onClick={() => void submit(t(key), false)}>{t(key)}</button>)}
+      </div>}
+      {tools === 'quick' && <div className="quick-messages">{(aftergame ? moreAftergameMessages : quickMessages).map(key =>
+        <button type="button" key={key} disabled={!connected || pending} onClick={() => void submit(t(key), false)}>{t(key)}</button>)}</div>}
+      {tools === 'emoji' && <div className="emoji-picker" role="group" aria-label={t('chooseEmoji')}>
+        {emojis.map(emoji => <button key={emoji} type="button" disabled={pending} onClick={() => insertEmoji(emoji)}>{emoji}</button>)}
+      </div>}
+      {tools && !direct && <button type="button" className="quiet-button chat-tool-switch" onClick={() => setTools(tools === 'emoji' ? 'quick' : 'emoji')}>
+        {tools === 'emoji' ? <Zap size={16}/> : <Smile size={16}/>}
+        {t(tools === 'emoji' ? 'quickMessages' : 'chooseEmoji')}
+      </button>}
+      <form className="composer" onSubmit={(event) => { event.preventDefault(); void submit(text) }}>
+        {direct && composerInput}
+        <button type="button" className="icon-button" aria-label={t('chooseEmoji')} title={t('chooseEmoji')} aria-expanded={tools !== null} onClick={() => setTools(tools ? null : 'emoji')}><Smile size={19}/></button>
+        <button type="button" className="icon-button chat-theme-trigger" aria-haspopup="dialog"
+          aria-label={t('chatTheme')} title={t('chatTheme')} onClick={() => setThemeOpen(true)}><Palette size={17} aria-hidden="true"/></button>
+        {!direct && composerInput}
+        <button className="button primary send-button" disabled={!connected || pending || !text.trim()} aria-label={t('sendMessage')} title={t('sendMessage')}><Send size={17}/></button>
+      </form>
+    </div>
     {themeOpen && <ChatThemeEditor key={player.id} player={player} initial={chatTheme} connected={connected} onClose={() => setThemeOpen(false)}/>}
     {report && <ReportDialog onClose={() => setReport(null)} onReport={async (reason) => { const ok = await command({ type: 'social.report', player: report.author.id, message: report.id, reason }); if (ok) setStatus(t('reported')); return ok }}/>}
   </div>
@@ -339,12 +343,6 @@ export function RoomChat({ room, player, command, open, setOpen, historyRevision
   const { t } = useTranslation()
   const draftKey = `bimasa.chat.${player.id}.${room.id}`
   const [draft, setDraft] = useState(() => sessionStorage.getItem(draftKey) ?? '')
-  useEffect(()=>{
-    const viewport=window.visualViewport;
-    const update=()=>document.documentElement.style.setProperty('--lounge-viewport',`${viewport?.height??window.innerHeight}px`);
-    update(); viewport?.addEventListener('resize',update);
-    return()=>{viewport?.removeEventListener('resize',update);document.documentElement.style.removeProperty('--lounge-viewport')};
-  },[])
   const latest = room.messages.at(-1)
   const latestId = latest?.id
   const latestTime = latest?.time

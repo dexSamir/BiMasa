@@ -258,7 +258,7 @@ export function RenkBoard({
       }}
     >
       <div className="gameplay-board-grid">
-      <div ref={surface} className="table-surface renk-table" data-team-play={Boolean(board.teammate) || undefined} data-selecting-swap={board.legal.includes('chooseSwap') || undefined}>
+      <div ref={surface} className="table-surface tabletop-felt renk-table" data-team-play={Boolean(board.teammate) || undefined} data-selecting-swap={board.legal.includes('chooseSwap') || undefined}>
         {seats}
         <motion.div className="table-direction renk-flow" role="img"
           aria-label={t(board.direction === 1 ? "clockwise" : "counterclockwise")}

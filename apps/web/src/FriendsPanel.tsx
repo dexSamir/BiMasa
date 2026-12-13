@@ -1,10 +1,11 @@
 import {useState} from 'react'
 import {motion, useReducedMotion} from 'motion/react'
-import { Search, UserPlus, UsersRound, MessageCircle, Bell } from 'lucide-react'
+import { UserPlus, UsersRound, MessageCircle, Bell } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { Friend, SessionView } from '@bimasa/shared'
 import { Avatar } from './Avatar'
 import type { RunCommand } from './Conversation'
+import { Choices, LocalizedTime, SearchField, useTimestampFormat } from './ui/Reading'
 
 export function FriendsPanel({ session, command, openDirect, openProfile, selected }: {
   session: SessionView | null; command: RunCommand; openDirect: (player: Friend) => void; openProfile: (player: Friend) => void; selected?: string
@@ -14,7 +15,7 @@ export function FriendsPanel({ session, command, openDirect, openProfile, select
   const [tab,setTab]=useState<'conversations'|'friends'|'requests'>('conversations')
   const reduceMotion=useReducedMotion()
   const matches=(name:string)=>name.toLocaleLowerCase(i18n.language).includes(search.trim().toLocaleLowerCase(i18n.language))
-  const timestamp=new Intl.DateTimeFormat(i18n.language,{hour:'2-digit',minute:'2-digit'})
+  const timestamp=useTimestampFormat(i18n.language)
   const room = session?.room
   const inviting = room?.status === 'waiting' && room.players.length < room.capacity && room.code
   const friends = [...session?.friends ?? []].filter(friend=>matches(friend.nickname) || matches(session?.directPreviews?.[friend.id]?.text ?? '')).sort((a,b) => tab==='friends'?a.nickname.localeCompare(b.nickname):(session?.directPreviews?.[b.id]?.time ?? 0)-(session?.directPreviews?.[a.id]?.time ?? 0) || (session?.unread[b.id] ?? 0) - (session?.unread[a.id] ?? 0) || Number(b.connected) - Number(a.connected) || a.nickname.localeCompare(b.nickname))
@@ -23,10 +24,14 @@ export function FriendsPanel({ session, command, openDirect, openProfile, select
   const matchingRequests = requests.filter(({player})=>matches(player.nickname))
   const outgoing = new Set(requests.filter(({ incoming }) => !incoming).map(({ player }) => player.id))
   return <div className="friends-list">
-    <label className="social-search"><Search size={17} aria-hidden="true"/><input type="search" value={search} onChange={event=>setSearch(event.currentTarget.value)} aria-label={t('socialSearch')} placeholder={t('socialSearch')}/></label>
-    <div className="friends-tabs" role="group" aria-label={t('friends')}>
-      {(['conversations','friends','requests'] as const).map(value=><button type="button" key={value} aria-pressed={tab===value} onClick={()=>setTab(value)}>{tab===value&&<motion.i aria-hidden="true" className="friends-tab-indicator" layoutId="friends-tab-indicator" transition={{duration:reduceMotion?0:.18}}/>}{value==='conversations'?<MessageCircle size={18}/>:value==='friends'?<UsersRound size={18}/>:<Bell size={18}/>}<span>{t(value==='requests'?'requestsTab':value)}</span>{value==='requests'&&incoming>0&&<b className="unread">{incoming}</b>}</button>)}
-    </div>
+    <SearchField className="social-search" label={t('socialSearch')} value={search} onChange={setSearch}/>
+    <Choices className="friends-tabs" label={t('friends')} value={tab} onChange={setTab}
+      options={['conversations','friends','requests']} optionLabel={value=><>
+        {tab===value&&<motion.i aria-hidden="true" className="friends-tab-indicator" layoutId="friends-tab-indicator" transition={{duration:reduceMotion?0:.18}}/>}
+        {value==='conversations'?<MessageCircle size={18}/>:value==='friends'?<UsersRound size={18}/>:<Bell size={18}/>}
+        <span>{t(value==='requests'?'requestsTab':value)}</span>
+        {value==='requests'&&incoming>0&&<b className="unread">{incoming}</b>}
+      </>}/>
     {tab==='requests' && <section className="friend-requests">
       <h3>{t('friendRequests')}</h3>{!matchingRequests.length&&<p className="social-list-empty">{t(requests.length ? 'friendSearchEmpty' : 'socialNoRequests')}</p>}
       {matchingRequests.map(({ player, incoming }) => <div className="friend-row" key={player.id}>
@@ -39,7 +44,7 @@ export function FriendsPanel({ session, command, openDirect, openProfile, select
         <button type="button" className="friend-avatar profile-open" aria-label={t('openPlayerProfile',{name:friend.nickname})} onClick={() => openProfile(friend)}><Avatar animal={friend.avatar} appearance={friend.avatarStyle}/><i data-online={friend.connected}/></button>
         <button type="button" className="friend-thread-open" onClick={() => openDirect(friend)} aria-label={`${t('directMessage')} · ${friend.nickname}`} aria-current={selected === friend.id ? 'page' : undefined}>
           <span><strong>{friend.nickname}</strong><small>{tab==='friends'?t(friend.connected?'online':'notOnline'):session?.directPreviews?.[friend.id]?.text ?? t(friend.connected ? 'online' : 'notOnline')}</small></span>
-          <span className="thread-meta">{tab==='conversations'&&session?.directPreviews?.[friend.id] && <time>{timestamp.format(session.directPreviews[friend.id].time)}</time>}
+          <span className="thread-meta">{tab==='conversations'&&session?.directPreviews?.[friend.id] && <LocalizedTime date={session.directPreviews[friend.id].time} format={timestamp}/>}
           {session?.unread[friend.id] ? <span className="unread">{session?.unread[friend.id]}</span> : null}</span>
         </button>
         {inviting && friend.connected && <button className="icon-button" aria-label={`${t('friendInvite')} · ${friend.nickname}`} title={t('friendInvite')} onClick={() => { void command({type:'friend.invite',player:friend.id}) }}><UserPlus size={18}/></button>}

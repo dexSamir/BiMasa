@@ -39,19 +39,24 @@
 }
 
 .capacity-option { margin-top: 8px; }
-.waiting-room { padding: clamp(12px, 3vw, 24px); }
-.lobby-game { color: var(--accent); font-size: 13px; font-weight: 800; }
+.waiting-room, .matchmaking-queue { padding: clamp(1rem, 4vw, 3rem); border-radius: var(--radius); }
+.lobby-introduction { display:flex; align-items:center; justify-content:center; text-align:start; gap:var(--space-4); padding-block:var(--space-2); }
+.lobby-introduction img { width:min(32%, 8.25rem); height:auto; object-fit:contain; }
+.lobby-introduction > div { min-width:0; }
+.lobby-introduction .lobby-game { display:flex; align-items:center; gap:var(--space-1); color:var(--clay); font:var(--metadata); }
+.lobby-introduction h1 { font:var(--section-title); letter-spacing:-.04em; overflow-wrap:anywhere; }
 .lobby-table {
   position: relative; display: grid; gap: 5px; padding: 8px; margin-block: 10px;
   border-radius: 16px;
-  border: 1px solid #698775; background: #24483b; color: #faf3de;
+  border: 1px solid var(--border); background: var(--forest-ink); color: var(--paper);
 }
+.lobby-progress { width:100%; height:.5rem; accent-color:var(--tabletop-gold); }
 .lobby-seats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 56px), 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none; }
 .lobby-seat {
   position: relative; min-width: 0; display: grid; grid-template-rows: 29px 14px 13px; justify-items: center;
   align-content: center; gap: 1px; height: 66px; padding: 3px 4px; border-radius: 8px; background: #182e254f;
 }
-.lobby-seat .avatar, .lobby-seat .seat-placeholder { width: 28px; height: 28px; border-radius: 8px; }
+.lobby-seat .avatar, .lobby-seat .seat-placeholder { width: 28px; height: 28px; border-radius: 50%; }
 .lobby-seat .seat-placeholder { display: grid; place-items: center; color: #c0d4be; background: #182e25; }
 .lobby-seat strong, .lobby-seat small { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lobby-seat strong { font-size: 12px; }
@@ -120,7 +125,6 @@
 .moment-challenge-setting input:focus-visible + .lobby-switch { outline: 2px solid var(--focus); outline-offset: 2px; }
 .moment-challenge-setting input:disabled + .lobby-switch { opacity: .55; }
 .room-layout.with-chat .lobby-seats { padding-block-start: 39px; row-gap: 39px; }
-.waiting-room h1 { font-size: clamp(1.35rem, 3vw, 1.9rem); letter-spacing: -.045em; }
 
 .room-invitation { display: grid; justify-items: center; gap: 6px; margin-block: 12px; }
 .room-invitation .room-code { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0; padding: 6px 8px 6px 16px; border-radius: 12px; background: var(--panel); }
@@ -136,11 +140,11 @@
 
 /* A compact invitation to a table; rules stay one level behind the fast path. */
 .game-launch { gap:16px; }
-.launch-preview { display:grid; grid-template-columns:minmax(0,1fr) 120px; align-items:center; gap:12px; padding:18px; border-radius:16px; background:var(--panel); border:1px solid var(--border); }
-.launch-preview h2 { font-size:26px; line-height:1.2; margin:6px 0; letter-spacing:-.035em; }
-.launch-preview small { color:var(--muted); font-size:10px; letter-spacing:.08em; font-weight:750; }
+.launch-preview { display:grid; grid-template-columns:minmax(0,1fr) minmax(4rem,32%); align-items:center; gap:var(--space-3); padding:var(--space-4); border-radius:var(--radius); background:var(--surface); border:1px solid var(--border); }
+.launch-preview h2 { font:var(--section-title); margin-block:var(--space-1); letter-spacing:-.035em; }
+.launch-preview small { color:var(--clay); font:var(--metadata); }
 .launch-preview p { font-size:13px; line-height:1.55; margin:0; color:var(--muted); text-wrap:balance; }
-.launch-preview > img { width:120px; height:90px; object-fit:contain; }
+.launch-preview > img { width:100%; height:90px; object-fit:contain; }
 .launch-seats { display:flex; gap:4px; align-items:center; grid-column:1/-1; flex-wrap:wrap; border-top:1px solid var(--border); padding-top:12px; }
 .launch-seats > span { width:25px; height:28px; border-radius:8px; background:var(--surface); display:grid; place-items:center; color:var(--accent); }
 .launch-seats small { margin-inline-start:auto; font-size:11px; letter-spacing:0; }

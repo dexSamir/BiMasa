@@ -48,10 +48,11 @@
 }
 .modern-conversation.chat-theme .chat-message.grouped { border-radius: var(--chat-radius); }
 .modern-conversation.chat-theme .chat-message :is(.message-author, .message-meta time, .message-menu-button, .challenge-kicker, .challenge-follow-up, .swipe-reply-icon) { color: inherit; }
-.modern-conversation.chat-theme .chat-message blockquote {
-  background: var(--surface);
-  color: var(--text);
-  border-inline-start-color: var(--chat-accent);
+.modern-conversation.chat-theme .chat-message .bm-quote {
+  --quote-background: color-mix(in srgb, currentColor 8%, transparent);
+  --quote-accent: currentColor;
+  --quote-rule: 2px solid color-mix(in srgb, currentColor 48%, transparent);
+  color: inherit;
 }
 .chat-theme-trigger { width: fit-content; margin-inline-start: auto; min-height: 44px; }
 .chat-theme-preview { display: grid; gap: 7px; padding: 12px; border-radius: 12px; border-inline-start: 3px solid var(--chat-accent); }

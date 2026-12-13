@@ -62,11 +62,13 @@ function describe(tile: Tile, joker: OkeyView['joker'], t: (key: string) => stri
   return tile.joker ? `${t('trueJoker')} · ${label}` : label
 }
 
+const tileMotifs = {red:'✿', blue:'☾', yellow:'✧', black:'❧'} as const
+
 function TileFace({ tile, joker }: { tile: Tile; joker: OkeyView['joker'] }) {
   const face = actualFace(tile, joker)
   return <span className={`tile-print tile-${face.color ?? 'black'}`} aria-hidden="true">
     <b>{tile.color === null ? '★' : tile.number}</b>
-    {tile.color !== null && <span className="tile-dot"/>}
+    {tile.color !== null && <span className="tile-motif">{tileMotifs[tile.color]}</span>}
   </span>
 }
 
@@ -461,7 +463,7 @@ export function OkeyBoard({ board, room, player, action, busy, seats }: {
     },
   }}>
     <div className="gameplay-board-grid">
-    <div className="table-surface okey-table" ref={tableElement}>
+    <div className="table-surface tabletop-felt okey-table" ref={tableElement}>
       {seats}
       <div className="okey-center">
         <span className="okey-direction" title={t('counterclockwise')}><RotateCcw size={15}/> {t('counterclockwise')}</span>

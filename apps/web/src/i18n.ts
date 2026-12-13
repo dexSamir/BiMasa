@@ -199,6 +199,12 @@ const copy = {
   ],
   continue: ["Devam et", "Davam et", "Continue"],
   guidelines: ["Topluluk kuralları", "İcma qaydaları", "Community guidelines"],
+  respectTitle: ["Karşılıklı saygı", "Qarşılıqlı hörmət", "Mutual respect"],
+  personalDetailsTitle: ["Kişisel bilgiler", "Şəxsi məlumatlar", "Personal information"],
+  reportTitle: ["Engelleme ve bildirme", "Bloklama və şikayət", "Blocking and reporting"],
+  sessionsTitle: ["Hesap ve oturumlar", "Hesab və sessiyalar", "Account and sessions"],
+  retentionTitle: ["Mesajların saklanması", "Mesajların saxlanması", "Message retention"],
+  reviewTitle: ["Şikâyetler ve geri bildirim", "Şikayətlər və rəylər", "Reports and feedback"],
   guideRespect: [
     "Herkese saygılı davran. Taciz, tehdit ve ayrımcılık yasaktır.",
     "Hər kəsə hörmətlə yanaş. Təhqir, hədə və ayrı-seçkilik qadağandır.",

@@ -42,6 +42,7 @@ import {
 import { ReactionBubble } from './TableReactionBubble'
 import { Dialog } from "./Dialog";
 import { Avatar } from "./Avatar";
+import { workspaceGameArt } from "./workspace-art";
 import type { PlayMethod } from "./Landing";
 import "./matchmaking.css";
 
@@ -148,7 +149,7 @@ export function GameSetup({
     >
       <div className={`launch-preview launch-${game}`}>
         <div><small>{t('launchEyebrow')}</small><h2>{t(game)}</h2><p>{t(`launch_${game}`)}</p></div>
-        <motion.img key={game} initial={{opacity:0,scale:reduceMotion?1:.94}} animate={{opacity:1,scale:1}} src={`/art/${game}.svg`} width="140" height="92" alt="" />
+        <motion.img key={game} initial={{opacity:0,scale:reduceMotion?1:.94}} animate={{opacity:1,scale:1}} src={workspaceGameArt[game]} width="140" height="92" alt="" />
         <div className="launch-seats" aria-label={t('launchSeats',{count:capacity})}>
           <AnimatePresence initial={false}>{Array.from({length:capacity},(_,seat)=><motion.span key={seat} initial={{opacity:0,scale:reduceMotion?1:.6}} animate={{opacity:1,scale:1}} exit={{opacity:0}} transition={{duration:reduceMotion?0:.16}}><UserRound size={16}/></motion.span>)}</AnimatePresence>
           <small>{t('launchSeats',{count:capacity})}{mode==='teams'?' · 2v2':''}</small>
@@ -395,11 +396,11 @@ export function Queue({
   const elapsed = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   return (
     <main id="main" className="site-main isolated">
-      <section className="status-panel">
-        <div className="queue-symbol">
-          <Radio size={34} />
+      <section className="status-panel matchmaking-queue">
+        <div className="lobby-introduction">
+          <img src={workspaceGameArt[queue.game]} width="132" height="90" alt=""/>
+          <div><p className="lobby-game"><Radio size={16} aria-hidden="true"/>{t(queue.game)}</p><h1>{t("waitingTitle")}</h1></div>
         </div>
-        <h1>{t("waitingTitle")}</h1>
         <p>{t("waitingQueue")}</p>
         <p className="queue-time"><span>{t("elapsedSearch")}</span> <strong>{elapsed}</strong></p>
         <div className="actions centered">
@@ -460,7 +461,7 @@ export function WaitingRoom({
     return <ul className="lobby-seats">
       {seats.map((seat, index) => seat
         ? <li className="lobby-seat lobby-occupied" key={seat.id} data-lobby-seat={seat.id}>
-          <span data-speech-seat={seat.id}><Avatar animal={seat.avatar} appearance={seat.avatarStyle} size={44} square/></span>
+          <span data-speech-seat={seat.id}><Avatar animal={seat.avatar} appearance={seat.avatarStyle} size={44}/></span>
           <ReactionBubble room={room} target={seat.id} clockOffset={clockOffset}/>
           {openPlayer && seat.id !== profile.id && <button type="button" className="lobby-player-action" aria-haspopup="dialog"
             aria-label={t("playerActions", { name: seat.nickname })} onClick={event => openPlayer(seat, event.currentTarget)}/>}
@@ -489,12 +490,16 @@ export function WaitingRoom({
           {room.game==='okey' && ` · ${t(room.circularSequences ? 'circularLabel' : 'circularTraditional')}`}
           {room.sevenZero && ` · ${t('sevenZeroLabel')}`}
         </p>
-        <p className="lobby-game">{t(room.game)} · {t("lobbyCapacity", { count: room.capacity })}{room.beginner && ` · ${t("beginnerTable")}`}</p>
-        <h1>{t(room.status === "ready" ? "readyCheck" : "waitingTitle")}</h1>
+        <div className="lobby-introduction">
+          <img src={workspaceGameArt[room.game]} width="132" height="90" alt=""/>
+          <div><p className="lobby-game">{t(room.game)} · {t("lobbyCapacity", { count: room.capacity })}{room.beginner && ` · ${t("beginnerTable")}`}</p>
+            <h1>{t(room.status === "ready" ? "readyCheck" : "waitingTitle")}</h1></div>
+        </div>
         <p>{t(room.status === "ready" ? "waitingOthers" : room.directChallenge ? "challengeWaiting" : room.code ? "privateWaiting" : "waitingQueue")}</p>
         <div className="lobby-table">
           <p className="lobby-occupancy" role="status"><UsersRound size={19} aria-hidden="true"/>{t("lobbyOccupancy", { occupied: room.players.filter(seat => seat.connected).length, capacity: room.capacity })}</p>
           {lobbySeats()}
+          <progress className="lobby-progress" aria-hidden="true" max={room.capacity} value={room.players.filter(seat => seat.connected).length}/>
         </div>
         {room.code && inviteLink && <div className="room-invitation">
           <div className="room-code"><span>{t("code")}</span><strong>{room.code}</strong><button type="button" className="icon-button" aria-label={t("copyRoomLink")} title={t("copyRoomLink")} onClick={async () => setCopyState(await copyRoomInvitation(inviteLink) ? 'copied' : 'fallback')}><Copy size={18}/></button></div>

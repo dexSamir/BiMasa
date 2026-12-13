@@ -19,7 +19,27 @@ export function indexingAllowed(origin?:string) {
  let url:URL;try{url=new URL(origin)}catch{return false}
  return url.protocol==='https:' && !/(localhost|127\.0\.0\.1|staging|preview)/i.test(url.hostname);
 }
-export function publicNavigation(features:Partial<PortfolioFeatures>={}){return navigationPages(features).map(([path,page])=>`<a href="${path}">${escapeHtml(page.title)}</a>`).join('');}
+const guideArt: Record<string, string> = {
+  '/oyunlar': 'workspace-discovery.webp',
+  '/nasil-oynanir': 'workspace-binoculars.webp',
+  '/oyunlar/renk': 'workspace-renk.webp',
+  '/oyunlar/okey': 'workspace-okey.webp',
+  '/oyunlar/goygoy': 'workspace-goygoy.webp',
+  '/oyunlar/cizgi-zinciri': 'workspace-cizgi.webp',
+  '/oyunlar/kelime-savasi': 'kelime.svg',
+  '/topluluk': 'community-post.svg',
+};
+
+export function publicNavigation(features: Partial<PortfolioFeatures> = {}, currentPath?: string) {
+  const links = navigationPages(features).map(([path, page]) =>
+    `<a href="${path}"${path === currentPath ? ' aria-current="page"' : ''}>${escapeHtml(page.title)}</a>`
+  );
+  return `<nav class="public-guide-links" lang="tr" aria-labelledby="guide-title">
+    <p id="guide-title">Oyun rehberleri</p>
+    <div>${links.join('')}</div>
+  </nav>`;
+}
+
 export function publicMetadata(html:string,origin:string,path='/',title='BiMasa · Oyun bahane, sohbet şahane',description='Renk, Okey ve Goygoy: BiMasa’da aynı masada oyun ve sohbet.') {
  const canonical=new URL(path,origin).href;
  return html.replace(/<title>[^<]*<\/title>/,'').replace(/<meta (?:name="(?:description|twitter:[^"]+)"|property="og:[^"]+")[^>]*\/>/g,'').replace('</head>',`<title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}"><link rel="canonical" href="${escapeHtml(canonical)}"><meta property="og:type" content="website"><meta property="og:site_name" content="BiMasa"><meta property="og:locale" content="tr_TR"><meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${escapeHtml(description)}"><meta property="og:url" content="${escapeHtml(canonical)}"><meta property="og:image" content="${escapeHtml(new URL('/icons/bimasa-512.png',origin).href)}"><meta name="twitter:card" content="summary"><meta name="twitter:title" content="${escapeHtml(title)}"><meta name="twitter:description" content="${escapeHtml(description)}"></head>`);
@@ -27,9 +47,52 @@ export function publicMetadata(html:string,origin:string,path='/',title='BiMasa 
 export function publicPage(path:string,origin:string,features:Partial<PortfolioFeatures>={}) {
  const page=path==='/oyunlar/kelime-savasi'&&!features.kelime?{...archivedKelime,title:'Kelime Savaşı geçici olarak kapalı',description:'Yeni Kelime Savaşı maçları ve Günün 7’si oturumları geçici olarak kullanılamıyor.',sections:[['Kayıtlar korunuyor','Önceki maçlar, oyun kuralları ve istatistikler korunur. Diğer oyunlara ana sayfadan ulaşabilirsin.']] as const}:publicPages[path];if(!page)return null;
  const schema={'@context':'https://schema.org','@type':'WebPage',name:page.title,description:page.description,inLanguage:'tr',url:new URL(path,origin).href};
- const html=`<!doctype html><html lang="tr" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/public-guide.css"><link rel="icon" href="/art/mark.svg"><script type="application/ld+json">${JSON.stringify(schema).replace(/</g,'\\u003c')}</script></head><body><header><a href="/">BiMasa</a><span>Oyun bahane, sohbet şahane.</span></header><main><h1>${escapeHtml(page.title)}</h1><p>${escapeHtml(page.description)}</p>${page.sections.map(([q,a])=>`<section><h2>${escapeHtml(q)}</h2><p>${escapeHtml(a)}</p></section>`).join('')}</main><footer><nav aria-label="Oyun rehberleri">${publicNavigation(features)}</nav></footer></body></html>`;
+ const artwork = guideArt[path];
+ const sections = page.sections.map(([heading, text], index) => `<section id="konu-${index+1}" tabindex="-1">
+   <span aria-hidden="true">${String(index + 1).padStart(2, '0')}</span>
+   <h2>${escapeHtml(heading)}</h2><p>${escapeHtml(text)}</p>
+ </section>`).join('');
+ const html=`<!doctype html><html lang="tr"><head>
+ <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+ <link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/public-guide.css"><link rel="stylesheet" href="/community.css">
+ <link rel="icon" href="/art/mark.svg">
+ <script type="application/ld+json">${JSON.stringify(schema).replace(/</g,'\\u003c')}</script></head>
+ <body>
+ <a class="skip" href="#main">İçeriğe geç</a>
+ <header><a href="/"><img src="/art/mark.svg" width="32" height="32" alt="">BiMasa</a><span>Oyun bahane, sohbet şahane.</span></header>
+ <main id="main" tabindex="-1">
+ <div class="intro">
+ <div><h1>${escapeHtml(page.title)}</h1><p>${escapeHtml(page.description)}</p></div>
+ ${artwork ? `<img src="/art/${artwork}" width="240" height="168" alt="">` : ''}
+ </div>
+ <div class="chapters">
+ ${page.sections.length > 1 ? `<nav aria-label="Bu sayfada"><strong>Bu sayfada</strong>
+ ${page.sections.map(([heading],i) => `<a href="#konu-${i+1}">${escapeHtml(heading)}</a>`).join('')}
+ </nav>` : ''}
+ <div>${sections}</div>
+ </div>
+ </main>
+ <footer>${publicNavigation(features, path)}</footer></body></html>`;
  return publicMetadata(html,origin,path,page.title,page.description);
 }
+export function missingPage(preference = '') {
+ const primary = preference.split(/[-,;]/, 1)[0].trim().toLowerCase();
+ const lang = primary === 'az' || primary === 'en' ? primary : 'tr';
+ const [title, description, link] = {
+   tr: ['Sayfa bulunamadı', 'Bu bağlantı artık geçerli olmayabilir.', 'Topluluk ve güvenlik'],
+   az: ['Səhifə tapılmadı', 'Bu keçid artıq etibarlı olmaya bilər.', 'İcma və təhlükəsizlik'],
+   en: ['Page not found', 'This link may be out of date.', 'Community and safety'],
+ }[lang];
+ return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+ <title>${title} · BiMasa</title><link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/community.css">
+ <link rel="icon" href="/art/mark.svg"></head>
+ <body class="missing"><main>
+ <img src="/art/workspace-binoculars.webp" alt="" width="216" height="136">
+ <strong>BiMasa · 404</strong><h1>${title}</h1><p>${description}</p>
+ <a href="/topluluk" hreflang="tr">${link}</a></main></body></html>`;
+}
+
 export function registerPublicContent(app:FastifyInstance,origin:string,features:Partial<PortfolioFeatures>={}) {
  const indexable=indexingAllowed(origin);
  app.get('/robots.txt',async(_request,reply)=>reply.type('text/plain').send(indexable?`User-agent: *\nDisallow: /api/\nDisallow: /masa\nDisallow: /gunun-7si\nDisallow: /@\nDisallow: /moderation.html\nSitemap: ${origin}/sitemap.xml\n`:'User-agent: *\nDisallow: /\n'));

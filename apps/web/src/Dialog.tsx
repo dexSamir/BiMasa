@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useCallback, useId, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useNativeModal } from "./ui/useNativeModal";
 
 export const dialogChange = "bimasa:dialogchange";
 
@@ -56,24 +57,18 @@ export function Dialog({
   accessibleLabel?: string;
 }) {
   const { t } = useTranslation();
-  const panel = useRef<HTMLDialogElement>(null);
   const heading = useId();
   const exiting = useRef<Animation>(null);
-  useEffect(() => {
-    const dialog = panel.current;
-    const trigger = document.activeElement;
-    dialog?.showModal();
-    const stopAnchoring = dialog && anchor ? anchorDialog(dialog, anchor) : undefined;
+  const onOpen = useCallback((dialog: HTMLDialogElement) => {
+    const stopAnchoring = anchor ? anchorDialog(dialog, anchor) : undefined;
     document.dispatchEvent(new Event(dialogChange));
     return () => {
       exiting.current?.cancel();
       stopAnchoring?.();
-      dialog?.close();
       document.dispatchEvent(new Event(dialogChange));
-      if (trigger instanceof HTMLElement && trigger.isConnected)
-        trigger.focus({ preventScroll: true });
     };
   }, [anchor]);
+  const panel = useNativeModal(onOpen);
 
   function dismiss() {
     const dialog = panel.current;

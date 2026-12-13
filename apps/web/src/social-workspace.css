@@ -36,7 +36,7 @@
 @media (min-width: 681px) {
   .dm-toast { inset-block-start: 84px; }
 }
-@media (max-width: 959px) {
+@media (max-width: 863px) {
   .icon-button.mobile-social-trigger { display: inline-grid; }
   .header-actions { gap: 2px; }
 }
@@ -92,11 +92,11 @@
 
 .social-columns { grid-template-columns:minmax(240px,.65fr) minmax(0,1.35fr); }
 .social-front { padding-inline-end:16px; }
-.social-search { display:flex; align-items:center; gap:8px; padding:0 10px; min-height:44px; background:var(--bg); border:1px solid var(--field-border); border-radius:12px; color:var(--muted); }
-.social-search input { width:100%; min-width:0; border:0; background:transparent; padding:10px 0; color:var(--text); font-size:13px; }
-.social-search:focus-within { outline:2px solid var(--accent); outline-offset:2px; }
+.bm-search.social-search { padding-inline:10px; background:var(--bg); border-radius:12px; }
+.bm-search.social-search input { padding-block:10px; font-size:13px; }
 .friend-thread-open small { display:block; max-width:220px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .thread-meta { display:grid; gap:6px; justify-items:end; flex:none; font-size:11px; color:var(--muted); }
+.thread-meta time, .dm-date time { font-size:inherit; }
 .thread-meta .unread { color:var(--on-accent); background:var(--accent); }
 .social-settings,.social-secondary { margin-top:12px; border-top:1px solid var(--border); font-size:12px; }
 .social-settings > summary,.social-secondary > summary { cursor:pointer; padding:12px 2px; min-height:44px; color:var(--muted); }
@@ -111,7 +111,6 @@
 .dm-date time { background:var(--surface); border-radius:20px; padding:4px 10px; }
 @media(min-width:681px) { .direct-header > .icon-button:first-child { display:none; } }
 @media(max-width:680px) { .social-columns { display:flex; } .social-front { padding-inline:0; } .social-search { position:sticky; top:0; z-index:1; } }
-.direct-conversation .mine .message-time-space { width:5.6em; }
 
 /* Friends is a two-panel messaging workspace. */
 .dialog.social-workspace { width:min(calc(100% - 48px),1240px); border-radius:26px; background:var(--surface); }
@@ -122,7 +121,7 @@
 .social-thread { padding:12px 0 0 22px; }
 .friends-tabs { display:flex; gap:3px; padding:4px; border:1px solid var(--border); border-radius:17px; background:var(--bg); }
 .friends-tabs button { position:relative; display:flex; align-items:center; justify-content:center; flex:1; gap:6px; min-height:48px; padding:7px; border-radius:12px; font-size:12px; font-weight:750; }
-.friends-tabs button[aria-pressed=true] { background:#f0e5b9; color:#20271b; }
+.friends-tabs button[aria-pressed=true] { background:#f0e5b9; color:#20271b; text-decoration:none; }
 .friends-tabs .unread { position:absolute; top:0; right:0; font-size:10px; }
 .friends-list { gap:14px; }
 .friend-row { padding:10px 8px; border:1px solid transparent; }
@@ -143,7 +142,6 @@
 .social-workspace .modern-conversation .chat-message.mine { background:var(--accent); color:var(--on-accent); border-color:transparent; }
 .social-workspace .modern-conversation:not([data-chat-bubble=compact]) .chat-message.mine { border-radius:19px 19px 5px 19px; }
 .social-workspace .mine :is(.message-time,.dm-receipt,.dm-receipt[data-read=true]) { color:var(--chat-out-text,var(--on-accent)); }
-.social-workspace .composer { padding:12px 6px 4px; border-top:1px solid var(--border); }
 .friend-profile-drawer { width:min(440px,calc(100% - 24px)); }
 @media(max-width:680px) {
  .dialog.social-workspace { width:100%; border-radius:0; }
@@ -212,9 +210,7 @@
 .social-workspace .modern-conversation .chat-message .message-content { padding:8px 12px 2px; }
 .social-workspace .modern-conversation .chat-message .message-time { font-size:.68rem; }
 .social-workspace .modern-conversation .chat-message.mine { background:var(--chat-out-bg,var(--accent)); color:var(--chat-out-text,var(--on-accent)); }
-.social-workspace .composer {
-  min-height:58px; border:1px solid var(--border); padding:5px; gap:5px; border-radius:17px; background:var(--surface);
-}
+.social-workspace .composer { border:0; border-radius:0; background:none; min-height:0; padding:0; gap:var(--space-1); }
 .social-workspace .composer input { border-radius:12px; }
 .social-workspace .composer .send-button { border-radius:50%; }
 .dm-date { align-items:center; gap:9px; margin:11px 0; }
@@ -268,7 +264,7 @@
   .direct-conversation { max-height:none; height:100%; }
   .social-workspace:not(:has(.mobile-main-nav)) > .dialog-inner { padding-bottom:max(8px,env(safe-area-inset-bottom)); }
   .social-workspace .modern-conversation .chat-log { padding-inline:6px; }
-  .social-workspace .social-search input { font-size:16px; }
+  .social-workspace .bm-search.social-search input { font-size:16px; }
   .dialog.friend-profile-drawer { inset:auto 0 0; width:100%; max-width:none; margin:0; border-radius:20px 20px 0 0; }
 }
 .social-presence { display:inline-flex; }
@@ -277,4 +273,20 @@
   .social-invite-card { gap:6px; flex-wrap:wrap; }
   .social-invite-card img { width:42px; height:39px; }
   .social-invite-card p { min-width:120px; }
+}
+
+.social-workspace .social-front, .social-workspace .social-thread {
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+.social-front .friends-list h3, .social-workspace .dialog-header h2 {
+  font: var(--section-title);
+  letter-spacing: -.035em;
+}
+.social-front .friend-row { border-radius: var(--radius-control); padding-block: var(--space-2); }
+.social-front .friend-row.selected { background: var(--panel); }
+.social-thread .direct-header { border-block-end: 1px solid var(--border); }
+.social-thread .direct-header .friend-name strong {
+  font: 500 1.375rem/1.15 var(--display);
+  overflow-wrap: anywhere;
 }

@@ -1,6 +1,6 @@
 .mobile-main-nav { display:none; }
 
-@media (max-width:680px) {
+@media (max-width:863px) {
   :root { --mobile-main-nav-height: calc(64px + env(safe-area-inset-bottom)); }
   #root:has(> .mobile-main-nav) { padding-bottom:var(--mobile-main-nav-height); }
   .mobile-main-nav {

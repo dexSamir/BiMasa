@@ -99,7 +99,7 @@ export function CizgiStories({board,room,player,action,command,busy}:Props){
  useEffect(()=>{if(!auto||document.hidden||overview)return;const timer=setTimeout(next,3000);return()=>clearTimeout(timer)},[auto,step,chainIndex,overview])
  if(!chain||!entry)return null
  const consent=chain.entries.every(e=>board.consent.includes(e.player)),ready=board.readiness.includes(player),archived=room.status==='aftergame'
- function card(value:CizgiEntryView,index:number){const participant=room.players.find(p=>p.id===value.player);return <motion.article className="cizgi-story-card" key={`${chainIndex}:${index}`} initial={reduced?false:{opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{duration:reduced?0:.18}}>
+ function card(value:CizgiEntryView,index:number){const participant=room.players.find(p=>p.id===value.player);return <motion.article className="cizgi-story-card" data-entry={value.kind} key={`${chainIndex}:${index}`} initial={reduced?false:{opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{duration:reduced?0:.18}}>
   <div className="cizgi-entry-author">{participant&&<Avatar animal={participant.avatar} appearance={participant.avatarStyle} size={28}/>}<strong>{participant?.nickname}</strong><small>{t(value.kind==='drawing'?'cizgiDrawing':index===0?'cizgiSentence':'cizgiGuess')}</small><button className="icon-button" aria-label={t('cizgiReport')} disabled={busy} onClick={()=>void command({type:'cizgi.report',chain:chainIndex,step:index})}><Flag size={15}/></button></div>
   {value.fallback?<p className="cizgi-fallback">{t('cizgiMissed')}</p>:value.kind==='text'?<blockquote>{value.text}</blockquote>:<PrivateDrawing entry={value} room={room} player={player} label={t('cizgiDrawingBy',{name:participant?.nickname})}/>}
  </motion.article>}

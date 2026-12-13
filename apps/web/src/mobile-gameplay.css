@@ -95,7 +95,7 @@ html.active-gameplay { overscroll-behavior-y: contain; overflow-anchor: none; }
     font-variant-numeric: tabular-nums;
     letter-spacing: -.075em;
   }
-  .playing-table .okey-rack .tile-dot { width: 4px; }
+  .playing-table .okey-rack .tile-motif { font-size: .5625rem; }
   .playing-table .table-surface.okey-table { min-height: clamp(275px, 41dvh, 342px); padding: 56px 7px; }
   .playing-table .table-surface.renk-table { min-height: clamp(290px, 44dvh, 365px); padding: 76px 7px; }
 
@@ -130,7 +130,8 @@ html.active-gameplay { overscroll-behavior-y: contain; overflow-anchor: none; }
   }
   .playing-table .room-chat.open .chat-state { grid-row: auto; }
   .playing-table .room-layout .room-chat.open .chat-log { max-height: min(29dvh, 210px); }
-  .playing-table .room-chat.has-compact-toggle:not(.open) :is(.modern-conversation > :not(.composer), .composer > .icon-button) { display: none; }
+  .playing-table .room-chat.has-compact-toggle:not(.open) :is(.modern-conversation > :not(.composer-dock), .composer-dock > :not(.composer), .composer > .icon-button) { display: none; }
+  .playing-table .room-chat.has-compact-toggle:not(.open) .composer-dock { padding: 0; border: 0; background: none; }
   .playing-table .room-chat.has-compact-toggle:not(.open) .chat-preview { display: block; }
   .playing-table .room-chat.has-compact-toggle:not(.open) .chat-state { display: grid; }
 }

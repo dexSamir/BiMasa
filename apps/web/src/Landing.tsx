@@ -1,7 +1,7 @@
 import {useAvailableGames} from './game-availability'
 import {
   ArrowRight,
-  Plus, MessageCircle, LayoutGrid, List, Search, LockKeyhole,
+  Plus, MessageCircle, LayoutGrid, List, LockKeyhole,
   BookOpen,
   CirclePlay,
   Dices,
@@ -20,9 +20,16 @@ import {Avatar} from "./Avatar";
 import {motion,useReducedMotion} from "motion/react";
 import { DailyTable } from "./DailyTable";
 import {workspaceGameArt} from "./workspace-art";
+import {Button, Choices, SearchField} from "./ui/Reading";
 import "./live-lobby.css";
 
 const SpectatorPreview = lazy(() => import("./Spectator").then(module => ({ default: module.SpectatorPreview })));
+const gameCategories = ['allGames', 'categoryCards', 'categoryTiles', 'categoryParty', 'categoryWords'] as const
+type GameCategory = typeof gameCategories[number]
+const categoryByGame = {
+  renk: 'categoryCards', okey: 'categoryTiles', goygoy: 'categoryParty',
+  cizgi: 'categoryParty', kelime: 'categoryWords',
+} satisfies Record<GameId, GameCategory>
 
 export type PlayMethod = "quick" | "private" | "practice";
 
@@ -67,6 +74,12 @@ export function Landing({
     return()=>controller.abort()
   },[profile?.id])
   const orderedGames=[...gameIds].sort((a,b)=>Number(favorites.includes(b))-Number(favorites.includes(a)))
+  const [gameCategory, setGameCategory] = useState<GameCategory>('allGames')
+  const [gameSearch, setGameSearch] = useState('')
+  const gameQuery = gameSearch.trim().toLocaleLowerCase(i18n.language)
+  const visibleGames = profile ? orderedGames : orderedGames.filter(game =>
+    (gameCategory === 'allGames' || categoryByGame[game] === gameCategory) &&
+    t(game).toLocaleLowerCase(i18n.language).includes(gameQuery))
   const [filter, setFilter] = useState<GameId | "all">("all");
   const reduce=useReducedMotion();
   const [seatsOnly,setSeatsOnly]=useState(false);
@@ -89,19 +102,22 @@ export function Landing({
   const search=friendSearch.trim().toLocaleLowerCase(i18n.language);
   const matchingFriends = friends.filter(friend => (!onlineOnly || friend.connected) && friend.nickname.toLocaleLowerCase(i18n.language).includes(search));
 
+  const introduction = <section className="hero discovery-hero" aria-labelledby="hero-heading">
+    <div className="hero-copy"><span className="discovery-eyebrow">{profile ? t('discoveryEyebrow') : `${t('heroFirst')} ${t('heroSecond')}`}</span>
+      <h1 id="hero-heading">{t('discoveryFirst')} <em>{t('discoverySecond')}</em></h1><p>{t(profile ? 'discoveryIntro' : 'adultService')}</p>
+      <div className="discovery-actions">
+        <button className="button primary" disabled={instantPending} onClick={()=>instant()}><Gamepad2 size={19}/>{t('playNow')}</button>
+        <a className="button secondary" href="#discovery-friends"><UsersRound size={18}/>{t('findFriends')}</a>
+      </div>
+    </div>
+    <img className="discovery-art" src="/art/workspace-discovery.webp" alt="" width="900" height="410" fetchPriority="high"/>
+  </section>
+
   return (
-    <main id="main" className="site-main discovery-workspace">
+    <main id="main" className="site-main discovery-workspace" data-public={!profile}>
+      {!profile && introduction}
       <div className="discovery-primary">
-        <section className="hero discovery-hero" aria-labelledby="hero-heading">
-          <div className="hero-copy"><span className="discovery-eyebrow">{t('discoveryEyebrow')}</span>
-            <h1 id="hero-heading">{t('discoveryFirst')} <em>{t('discoverySecond')}</em></h1><p>{t('discoveryIntro')}</p>
-            <div className="discovery-actions">
-              <button className="button primary" disabled={instantPending} onClick={()=>instant()}><Gamepad2 size={19}/>{t('playNow')}</button>
-              <a className="button secondary" href="#discovery-friends"><UsersRound size={18}/>{t('findFriends')}</a>
-            </div>
-          </div>
-          <img className="discovery-art" src="/art/workspace-discovery.webp" alt="" width="900" height="410" fetchPriority="high"/>
-        </section>
+        {profile && introduction}
         <section className="live-lobby" id="canli-masalar" aria-labelledby="live-lobby-heading">
           <div className="live-filters" role="group" aria-label={t("liveLobbyFilter")}>
             {(["all", ...catalogue] as const).map(game => <motion.button whileTap={reduce?undefined:{scale:.97}} type="button" className="quiet-button" key={game}
@@ -151,6 +167,7 @@ export function Landing({
             </motion.ul>
             {visibleTables.length>tableLimit && <button className="button secondary show-more-tables" onClick={()=>setTableLimit(value=>value+8)}>{t('moreTables')}</button>}
           </> : <div className="live-lobby-empty">
+            {!profile && <img className="public-lobby-empty-art" src="/art/workspace-binoculars.webp" width="128" height="80" alt="" loading="lazy"/>}
             <strong>{t(listedTables?.length ? "liveLobbyFilterEmpty" : "liveLobbyEmpty")}</strong>
             <div className="actions">
               <button className="quiet-button" disabled={instantPending} onClick={() => instant()}>{t("quick")}</button>
@@ -169,8 +186,8 @@ export function Landing({
           <p>{t('discoveryFriendsText')}</p>
           <img src="/art/workspace-binoculars.webp" width="110" height="85" alt="" loading="lazy"/>
         </div>
-        <label className="social-search"><Search size={17} aria-hidden="true"/><input type="search" placeholder={t('findFriends')} aria-label={t('findFriends')}
-          value={friendSearch} onChange={event=>{setFriendSearch(event.currentTarget.value);setFriendLimit(5)}}/></label>
+        <SearchField className="social-search" label={t('findFriends')} value={friendSearch}
+          onChange={value=>{setFriendSearch(value);setFriendLimit(5)}}/>
         <div className="discovery-friend-filters">
           <button type="button" className="button secondary" aria-pressed={onlineOnly} onClick={()=>{setOnlineOnly(!onlineOnly);setFriendLimit(5)}}>
             <span className="table-live-dot" aria-hidden="true"/>{t('online')}
@@ -213,8 +230,19 @@ export function Landing({
             {t("how")}
           </button>
         </div>
+        {!profile && <div className="catalog-filters">
+          <Choices label={t('gameCategory')} options={gameCategories.filter(category =>
+            category === 'allGames' || orderedGames.some(game => categoryByGame[game] === category))}
+            value={gameCategory} optionLabel={category=>t(category)} onChange={setGameCategory}/>
+          <SearchField label={t('gameSearch')} value={gameSearch} onChange={setGameSearch}/>
+        </div>}
+        {visibleGames.length === 0 && <div className="catalog-empty">
+          <img src="/art/workspace-binoculars.webp" width="128" height="80" alt=""/>
+          <p role="status">{t('gameSearchEmpty')}</p>
+          <Button onClick={()=>{setGameCategory('allGames');setGameSearch('')}}>{t('clearGameFilters')}</Button>
+        </div>}
         <div className="game-grid">
-          {orderedGames.map((game) => (
+          {visibleGames.map((game) => (
             <article className={`game-card ${game}`} key={game}>
               <div className="game-media">
                 <img src={workspaceGameArt[game]} alt="" width="208" height="112" loading="lazy" />
@@ -227,6 +255,7 @@ export function Landing({
                     {t(`${game}Players`)}
                   </span>
                 </div>
+                {!profile && <small className="catalog-category">{t(categoryByGame[game])}</small>}
                 <p>{t(game === "goygoy" && goygoyAvailable === false ? "goygoy_deck" : `${game}Desc`)}</p>
                 <button
                   className="game-open"

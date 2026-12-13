@@ -1,1 +1,54 @@
-:root{color-scheme:dark;font:100%/1.65 system-ui,sans-serif;color:#f5efdf;background:#111914}body{max-width:760px;margin:auto;padding:24px}a{color:#c3e998;text-underline-offset:4px}header{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;border-bottom:1px solid #4c6051;padding:12px 0 24px}header>a{font-size:24px;font-weight:750}h1{font-size:clamp(1.8rem,5vw,2.6rem);line-height:1.15;letter-spacing:-.025em}h2{font-size:1.2rem;margin-bottom:8px}section{margin:32px 0}p{max-width:65ch}nav{display:grid;gap:12px}footer{border-top:1px solid #4c6051;padding:24px 0}a:focus-visible{outline:2px solid #c3e998;outline-offset:5px}
+/* Shared by server-rendered documents and the React information dialogs. */
+.public-guide-links {
+  display: grid;
+  align-items: baseline;
+  gap: .75rem 2rem;
+  border-top: var(--reading-rule);
+  padding-block: 1.25rem max(2rem, env(safe-area-inset-bottom));
+}
+.public-guide-links > p {
+  color: var(--text);
+  margin: 0;
+  font: 500 1.5rem/1.2 var(--display);
+  letter-spacing: -.035em;
+}
+.public-guide-links > div {
+  display: grid;
+  gap: 0 2rem;
+  min-width: 0;
+}
+.public-guide-links a {
+  display: flex;
+  align-items: center;
+  min-height: var(--target);
+  padding-block: .375rem;
+  box-sizing: border-box;
+  color: var(--reading-copy);
+  font-size: .875rem;
+  line-height: 1.45;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: .25em;
+  overflow-wrap: anywhere;
+}
+.public-guide-links a:is(:hover, :focus-visible, [aria-current]) {
+  color: var(--accent);
+  text-decoration-color: currentColor;
+}
+.public-guide-links a[aria-current] { font-weight: 700; text-decoration-thickness: 2px; }
+.public-guide-links a::before {
+  content: "";
+  width: .4rem;
+  height: .4rem;
+  flex: none;
+  margin-inline-end: .875rem;
+  border: solid var(--clay);
+  border-width: 1.5px 1.5px 0 0;
+  rotate: 45deg;
+}
+@media (min-width: 42rem) {
+  .public-guide-links > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 62rem) {
+  .public-guide-links { grid-template-columns: 24% minmax(0, 1fr); }
+}

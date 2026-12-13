@@ -1,12 +1,14 @@
 import {PublicProfileMenu} from './PublicProfileMenu';
 import {useEffect,useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {Copy,Download,Globe2,Share2} from 'lucide-react';
+import {Award,Copy,Download,Globe2,Share2} from 'lucide-react';
 import type {PublicPlayerProfile,PublicProfileSettings as Settings} from '@bimasa/shared';
 import {Avatar} from './Avatar';
 import {serverConfiguration} from './api';
 import './profile.css';
 import {downloadTextCard} from './moment-card';
+import {Button, Notice} from './ui/Reading';
+import {workspaceGameArt} from './workspace-art';
 export function usePublicProfileSettings() {
   const {t}=useTranslation();
   const [settings,setSettings]=useState<Settings>();
@@ -88,12 +90,68 @@ export default function PublicProfile({username}:{username:string}) {
   const [notice,setNotice]=useState('');
   useEffect(()=>{
     const controller=new AbortController();
-    void fetch(`/api/public-profiles/${encodeURIComponent(username)}`,{signal:controller.signal}).then(async response=>response.ok?await response.json() as PublicPlayerProfile:null).then(setProfile).catch(()=>{if(!controller.signal.aborted)setProfile(null)});
+    void fetch(`/api/public-profiles/${encodeURIComponent(username)}`,{signal:controller.signal})
+      .then(async response=>response.ok ? await response.json() as PublicPlayerProfile : null)
+      .then(value=>{if(!controller.signal.aborted)setProfile(value)})
+      .catch(()=>{if(!controller.signal.aborted)setProfile(null)});
     return ()=>controller.abort();
   },[username]);
   const url=new URL(`/@${encodeURIComponent(profile?.username??username)}`,location.origin).href;
   async function share(native=false) {
     try{if(native&&navigator.share)await navigator.share({title:profile?.nickname,text:'BiMasa · Oyun bahane, sohbet şahane.',url});else{await navigator.clipboard.writeText(url);setNotice(t('dailyCopied'))}}catch{setNotice(url)}
   }
-  return <main id="main" className="site-main public-player-profile">{profile===undefined?<p role="status">{t('loading')}</p>:profile===null?<><h1>{t('publicProfileUnavailable')}</h1><p role="status">{notice}</p><a href="/">BiMasa</a></>:<article className="profile-overview" data-banner={profile.banner}><header><Avatar animal={profile.avatar} appearance={profile.avatarStyle} size={96} square/><div><p className="eyebrow">BiMasa · @{profile.username}</p><h1>{profile.nickname}</h1>{profile.title&&<span className="profile-badge">{t(`profileBadge_${profile.title}`)}</span>}</div><PublicProfileMenu username={profile.username} name={profile.nickname} canBlock={profile.canBlock===true} onNotice={setNotice} onBlocked={()=>{setProfile(null);setNotice(t('publicProfileBlocked'))}}/></header><p className="muted">{t('publicVisibilityNotice')}</p>{profile.bio&&<p className="profile-bio">{profile.bio}</p>}<div className="profile-public-interests">{profile.interests.map(interest=><span key={interest}>{interest}</span>)}</div>{profile.favorites.length>0&&<section><h2>{t('publicFavoriteGames')}</h2><div className="profile-public-games">{profile.favorites.map(game=><div key={game}><img src={`/art/${game}.svg`} alt="" width="180" height="85"/><strong>{t(game)}</strong></div>)}</div></section>}<section><h2>{t('publicBadges')}</h2><ul className="public-badge-collection">{profile.badges.map(badge=><li key={badge}>✦ {t(`profileBadge_${badge}`)}</li>)}</ul>{!profile.badges.length&&<p className="muted">{t('publicBadgesEmpty')}</p>}</section><div className="actions"><button className="button secondary" onClick={()=>void share()}><Copy size={16}/>{t('publicCopyLink')}</button><button className="button secondary" onClick={()=>void share(true)}><Share2 size={16}/>{t('publicShare')}</button><button className="button secondary" onClick={()=>downloadTextCard({heading:'BiMasa · @'+profile.username,prompt:profile.nickname,caption:profile.title?t(`profileBadge_${profile.title}`):'Oyun bahane, sohbet şahane.',filename:'bimasa-profile-'+profile.username+'.png'})}><Download size={16}/>{t('dailyDownload')}</button></div><p role="status">{notice}</p></article>}</main>;
+  return <main id="main" className="site-main public-player-profile">
+    {profile === undefined ? <Notice>{t('loading')}</Notice> : profile === null ? <section className="public-unavailable">
+      <img src="/art/community-post.svg" width="144" height="101" alt=""/>
+      <h1>{t('publicProfileUnavailable')}</h1>
+      <Notice>{notice}</Notice>
+      <a href="/">BiMasa</a>
+    </section> : <article className="public-profile-article" data-banner={profile.banner}>
+      <header className="public-profile-cover">
+        <div className="profile-banner"><img src="/art/workspace-profile.webp" width="320" height="176" alt=""/></div>
+        <div className="public-profile-portrait"><Avatar animal={profile.avatar} appearance={profile.avatarStyle} size={104}/></div>
+      </header>
+      <div className="public-profile-columns">
+        <div className="public-profile-about">
+          <div className="public-profile-heading">
+            <div><h1>{profile.nickname}</h1><p className="profile-handle">@{profile.username}</p></div>
+            <PublicProfileMenu username={profile.username} name={profile.nickname} canBlock={profile.canBlock===true}
+              onNotice={setNotice} onBlocked={()=>{setProfile(null);setNotice(t('publicProfileBlocked'))}}/>
+          </div>
+          {profile.title && <span className="profile-badge">{t(`profileBadge_${profile.title}`)}</span>}
+          {profile.bio && <p className="profile-bio">{profile.bio}</p>}
+          {profile.interests.length > 0 && <section>
+            <h2>{t('profileInterestSummary')}</h2>
+            <ul className="profile-public-interests">{profile.interests.map(interest=><li key={interest}>{interest}</li>)}</ul>
+          </section>}
+        </div>
+        <div className="public-profile-details">
+          {profile.favorites.length > 0 && <section>
+            <h2>{t('publicFavoriteGames')}</h2>
+            <ul className="profile-public-games">{profile.favorites.map(game=><li key={game}>
+              <img src={workspaceGameArt[game]} alt="" width="104" height="64"/><strong>{t(game)}</strong>
+            </li>)}</ul>
+          </section>}
+          <section>
+            <h2>{t('publicBadges')}</h2>
+            {profile.badges.length > 0 ? <ul className="public-badge-collection">{profile.badges.map(badge=><li key={badge}>
+              <Award size={16} aria-hidden="true"/>{t(`profileBadge_${badge}`)}
+            </li>)}</ul> : <p className="muted">{t('publicBadgesEmpty')}</p>}
+          </section>
+        </div>
+      </div>
+      <p className="public-visibility">{t('publicVisibilityNotice')}</p>
+      <div className="actions">
+        <Button onClick={()=>void share()}><Copy size={16} aria-hidden="true"/>{t('publicCopyLink')}</Button>
+        <Button onClick={()=>void share(true)}><Share2 size={16} aria-hidden="true"/>{t('publicShare')}</Button>
+        <Button onClick={()=>downloadTextCard({
+          heading:'BiMasa · @'+profile.username,
+          prompt:profile.nickname,
+          caption:profile.title ? t(`profileBadge_${profile.title}`) : 'Oyun bahane, sohbet şahane.',
+          filename:'bimasa-profile-'+profile.username+'.png',
+        })}><Download size={16} aria-hidden="true"/>{t('dailyDownload')}</Button>
+      </div>
+      <Notice>{notice}</Notice>
+    </article>}
+  </main>;
 }

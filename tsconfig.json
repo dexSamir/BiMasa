@@ -13,6 +13,6 @@
     "noEmit": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["apps/**/*.ts", "apps/**/*.tsx", "packages/**/*.ts", "tests/**/*.ts", "supabase/**/*.ts", "*.config.ts"],
+  "include": ["apps/**/*.ts", "apps/**/*.tsx", "packages/**/*.ts", "tests/**/*.ts", "tests/notebook/**/*.tsx", "supabase/**/*.ts", "*.config.ts"],
   "exclude": ["node_modules", "dist"]
 }

@@ -8,6 +8,7 @@ import { goygoyMinPlayers, lobbyCanStart, roomResultPlayers } from '@bimasa/shar
 import type { Color, TableMove, Friend, FriendRequest, GameAction, GameId, GameResult, GameView, Language, PlayerIdentity, Profile, RoomView, Seat } from '@bimasa/shared'
 import { prompts } from '@bimasa/i18n'
 import { Avatar, AvatarClock } from './Avatar'
+import { workspaceGameArt } from './workspace-art'
 import { SpectatorConsent } from './Spectator'
 import { ResultShare } from './ResultShare'
 import { CardTower } from './CardTower'
@@ -329,13 +330,17 @@ function Aftergame({ room, player, command, findNew, busy, goHome, evaluateTable
   const winners=result?.reason==='finish'&&room.game!=='cizgi'?roomResultPlayers(room).filter(seat=>result.winners.includes(seat.id)):[]
   return <div className="aftergame" data-outcome={result?.reason}>
     <motion.section className="result-celebration" initial={reduce?false:{opacity:0,y:12}} animate={{opacity:1,y:0}} transition={{duration:.28}}>
-      <span className="result-game-label"><Gamepad2/>{t(room.game)} · {t(room.mode)}</span>
-      <h2>{room.game!=='cizgi'&&result?.reason==='finish'?<>{t('resultHeadingFirst')} <em>{t('resultHeadingSecond')}</em></>:t(room.game==='cizgi'&&result?.reason!=='abandoned'?'cizgiCompleted':result?.reason==='abandoned'?'abandoned':result?.reason==='draw'?'roundDraw':'gameOver')}</h2>
-      {winners.length>0&&<p>{title}</p>}
-      <img className="result-game-art" src={`/art/${room.game}.svg`} alt="" width="500" height="225"/>
-      <div className="result-winners">{winners.map(seat=><div className="result-winner" key={seat.id}><Crown size={32} aria-hidden="true"/><Avatar animal={seat.avatar} appearance={seat.avatarStyle} size={104}/><strong>{seat.nickname}</strong>{(board?.kind==='goygoy'||board?.kind==='kelime')&&<span>{board.scores[seat.id]}</span>}</div>)}</div>
+      <div className="result-seal">
+        <span className="result-game-label"><Gamepad2 aria-hidden="true"/>{t(room.game)} · {t(room.mode)}</span>
+        <img className="result-game-art" src={workspaceGameArt[room.game]} alt="" width="208" height="112"/>
+        <h1>{room.game!=='cizgi'&&result?.reason==='finish'?<>{t('resultHeadingFirst')} <em>{t('resultHeadingSecond')}</em></>:t(room.game==='cizgi'&&result?.reason!=='abandoned'?'cizgiCompleted':result?.reason==='abandoned'?'abandoned':result?.reason==='draw'?'roundDraw':'gameOver')}</h1>
+        {winners.length>0&&<p>{title}</p>}
+      </div>
+      {winners.length > 0 && <div className="result-winners">{winners.map(seat=><div className="result-winner" key={seat.id}><Avatar animal={seat.avatar} appearance={seat.avatarStyle} size={34}/><strong>{seat.nickname}</strong><Crown size={17} aria-hidden="true"/>{(board?.kind==='goygoy'||board?.kind==='kelime')&&<span>{board.scores[seat.id]}</span>}</div>)}</div>}
     </motion.section>
-    <section className="result-summary"><h3><Trophy size={19}/>{t('matchSummary')}</h3><div><span><UsersRound/>{t('players')}<strong>{roomResultPlayers(room).length}</strong></span><span><Layers3/>{t('mode')}<strong>{t(room.mode)}</strong></span>{board&&board.kind!=='cizgi'&&<span><Layers3/>{t('matchRound')}<strong>{board.round}</strong></span>}</div></section>
+    <section className="result-summary"><h2>{t('matchSummary')}</h2><div><span><UsersRound aria-hidden="true"/>{t('players')}<strong>{roomResultPlayers(room).length}</strong></span><span><Layers3 aria-hidden="true"/>{t('mode')}<strong>{t(room.mode)}</strong></span>{board&&board.kind!=='cizgi'&&<span><Layers3 aria-hidden="true"/>{t('matchRound')}<strong>{board.round}</strong></span>}</div>
+      {board && board.kind !== 'cizgi' && <ScoreList board={board} room={room}/>}
+    </section>
     <div className="aftergame-top">
       <motion.div className="aftergame-result" initial={board?.kind === "kelime" ? {opacity:0} : false} animate={{opacity:1}} transition={{duration:.2}}>
         {winner ? <Avatar animal={winner.avatar} appearance={winner.avatarStyle} size={44} square/> : <span className="aftergame-result-mark"><Trophy size={20} aria-hidden="true"/></span>}
@@ -429,6 +434,29 @@ export default function Table({ room, player, friends, requests, language, comma
     const log=workspaceFrame.current?.querySelector('.chat-log'),saved=loungeScroll.current
     if(log&&saved)log.scrollTop=saved.bottom?log.scrollHeight:saved.top
   },[loungeExpanded])
+  useEffect(() => {
+    const frame = workspaceFrame.current
+    const viewport = window.visualViewport
+    if (!loungeExpanded || !frame) return
+    const position = () => {
+      const height = viewport?.height ?? window.innerHeight
+      frame.style.setProperty('--lounge-viewport', `${height}px`)
+      frame.style.setProperty('--lounge-offset', `${viewport?.offsetTop ?? 0}px`)
+      frame.toggleAttribute('data-lounge-compact', height <= 520)
+    }
+    position()
+    window.addEventListener('resize', position)
+    viewport?.addEventListener('resize', position)
+    viewport?.addEventListener('scroll', position)
+    return () => {
+      window.removeEventListener('resize', position)
+      viewport?.removeEventListener('resize', position)
+      viewport?.removeEventListener('scroll', position)
+      frame.removeAttribute('data-lounge-compact')
+      frame.style.removeProperty('--lounge-viewport')
+      frame.style.removeProperty('--lounge-offset')
+    }
+  }, [loungeExpanded])
   useEffect(()=>{setLoungeExpanded(false)},[room.id,room.status])
   const [chat, setChat] = useState(() => window.matchMedia('(min-width: 951px), (min-width: 900px) and (min-height: 521px)').matches)
   const [foldOnTurn, setFoldOnTurn] = useState(() => localStorage.getItem('bimasa.foldChat') === 'yes')

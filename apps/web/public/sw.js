@@ -24,6 +24,7 @@ self.addEventListener('notificationclick', event => {
     else await self.clients.openWindow(url)
   })())
 })
+// Offline page revision 3. Changing this worker refreshes the fallback on install.
 const offlinePage = '/offline.html'
 const maxStaticEntries = 65
 const versionedAsset = /^\/assets\/[\w-]+-[\w-]{8,}\.(?:js|css|woff2)$/
