@@ -66,6 +66,8 @@ test('duplicate selection requests cannot exchange twice and late choices cannot
  // A fresh pending selection on the same authoritative table uses a new full deadline.
  const current=match.state as RenkState;current.turn=0;current.color='red';current.hands[0]=[{id:'seven2',color:'red',kind:'number',number:7},{id:'spare',color:'blue',kind:'number',number:2}];
  rooms.command('a',{type:'game.action',roomId:room.id,version:match.version,actionId:'seven-again',action:{type:'play',id:'seven2'}});
- advance(10_000);expect(()=>rooms.command('a',{...command,version:match.version,actionId:'too-late'})).toThrow('turn_expired');
+ advance(2_000);expect(rooms.tick(true)).toBe(true);
+ expect(match.move?.penalty).toBe('uno');expect((match.state as RenkState).swapPending).toBe(0);
+ advance(8_000);expect(()=>rooms.command('a',{...command,version:match.version,actionId:'too-late'})).toThrow('turn_expired');
  expect(rooms.tick(true)).toBe(true);expect((match.state as RenkState).swapPending).toBeNull();
 });

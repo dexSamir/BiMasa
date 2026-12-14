@@ -17,7 +17,9 @@ import { BrowserMessageSetting, useDirectAlerts } from './DirectNotification'
 import {LiveTablePreference} from './LiveTablePreference'
 const LiveTableNotice=lazy(()=>import('./LiveTableNotice').then(module=>({default:module.LiveTableNotice})))
 import { FollowInbox, FollowToast, FollowingList } from './FollowNotifications'
-import { Landing, type PlayMethod } from './Landing'
+import type { PlayMethod } from './Landing'
+import { Home } from './Home'
+import { BetaFeedback } from './BetaFeedback'
 import { MobileNavigation, tablesDestination, type MainDestination } from './MobileNavigation'
 import { LanguageSelect, Navigation } from './ui/Reading'
 import { GameSetup, JoinForm, Queue, languageNames } from './Lobby'
@@ -33,6 +35,7 @@ import type { RunCommand } from './Conversation'
 import type { ProfileSave } from './PlayerProfile'
 
 const AccountControls = lazy(() => import('./AccountControls'))
+const Landing = lazy(() => import('./Landing').then(module => ({default:module.Landing})))
 const BetaSurvey = lazy(() => import('./BetaSurvey'))
 const PublicProfile = lazy(() => import('./PublicProfile'))
 const DailyKelime = lazy(() => import('./DailyKelime'))
@@ -61,8 +64,7 @@ function ProfileForm({ profile, busy, save, google, link, wakeSetting, error, fu
   const [linked, setLinked] = useState(false)
   const [vibrate, setVibrate] = useState(() => localStorage.getItem('bimasa.turnVibration') === 'on')
   useEffect(() => { if (google) void hasLinkedGoogle().then(setLinked).catch(() => {}) }, [google])
-  return <Suspense fallback={<p role="status">{t('loading')}</p>}><ProfilePreferences profile={profile} busy={busy} onSave={save} full={full}>
-    {error && <p className="form-error" role="alert">{error}</p>}
+  return <Suspense fallback={<p role="status">{t('loading')}</p>}><ProfilePreferences profile={profile} busy={busy} error={error} onSave={save} full={full}>
     {wakeSetting}
     <TeachingPreference/>
     {'vibrate' in navigator && <label className="checkbox-row"><input type="checkbox" checked={vibrate} onChange={event => {
@@ -107,9 +109,6 @@ export function App() {
   const [adult, setAdult] = useState(false)
   const [ageGuide, setAgeGuide] = useState(false)
   const [betaFeedback, setBetaFeedback] = useState(false)
-  const [feedbackKind, setFeedbackKind] = useState<'feedback' | 'bug'>('feedback')
-  const [feedbackText, setFeedbackText] = useState('')
-  const [feedbackSent, setFeedbackSent] = useState(false)
   const [google, setGoogle] = useState(false)
   const visited = useRef(false)
   const { session, connected, connection, rtt, expired, transportLoadFailed, direct, directReceipts, directNotice, invite, setInvite, clockOffset, lobby, friendActivity, setFriendActivity } = useConnection(profile)
@@ -141,6 +140,8 @@ export function App() {
     ? routedFriend ? {kind:'direct', player:routedFriend} : {kind:'friends'}
     : null)
   const scrollTarget = primaryView === 'masalar' ? 'canli-masalar' : location.hash.slice(1)
+  const homeSurface = mainSurface && location.pathname === '/' && !profileRoute &&
+    !['oyunlar', 'canli-masalar', 'discovery-friends'].includes(scrollTarget)
   useEffect(() => {
     if (!mainSurface || friendsRoute) return
     if (scrollTarget) document.getElementById(scrollTarget)?.scrollIntoView()
@@ -603,7 +604,7 @@ export function App() {
   return (
     <>
       <a className="skip-link" href="#main">{t('skip')}</a>
-      <header className={`site-header${playing ? " site-header-in-match" : ""}`}>
+      <header className={`site-header${playing ? " site-header-in-match" : ""}${homeSurface ? ' home-header' : ''}`}>
         <div className="header-content">
           <a href="/" className="brand" aria-label={`BiMasa · ${t('home')}`} onClick={onHomeLink}><img src="/art/mark.svg" alt="" width="37" height="37"/><span>BiMasa</span></a>
           <Navigation className="site-nav" label={t('mainNavigation')}>
@@ -615,7 +616,7 @@ export function App() {
           <div className="header-actions">
             {count !== null && <span className="presence" role="status"><i />{t('presence', { count })}</span>}
             <div className="reading-preferences">
-              <label className="language-control">
+              <label className="language-control" title={t('language')}>
                 <Globe2 size={16} aria-hidden="true"/>
                 <span className="language-code" aria-hidden="true">{language.toUpperCase()}</span>
                 <span className="language-name" aria-hidden="true">{languageNames[language]}</span>
@@ -624,8 +625,8 @@ export function App() {
               </label>
               {themeToggle}
             </div>
-            {friendsToggle}
-            <button type="button" className="profile-button" onClick={() => withGuest({ kind: 'profile' })} aria-label={`${current?.nickname ?? t('guest')} · ${t('profile')}`} title={t('profile')}><Avatar size={34} animal={current?.avatar ?? 'fox'} appearance={current?.avatarStyle}/><span>{current?.nickname ?? t('guest')}</span><ChevronDown size={13}/></button>
+            {!homeSurface && friendsToggle}
+            <button type="button" className="profile-button" onClick={() => withGuest({ kind: 'profile' })} aria-label={`${current?.nickname ?? t('guest')} · ${t('profile')}`} title={t('profile')}><Avatar size={34} animal={current?.avatar ?? 'fox'} appearance={current?.avatarStyle}/>{!homeSurface && <><span>{current?.nickname ?? t('guest')}</span><ChevronDown size={13}/></>}</button>
           </div>
         </div>
       </header>
@@ -646,7 +647,7 @@ export function App() {
 
       {activityFriend && friendActivity && !room && connected && <aside className="notice friend-activity-notice">
         <span role="status">{t('friendActivitySearching', { name:activityFriend.nickname, game:t(friendActivity.game) })}</span>
-        <button type="button" className="quiet-button" onClick={() => { setFriendActivity(null); document.getElementById('live-lobby-heading')?.scrollIntoView() }}>{t('liveLobby')}</button>
+        <button type="button" className="quiet-button" onClick={() => { setFriendActivity(null); void navigate(tablesDestination) }}>{t('liveLobby')}</button>
         <button type="button" className="quiet-button" onClick={() => setFriendActivity(null)}>{t('surveySkip')}</button>
       </aside>}
       {currentInvite && !socialOpen && <div className="notice" role="status">
@@ -696,13 +697,17 @@ export function App() {
                     close={() => void navigate('/?view=arkadaslar')} openDirect={player => show({kind:'direct',player})}/></Suspense>
                 : <div key={current.id}>{ownProfileForm}<div className="profile-account">{account}</div></div>}
           </main>
-          : <Landing friends={session?.friends} openFriends={friend=>withGuest(friend ? {kind:'contact',player:friend} : {kind:'friends'})} goygoyAvailable={goygoyAvailable} profile={profile} play={(game) => setup(game, 'quick')} instant={playNow} instantPending={Boolean(instant) || busy || loading} tables={connected ? lobby : publicTables} watchPlayers={session?.publicWatches} joinPublic={roomId => {
+          : homeSurface ? <Home play={() => playNow()} selectGame={game => setup(game,'quick')} pending={Boolean(instant) || busy || loading}
+            goygoyAvailable={goygoyAvailable === true} guest={!current} friendsLabel={friendsLabel}
+            unreadBadge={unreadBadge} openFriends={() => withGuest({kind:'friends'})}/>
+          : <Suspense fallback={<main id="main" className="site-main"><p role="status">{t('loading')}</p></main>}>
+            <Landing scrollTarget={scrollTarget} friends={session?.friends} openFriends={friend=>withGuest(friend ? {kind:'contact',player:friend} : {kind:'friends'})} goygoyAvailable={goygoyAvailable} profile={profile} play={(game) => setup(game, 'quick')} instant={playNow} instantPending={Boolean(instant) || busy || loading} tables={connected ? lobby : publicTables} watchPlayers={session?.publicWatches} joinPublic={roomId => {
               if (loading || instant || busy) return
               const game = (connected ? lobby : publicTables)?.find(table => table.id === roomId)?.game
               if (game) preloadTable(game)
               if (current) setInstant({ roomId })
               else withGuest({ kind: 'instant', options: { roomId } })
-            }} choose={(method, beginner) => show({ kind: 'chooser', method, beginner })} join={() => withGuest({ kind: 'join' })} rules={() => show({ kind: 'rules' })} count={count}/>}
+            }} choose={(method, beginner) => show({ kind: 'chooser', method, beginner })} join={() => withGuest({ kind: 'join' })} rules={() => show({ kind: 'rules' })} count={count}/></Suspense>}
 
 
 
@@ -711,10 +716,10 @@ export function App() {
         <button type="button" className="quiet-button" onClick={() => show({kind:'profile'})}>{t('personalizeGuest')}</button>
       </aside>}
       <InstallSuggestion engaged={finished} available={!loading && !modal && (room?.status === 'aftergame' || (!room && location.pathname !== '/masa')) && !session?.queue}/>
-      {!playing && <footer className="site-footer">
+      {!playing && <footer className={`site-footer${homeSurface ? ' home-footer' : ''}`}>
         <a href="/" onClick={onHomeLink}><img src="/art/mark.svg" width="26" height="26" alt=""/>BiMasa</a>
         <div className="information-actions">
-          {betaFeedback && current && <button className="quiet-button" onClick={() => { setFeedbackSent(false); show({ kind: 'feedback' }) }}>{t('betaFeedback')}</button>}
+          {betaFeedback && current && <button className="quiet-button" onClick={() => show({ kind: 'feedback' })}>{t('betaFeedback')}</button>}
           <button className="quiet-button" onClick={() => show({ kind: 'rules' })}>{t('rules')}</button>
           <button className="quiet-button" onClick={() => show({ kind: 'guidelines' })}>{t('guidelines')}</button>
           <button className="quiet-button" onClick={() => show({ kind: 'privacy' })}>{t('betaPrivacy')}</button>
@@ -751,27 +756,10 @@ export function App() {
           <TeachingPreference/>
           <button type="button" className="quiet-button" onClick={() => show({ kind: 'profile' })}>{t('profile')}</button>
           <button type="button" className="quiet-button" onClick={() => show({ kind: 'rules' })}>{t('rules')}</button>
-          {betaFeedback && current && <button type="button" className="quiet-button" onClick={() => {
-            setFeedbackSent(false)
-            show({ kind: 'feedback' })
-          }}>{t('betaFeedback')}</button>}
+          {betaFeedback && current && <button type="button" className="quiet-button" onClick={() => show({ kind: 'feedback' })}>{t('betaFeedback')}</button>}
         </div>}
         {modal.kind === 'survey' && room?.status === 'aftergame' && room.board && <Suspense fallback={<p role="status">{t('loading')}</p>}><BetaSurvey roomId={room.id} resultVersion={room.board.version} onSent={() => { setSurveySent(`${room.id}:${room.board?.version}`); show(null) }}/></Suspense>}
-        {modal.kind === 'feedback' && (feedbackSent ? <p role="status">{t('betaThanks')}</p> : <form className="form-stack" onSubmit={(event) => {
-          event.preventDefault()
-          setBusy(true)
-          void fetch('/api/beta/feedback', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: feedbackKind, text: feedbackText }),
-          }).then((response) => {
-            if (!response.ok) throw new Error('error')
-            setFeedbackSent(true)
-            setFeedbackText('')
-          }).catch(() => setError('error')).finally(() => setBusy(false))
-        }}>
-          <label className="field"><span>{t('betaFeedback')}</span><select value={feedbackKind} onChange={(event) => setFeedbackKind(event.target.value === 'bug' ? 'bug' : 'feedback')}><option value="feedback">{t('betaFeedback')}</option><option value="bug">{t('betaBug')}</option></select></label>
-          <label className="field"><span>{t('findMessage')}</span><textarea value={feedbackText} onChange={(event) => setFeedbackText(event.target.value)} minLength={10} maxLength={1200} required/></label>
-          <button className="button primary" disabled={busy}>{t('sendMessage')}</button>
-        </form>)}
+        {modal.kind === 'feedback' && <BetaFeedback/>}
         {modal.kind === 'age' && <form className="form-stack" onSubmit={(event) => { void createGuest(event) }}>
           {modal.next.kind === 'join' && modal.next.directChallenge && <strong>{t('directChallengeTitle')}</strong>}
           <p className="muted">{t('adultText')}</p>

@@ -1,4 +1,7 @@
 import {randomUUID} from 'node:crypto';
+import {mkdtemp, readFile, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {describe, expect, it} from 'vitest';
 import {createModeratorCredential} from '../apps/server/src/moderation';
 import {createServer} from '../apps/server/src/server';
@@ -9,6 +12,35 @@ import type {Profile} from '../packages/shared/src';
 
 const secret = 'isolated synthetic test signing secret with adequate length';
 const guest = {method: 'POST', url: '/api/guest', payload: {adult: true}} as const;
+
+it('saves standalone feedback privately, deduplicates a retry and reads the same record after restart', async () => {
+  const directory = await mkdtemp(join(tmpdir(),'bimasa-feedback-'));
+  const storePath = join(directory,'social.json');
+  const options = {secret, betaFeedback:true, storePath};
+  let app = await createServer(options);
+  try {
+    const session = (await app.inject(guest)).cookies[0]!;
+    const cookie = `${session.name}=${session.value}`;
+    const requestId = randomUUID();
+    const submit = (text: string) => app.inject({method:'POST',url:'/api/beta/feedback',
+      headers:{cookie},payload:{kind:'bug',text,requestId}});
+    const message = 'Synthetic feedback about a crowded toolbar.';
+    expect((await submit('too short')).statusCode).toBe(400);
+    expect((await submit(message)).statusCode).toBe(200);
+    expect((await submit(message)).statusCode).toBe(200);
+    expect((await submit('A different message with the same retry ID.')).statusCode).toBe(409);
+    await app.close();
+    app = await createServer(options);
+    expect((await submit(message)).statusCode).toBe(200);
+    const snapshot = JSON.parse(await readFile(storePath, 'utf8')) as SocialData;
+    expect(snapshot.betaFeedback).toEqual([{kind:'bug',text:message,time:expect.any(Number),receipt:expect.any(String)}]);
+    expect(snapshot.betaFeedback?.[0].receipt).not.toBe(requestId);
+    expect((await app.inject('/api/beta/feedback')).statusCode).toBe(404);
+  } finally {
+    await app.close();
+    await rm(directory,{recursive:true,force:true});
+  }
+});
 
 describe('public guest access', () => {
   it('opens without an invitation and restores the signed identity even with an obsolete cookie', async () => {

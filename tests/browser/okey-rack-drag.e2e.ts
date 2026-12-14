@@ -5,6 +5,7 @@ test('Okey rack target remains stable through midpoint noise and commits without
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await english(page);
+  await page.goto('/#oyunlar');
   await page.getByRole('button', { name: /^Practice\b/ }).click();
   await page.getByRole('dialog', { name: 'Choose a game' }).getByRole('button', { name: /^Okey\b/ }).click();
   await confirmAge(page);
@@ -112,6 +113,7 @@ test('practice guide and tap-to-place work on a narrow touchscreen', async ({ br
     const page = await context.newPage()
     await page.goto('/')
     await english(page)
+    await page.goto('/#oyunlar');
     await page.locator('.alternative').getByText('Practice', { exact: true }).tap()
     await page.getByRole('dialog', { name: 'Choose a game' }).getByRole('button', { name: /^Okey/ }).tap()
     await confirmAge(page)

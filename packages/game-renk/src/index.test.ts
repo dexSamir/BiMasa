@@ -220,24 +220,24 @@ describe('Renk turn and draw rules', () => {
 });
 
 describe('Renk last-card calls and challenges', () => {
-  it('lets the player declare after the play, before a competing catch', () => {
+  it('lets only the player with one card declare', () => {
     const state = setHand(fixture(), [number('played', 'red', 4), number('remaining', 'red', 7)]);
     const next = play(state, 'a', { type: 'play', id: 'played' });
     expect(view(next).vulnerable).toBe('a');
     expect(view(next, 'a').legal).toContain('declare');
-    expect(view(next, 'c').legal).toContain('catch');
+    expect(view(next, 'c').legal).not.toContain('catch');
     const declared = play(next, 'a', { type: 'declare' });
     expect(view(declared).vulnerable).toBeNull();
     expect(() => play(declared, 'c', { type: 'catch' })).toThrow('nothing_to_catch');
   });
 
-  it('draws one card for a caught player without moving the continuing turn', () => {
+  it('draws one card when the declaration expires without moving the continuing turn', () => {
     const state = setHand(fixture(), [number('played', 'red', 4), number('remaining', 'red', 7)]);
     const next = play(state, 'a', { type: 'play', id: 'played' });
-    const caught = play(next, 'c', { type: 'catch' });
-    expect(view(caught).counts.a).toBe(2);
-    expect(view(caught).turn).toBe('b');
-    expect(() => play(caught, 'a', { type: 'declare' })).toThrow('nothing_to_declare');
+    const expired = renk.expireDeclaration!(next, unchanged);
+    expect(view(expired).counts.a).toBe(2);
+    expect(view(expired).turn).toBe('b');
+    expect(() => play(expired, 'a', { type: 'declare' })).toThrow('nothing_to_declare');
   });
 
   it('clears an expired declaration once if no draw or recyclable discard remains', () => {
@@ -247,24 +247,26 @@ describe('Renk last-card calls and challenges', () => {
     expect(renk.expireDeclaration!(cleared, unchanged)).toBe(cleared);
   });
 
-  it('closes the window upon first action of the next turn but leaves it open for an invalid play', () => {
+  it('holds subsequent turns until a declaration or its expiration', () => {
     const state = setHand(fixture(), [number('played', 'red', 4), number('remaining', 'red', 7)]);
     const next = play(state, 'a', { type: 'play', id: 'played' });
-    expect(() => play(next, 'b', { type: 'play', id: 'b1' })).toThrow('invalid_card');
+    expect(() => play(next, 'b', { type: 'play', id: 'b1' })).toThrow('declaration_window');
     expect(view(next).vulnerable).toBe('a');
-    expect(view(play(next, 'b', { type: 'draw' })).vulnerable).toBeNull();
+    expect(() => play(next, 'b', { type: 'draw' })).toThrow('declaration_window');
+    const declared = play(next, 'a', { type: 'declare' });
+    expect(view(play(declared, 'b', { type: 'draw' })).vulnerable).toBeNull();
     expect(view(play(state, 'a', { type: 'play', id: 'played', declare: true })).vulnerable).toBeNull();
   });
 
-  it('leaves a catch window for Draw Two, then applies the penalty without permitting a stack', () => {
+  it('resolves UNO before Draw Two and applies both penalties without permitting a stack', () => {
     const state = setHand(fixture(), [action('d2', 'draw2', 'red'), number('remaining', 'blue', 7)]);
     const next = play(state, 'a', { type: 'play', id: 'd2' });
-    expect(view(next, 'b').legal).toContain('accept');
+    expect(view(next, 'b').legal).not.toContain('accept');
     expect(view(next, 'b').playable).toEqual([]);
     expect(view(next, 'c').vulnerable).toBe('a');
-    expect(() => play(next, 'b', { type: 'play', id: 'b1' })).toThrow('penalty_pending');
-    const caught = play(next, 'c', { type: 'catch' });
-    const settled = play(caught, 'b', { type: 'accept' });
+    expect(() => play(next, 'b', { type: 'play', id: 'b1' })).toThrow('declaration_window');
+    const expired = renk.expireDeclaration!(next, unchanged);
+    const settled = play(expired, 'b', { type: 'accept' });
     expect(view(settled).counts).toMatchObject({ a: 2, b: 3 });
     expect(view(settled).turn).toBe('c');
   });
@@ -289,11 +291,11 @@ describe('Renk last-card calls and challenges', () => {
     expect(view(result).lastChallenge?.succeeded).toBe(succeeded);
   });
 
-  it('uses the eligibility snapshot even when a catch adds a matching card after the Wild Draw Four', () => {
+  it('uses the eligibility snapshot even when UNO expiry adds a matching card after the Wild Draw Four', () => {
     const state = setHand(fixture(), [action('plus4', 'wild4'), number('left', 'green', 5)]);
     const pending = play(state, 'a', { type: 'play', id: 'plus4', color: 'blue' });
-    const caught = play(pending, 'c', { type: 'catch' });
-    const settled = play(caught, 'b', { type: 'challenge' });
+    const expired = renk.expireDeclaration!(pending, unchanged);
+    const settled = play(expired, 'b', { type: 'challenge' });
     expect(view(settled).lastChallenge?.succeeded).toBe(false);
     expect(view(settled).counts.a).toBe(2);
   });

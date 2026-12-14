@@ -19,6 +19,7 @@ test('premium workspaces use real data and preserve conversation state across pr
   await a.page.getByRole('button',{name:'Switch to light theme'}).click();await capture('discovery-mobile-light')
   await a.page.getByRole('button',{name:'Switch to dark theme'}).click();await a.page.setViewportSize({width:1440,height:900})
   expect(await b.wire.command({type:'queue.join',game:'renk',mode:'duel',chat:true,language:'en'})).toEqual({ok:true})
+  await a.page.goto('/?view=masalar#canli-masalar')
   await expect(a.page.locator('.live-tables li')).toHaveCount(1)
   await capture('discovery-populated-desktop')
   await a.page.getByRole('checkbox',{name:'Available seats only'}).check()
@@ -86,7 +87,7 @@ test('premium workspaces use real data and preserve conversation state across pr
   for(const peer of peers)expect(await peer.wire.command({type:'room.ready'})).toEqual({ok:true})
   await a.wire.wait(v=>v.room?.board?.kind==='renk')
   for(let n=0;n<500&&!renkBoard(a.wire.view).result;n++) {
-   const current=renkBoard(a.wire.view), actor=peers.find(p=>p.wire.view.profile.id===current.turn)!
+   const current=renkBoard(a.wire.view), actor=peers.find(p=>p.wire.view.profile.id===(current.vulnerable ?? current.turn))!
    const board=renkBoard(await actor.wire.wait(v=>v.room?.board?.version===current.version))
    expect(await actor.wire.command({type:'game.action',roomId:room(actor.wire.view).id,version:board.version,actionId:randomUUID(),action:planMove(board)})).toEqual({ok:true})
    await a.wire.wait(v=>(v.room?.board?.version??0)>board.version)

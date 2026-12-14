@@ -12,17 +12,21 @@ test('follows, profile editing, and private themes work across devices', async (
     const [host, guest] = peers as [Player, Player];
     const profileTrigger = host.page.getByRole('button', {name:'Theme Host · Profile'});
     const overview = host.page.locator('.full-profile');
-    const profileEditor = host.page.getByRole('dialog', {name:'Edit avatar'});
+    const profileEditor = host.page.getByRole('dialog', {name:'Edit profile'});
     await profileTrigger.click();
     await expect(overview.getByRole('heading', {name:'Game statistics'})).toBeVisible();
     await expect(overview.getByRole('textbox', {name:'Nickname'})).toHaveCount(0);
     await overview.getByRole('button', {name:'Edit profile'}).click();
     await expect(profileEditor.getByRole('textbox', {name:'Nickname'})).toBeVisible();
-    for (const [width, height] of [[320,568], [390,844], [430,932], [844,390], [1280,900]] as const) {
+    for (const [width, height] of [[320,568], [360,760], [390,844], [430,932], [768,900], [844,390], [1024,900], [1440,900], [1920,1080]] as const) {
       await host.page.setViewportSize({width, height});
       await fitsViewport(host.page);
       expect(await profileEditor.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
     }
+    await expect(profileEditor.getByRole('button', {name:'Save',exact:true})).toBeDisabled();
+    await host.page.setViewportSize({width:390, height:480});
+    await profileEditor.getByRole('textbox',{name:'Nickname'}).focus();
+    await expect(profileEditor.getByRole('button',{name:'Save',exact:true})).toBeInViewport();
     await profileEditor.getByRole('combobox', {name:'Character group'}).selectOption('space');
     await profileEditor.getByRole('radio', {name:'Star', exact:true}).check({force:true});
     await profileEditor.getByRole('button', {name:'Cancel', exact:true}).click();
@@ -30,6 +34,10 @@ test('follows, profile editing, and private themes work across devices', async (
       profile:{avatar:host.wire.view.profile.avatar},
     });
     await overview.getByRole('button', {name:'Edit profile'}).click();
+    await host.page.setViewportSize({width:1280,height:900});
+    await profileEditor.getByLabel('Profile banner').selectOption('coast');
+    await expect(profileEditor.locator('.profile-editor-preview .profile-identity')).toHaveAttribute('data-banner','coast');
+    await expect(profileEditor.getByRole('status')).toContainText('Unsaved changes');
     await profileEditor.getByRole('combobox', {name:'Character group'}).selectOption('space');
     await profileEditor.getByRole('radio', {name:'Star', exact:true}).check({force:true});
     await profileEditor.getByText('Avatar appearance', {exact:true}).click();
@@ -66,8 +74,8 @@ test('follows, profile editing, and private themes work across devices', async (
     await followerProfile.getByRole('button', {name:'Close'}).click();
     const friends = guest.page.getByRole('dialog', {name:'Friends',exact:true});
     if (!(await friends.isVisible())) await guest.page.locator('.site-nav').getByRole('button', {name:'Friends', exact:true}).click();
-    const connections = friends.locator('.social-secondary');
-    if (await connections.getAttribute('open') === null) await connections.locator('summary').click();
+    const connections = friends.locator('details.social-secondary').filter({hasText:'Connections & notifications'});
+    if (await connections.getAttribute('open') === null) await connections.getByText('Connections & notifications',{exact:true}).click();
     await connections.getByText('Following', {exact:true}).click();
     await expect(guest.page.getByRole('button', {name:'Theme Host', exact:true})).toBeVisible();
     await guest.page.getByRole('dialog', {name:'Friends'}).getByRole('button', {name:'Close', exact:true}).click();

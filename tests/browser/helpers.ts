@@ -119,13 +119,13 @@ export async function addRenkPlayer(browser: Browser, baseURL: string, nickname:
     await confirmAge(page);
     const profile = page.locator('.full-profile');
     await profile.getByRole('button', {name:'Edit profile'}).click();
-    const editor = page.getByRole('dialog', {name:'Edit avatar'});
+    const editor = page.getByRole('dialog', {name:'Edit profile'});
     await editor.getByRole('textbox', {name:'Nickname'}).fill(nickname);
     await editor.getByRole('button', {name:'Save', exact:true}).click();
     await expect(editor).toBeHidden();
     await page.getByRole('link', {name:'BiMasa · Home'}).click();
 
-    await page.getByRole('button', { name: 'UNO · Game settings' }).click();
+    await page.getByRole('button', { name: 'UNO · Take a seat' }).click();
     const gameSetup = setup(page);
     await gameSetup.getByText('4 players', { exact: true }).click();
     await expect(gameSetup.getByRole('radio', { name: '4 players', exact: true })).toBeChecked();
@@ -149,6 +149,7 @@ export function renkBoard(view: SessionView): RenkView {
 }
 
 export function planMove(board: RenkView): GameAction {
+  if (board.legal.includes('declare')) return {type:'declare'};
   const colors = ['red', 'yellow', 'green', 'blue'] as const;
   const color = colors.reduce((most, candidate) =>
     board.hand.filter((card) => card.color === candidate).length >
@@ -163,7 +164,6 @@ export function planMove(board: RenkView): GameAction {
     type: 'play',
     id: picked.id,
     ...(picked.color === null ? { color } : {}),
-    declare: board.hand.length === 2,
   };
   if (board.legal.includes('pass')) return { type: 'pass' };
   if (board.legal.includes('draw')) return { type: 'draw' };

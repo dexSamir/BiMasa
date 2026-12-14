@@ -161,18 +161,6 @@ export function animateTableMove(
     }
     if (card?.kind === 'wild' || card?.kind === 'wild4') highlight(find('.active-color'), true);
   }
-  if (board.kind === 'renk' && move.handTransfer) {
-    const transfer = move.handTransfer;
-    transfer.players.forEach((id, index) => {
-      const destination = transfer.kind === 'swap' ? transfer.players[1 - index]
-        : transfer.players[(index + transfer.direction + transfer.players.length) % transfer.players.length];
-      const from = id === local ? row ?? seat(id) : previous(before?.opponents.get(id)) ?? hand(id);
-      const to = destination === local ? row ?? seat(local) : hand(destination);
-      // Only card backs travel between seats. New faces exist exclusively in the local hand.
-      for (let card = 0; card < 3; card++) fly(from, to, 80 + card * 65);
-      highlight(seat(id), true);
-    });
-  }
   if (move.action === 'chooseColor') highlight(find('.active-color'), true);
   for (const draw of move.draws ?? []) {
     if (alreadyPresented && draw.player === local && (move.action === 'draw' || move.action === 'take')) continue;

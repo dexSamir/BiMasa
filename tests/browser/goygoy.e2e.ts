@@ -15,6 +15,7 @@ test('three new guests play Goygoy through selection, voting and the same social
       await page.goto('/')
       await english(page)
       expect(memeRequests).toEqual([])
+      await page.goto('/#oyunlar');
       await page.getByRole('button',{name:'Goygoy · Game settings'}).click()
       await confirmAge(page)
       const settings = setup(page)

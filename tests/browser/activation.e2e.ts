@@ -136,6 +136,7 @@ test('an inactive UNO tab announces a real turn and restores its title', async (
 test('instant play remembers an explicit game-only search from advanced settings', async ({ page }) => {
   await page.goto('/')
   await english(page)
+  await page.goto('/#oyunlar');
   await page.getByRole('button', { name: 'Game settings', exact:true }).click()
   await page.getByRole('dialog', { name: 'Choose a game' }).getByRole('button', { name: /^UNO/ }).click()
   await confirmAge(page)

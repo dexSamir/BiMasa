@@ -30,7 +30,7 @@ import {goygoy, type GoygoyTiming} from '../../../packages/game-goygoy/src/index
 import {Store, type SocialData} from './store';
 import {playerSessions, providerMarker, registerAccounts, sessionCookie} from './accounts';
 import {registerModeration, type ModeratorAccount} from './moderation';
-import {betaFeedbackInput, surveyReceipt} from './beta-feedback';
+import {betaFeedbackInput, feedbackReceipt, surveyReceipt} from './beta-feedback';
 import {recordPerformance, type PerformanceObserver, type PerformanceSample} from './performance-metrics';
 import {privateImages, matchesEtag} from './private-images';
 import {answerDaily, dailyView, startDaily} from './daily-kelime';
@@ -545,7 +545,8 @@ export async function createServer(options: ServerOptions) {
         return reply.code(403).send({error:'unauthorized'});
       }
       const time = now();
-      const prior = (store.data.betaFeedback ?? []).filter(item => item.time > time - 30 * 86_400_000);
+      const previousFeedback = store.data.betaFeedback;
+      const prior = (previousFeedback ?? []).filter(item => item.time > time - 30 * 86_400_000);
       const data = input.data;
       if (data.kind === 'survey') {
         const room = rooms.roomFor(profile.id);
@@ -561,9 +562,20 @@ export async function createServer(options: ServerOptions) {
         }
         store.data.betaFeedback = [...prior.slice(-499), {kind:'survey', answers:data.answers, text:data.text, time, receipt}];
       } else {
-        store.data.betaFeedback = [...prior.slice(-499), {...data, time}];
+        const receipt = data.requestId && feedbackReceipt(options.secret, profile.id, data.requestId);
+        const existing = receipt && prior.find(item => item.kind !== 'survey' && item.receipt === receipt);
+        if (existing) {
+          if (existing.kind !== data.kind || existing.text !== data.text) return reply.code(409).send({error:'invalid_feedback'});
+          return {ok:true};
+        }
+        store.data.betaFeedback = [...prior.slice(-499), {kind:data.kind, text:data.text, time, ...(receipt && {receipt})}];
       }
-      await persist();
+      try {
+        await persist();
+      } catch (error) {
+        store.data.betaFeedback = previousFeedback;
+        throw error;
+      }
       return {ok:true};
     });
   });

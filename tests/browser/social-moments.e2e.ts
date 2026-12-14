@@ -57,7 +57,7 @@ test('two players share a lobby moment and carry a challenge into aftergame chat
     for (const peer of peers) await peer.page.getByRole('button', {name:'Close chat', exact:true}).click();
     for (let n = 0; n < 500 && !renkBoard(a.wire.view).result; n++) {
       const publicBoard = renkBoard(a.wire.view);
-      const actor = peers.find(peer => peer.wire.view.profile.id === publicBoard.turn)!;
+      const actor = peers.find(peer => peer.wire.view.profile.id === (publicBoard.vulnerable ?? publicBoard.turn))!;
       const board = renkBoard(await actor.wire.wait(value => value.room?.board?.version === publicBoard.version));
       expect(await actor.wire.command({
         type:'game.action', roomId:room(actor.wire.view).id, version:board.version, actionId:randomUUID(), action:planMove(board),

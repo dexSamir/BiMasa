@@ -1,6 +1,6 @@
 import {motion,useReducedMotion} from 'motion/react'
 import {useAvailableGames} from './game-availability'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ChartNoAxesColumnIncreasing, Check, CircleCheck, Clock3, Dice5, Flame, Gamepad2, Layers2, Mail, Medal, Pencil, Share2, Trophy, UserPlus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -215,8 +215,8 @@ function FollowProfile({ player, command, full=false, onFollowChange }: { player
   </div>
 }
 
-export function ProfilePreferences({ profile, busy, onSave, children, full=false }: {
-  profile: Profile; busy: boolean
+export function ProfilePreferences({ profile, busy, error, onSave, children, full=false }: {
+  profile: Profile; busy: boolean; error?: string
   onSave: (fields: ProfileSave) => Promise<boolean>
   children: ReactNode; full?: boolean
 }) {
@@ -227,8 +227,8 @@ export function ProfilePreferences({ profile, busy, onSave, children, full=false
   const [savedDetails, setSavedDetails] = useState<ProfileDetails>()
   const details = savedDetails ?? (result ? result.details : undefined)
   const edit = () => setEditing(true)
-  const editor = result && editing && <Dialog title={t('profileEditAvatar')} className="avatar-edit-dialog" animated onClose={() => { if (!busy) setEditing(false) }}>
-    <ProfileEditor profile={profile} current={{...result, details}} busy={busy} onCancel={() => setEditing(false)}
+  const editor = result && editing && <Dialog title={t('profileEditIdentity')} className="avatar-edit-dialog" onClose={() => { if (!busy) setEditing(false) }}>
+    <ProfileEditor profile={profile} current={{...result, details}} busy={busy} error={error} onCancel={() => setEditing(false)}
       onSave={fields => {
         void onSave(fields).then(ok => {
           if (!ok) return
@@ -263,8 +263,8 @@ export function ProfilePreferences({ profile, busy, onSave, children, full=false
   </section>
 }
 
-function ProfileEditor({ profile, current, onSave, onCancel, busy, children }: {
-  profile: Profile; current: SocialProfile; busy: boolean
+function ProfileEditor({ profile, current, onSave, onCancel, busy, error, children }: {
+  profile: Profile; current: SocialProfile; busy: boolean; error?: string
   onSave: (fields: ProfileSave) => void; onCancel: () => void
   children: ReactNode
 }) {
@@ -278,8 +278,35 @@ function ProfileEditor({ profile, current, onSave, onCancel, busy, children }: {
   const [details, setDetails] = useState(current.details ?? emptyDetails)
   const [interests, setInterests] = useState(details.interests.join(', '))
   const [locked, setLocked] = useState<RandomizeField[]>([])
+  const form = useRef<HTMLFormElement>(null)
+  const interestsHint = useId()
+  const nicknameError = useId()
+  const savedDetails = current.details ?? emptyDetails
   const tags = interests.split(',').map(value => value.trim()).filter(Boolean)
   const invalidInterests = tags.length > 6 || tags.some(tag => tag.length > 24)
+  const name = nickname.trim()
+  const invalidName = name.length < 2
+  const dirty = name !== profile.nickname || avatar !== profile.avatar || recent !== Boolean(profile.recentAllowed) ||
+    avatarStyleFields.some(field => (appearance[field] ?? avatarStyleOptions[field][0]) !==
+      (profile.avatarStyle?.[field] ?? avatarStyleOptions[field][0])) ||
+    JSON.stringify({...details, interests:tags}) !== JSON.stringify(savedDetails)
+
+  useEffect(() => {
+    const dialog = form.current?.closest('dialog')
+    const viewport = window.visualViewport
+    if (!dialog || !viewport) return
+    const sync = () => {
+      dialog.style.setProperty('--editor-viewport', `${viewport.height}px`)
+      dialog.style.setProperty('--editor-viewport-top', `${viewport.offsetTop}px`)
+    }
+    sync()
+    viewport.addEventListener('resize', sync)
+    viewport.addEventListener('scroll', sync)
+    return () => {
+      viewport.removeEventListener('resize', sync)
+      viewport.removeEventListener('scroll', sync)
+    }
+  }, [])
 
   function shuffle(fields: readonly RandomizeField[] = randomizeFields) {
     const avatarFields = fields.filter((field): field is AvatarField => field !== 'name' && field !== 'tone')
@@ -303,59 +330,83 @@ function ProfileEditor({ profile, current, onSave, onCancel, busy, children }: {
     setDetails(previous => ({ ...previous, tone:current.details?.tone ?? emptyDetails.tone }))
   }
 
-  return <form className="form-stack player-profile-form" onSubmit={event => {
+  return <form ref={form} className="player-profile-form" onSubmit={event => {
     event.preventDefault()
-    if (!invalidInterests) onSave({ nickname: nickname.trim(), avatar, avatarStyle:appearance, recentAllowed: recent, details: { ...details, interests: tags } })
+    if (dirty && !busy && !invalidName && !invalidInterests) onSave({ nickname: name, avatar, avatarStyle:appearance, recentAllowed: recent, details: { ...details, interests: tags } })
   }}>
-    <div className="profile-preview">
-      <ProfileIdentity profile={{ avatar, avatarStyle:appearance, nickname: nickname.trim() || t('guest') }} tone={details.tone} banner={details.banner} badge={details.badge}/>
+    <aside className="profile-editor-preview" aria-label={t('profileLivePreview')}>
+      <h3>{t('profileLivePreview')}</h3>
+      <ProfileIdentity profile={{ avatar, avatarStyle:appearance, nickname: name || t('guest') }} tone={details.tone} banner={details.banner} badge={details.badge}/>
+      {details.bio.trim() && <p className="profile-bio">{details.bio.trim()}</p>}
       <button type="button" className="button secondary" onClick={() => shuffle()} disabled={busy || locked.length === randomizeFields.length}>
         <Dice5 size={18}/>{t('profileRandomize')}
       </button>
-    </div>
-    <details className="profile-details">
-      <summary>{t('profileRandomizeFields')}</summary>
-      <fieldset><legend>{t('avatarLockFields')}</legend><div className="profile-options">{randomizeFields.map(key => <label key={key} className="checkbox-row">
-        <input type="checkbox" checked={locked.includes(key)} onChange={() => setLocked(toggle(locked, key))}/>
-        {t(`profileField_${key}`)}
-      </label>)}</div></fieldset>
-      <div className="actions">
-        <button type="button" className="quiet-button" disabled={locked.includes('avatar')} onClick={() => shuffle(['avatar'])}>{t('avatarRandomCharacter')}</button>
-        <button type="button" className="quiet-button" disabled={locked.includes('background')} onClick={() => shuffle(['background'])}>{t('avatarRandomBackground')}</button>
-        <button type="button" className="quiet-button" disabled={locked.includes('expression') && locked.includes('accessory')}
-          onClick={() => shuffle(['expression', 'accessory'])}>{t('avatarRandomFace')}</button>
-        <button type="button" className="quiet-button" onClick={restoreAvatar}>{t('avatarRestore')}</button>
-      </div>
-    </details>
-    <label className="field"><span>{t('nickname')}</span><input value={nickname} onChange={event => setNickname(event.target.value)} minLength={2} maxLength={24} autoComplete="off" required/></label>
-    <fieldset><legend>{t('avatars')}</legend>
-      <label className="field"><span>{t('avatarCategory')}</span><select value={category} onChange={event => {
-        const next = categories.find(value => value === event.currentTarget.value)
-        if (next) setCategory(next)
-      }}>{categories.map(value => <option key={value} value={value}>{t(`avatarCategory_${value}`)}</option>)}</select></label>
-      <div className="avatar-grid profile-avatar-grid">{avatarCategories[category].map(option => <label key={option}>
-        <input type="radio" name="avatar" checked={avatar === option} onChange={() => setAvatar(option)}/>
-        <Avatar animal={option} appearance={appearance} square/><span>{t(`avatarLabel_${option}`, {defaultValue:t(option)})}</span>
-      </label>)}</div>
-    </fieldset>
-    <details className="profile-details">
-      <summary>{t('avatarAppearance')}</summary>
-      <div className="profile-appearance-options">{avatarStyleFields.map(field => <label className="field" key={field}>
-        <span>{t(`profileField_${field}`)}</span>
-        <select value={appearance[field] ?? avatarStyleOptions[field][0]} onChange={event => {
-          const value = avatarStyleOptions[field].find(option => option === event.currentTarget.value)
-          if (value) setAppearance({...appearance, [field]:value})
-        }}>{avatarStyleOptions[field].map(value => <option key={value} value={value}>{t(`avatarStyle_${value}`)}</option>)}</select>
-      </label>)}</div>
-    </details>
-    <details className="profile-details">
-      <summary>{t('profileOptional')}</summary>
-      <div className="form-stack">
+      <details className="profile-details">
+        <summary>{t('profileRandomizeFields')}</summary>
+        <fieldset><legend>{t('avatarLockFields')}</legend><div className="profile-options">{randomizeFields.map(key => <label key={key} className="checkbox-row">
+          <input type="checkbox" checked={locked.includes(key)} onChange={() => setLocked(toggle(locked, key))}/>
+          {t(`profileField_${key}`)}
+        </label>)}</div></fieldset>
+        <div className="actions">
+          <button type="button" className="quiet-button" disabled={locked.includes('avatar')} onClick={() => shuffle(['avatar'])}>{t('avatarRandomCharacter')}</button>
+          <button type="button" className="quiet-button" disabled={locked.includes('background')} onClick={() => shuffle(['background'])}>{t('avatarRandomBackground')}</button>
+          <button type="button" className="quiet-button" disabled={locked.includes('expression') && locked.includes('accessory')}
+            onClick={() => shuffle(['expression', 'accessory'])}>{t('avatarRandomFace')}</button>
+          <button type="button" className="quiet-button" onClick={restoreAvatar}>{t('avatarRestore')}</button>
+        </div>
+      </details>
+    </aside>
+    <div className="profile-editor-fields">
+      <fieldset className="profile-editor-section"><legend>{t('profilePersonalInfo')}</legend>
+        <label className="field"><span>{t('nickname')}</span><input value={nickname} onChange={event => setNickname(event.target.value)} minLength={2} maxLength={24} autoComplete="off" required
+          aria-invalid={invalidName || undefined} aria-describedby={invalidName ? nicknameError : undefined}/></label>
+        {invalidName && <p className="form-error" role="alert" id={nicknameError}>{t('profileNameLimit')}</p>}
         <label className="field"><span>{t('profileBio')}</span><textarea rows={3} maxLength={160} value={details.bio}
           onChange={event => setDetails({ ...details, bio: event.target.value })}/></label>
-        <label className="field"><span>{t('profileInterests')}</span><input maxLength={154} value={interests} aria-invalid={invalidInterests}
+      </fieldset>
+      <fieldset className="profile-editor-section"><legend>{t('avatars')}</legend>
+        <label className="field"><span>{t('avatarCategory')}</span><select value={category} onChange={event => {
+          const next = categories.find(value => value === event.currentTarget.value)
+          if (next) setCategory(next)
+        }}>{categories.map(value => <option key={value} value={value}>{t(`avatarCategory_${value}`)}</option>)}</select></label>
+        <div className="avatar-grid profile-avatar-grid">{avatarCategories[category].map(option => <label key={option}>
+          <input type="radio" name="avatar" checked={avatar === option} onChange={() => setAvatar(option)}/>
+          <Avatar animal={option} appearance={appearance} square/><span>{t(`avatarLabel_${option}`, {defaultValue:t(option)})}</span>
+        </label>)}</div>
+        <details className="profile-details">
+          <summary>{t('avatarAppearance')}</summary>
+          <div className="profile-appearance-options">{avatarStyleFields.map(field => <label className="field" key={field}>
+            <span>{t(`profileField_${field}`)}</span>
+            <select value={appearance[field] ?? avatarStyleOptions[field][0]} onChange={event => {
+              const value = avatarStyleOptions[field].find(option => option === event.currentTarget.value)
+              if (value) setAppearance({...appearance, [field]:value})
+            }}>{avatarStyleOptions[field].map(value => <option key={value} value={value}>{t(`avatarStyle_${value}`)}</option>)}</select>
+          </label>)}</div>
+        </details>
+      </fieldset>
+      <fieldset className="profile-editor-section"><legend>{t('profileLook')}</legend>
+        <div className="profile-appearance-options">
+          <label className="field"><span>{t('profileBanner')}</span><select value={details.banner ?? 'linen'} onChange={event => {
+            const banner = profileBanners.find(option => option === event.currentTarget.value)
+            if (banner) setDetails({...details, banner})
+          }}>{profileBanners.map(banner => <option key={banner} value={banner}>{t(`profileBanner_${banner}`)}</option>)}</select></label>
+          <label className="field"><span>{t('profileField_tone')}</span><select value={details.tone} onChange={event => {
+            const tone = profileTones.find(option => option === event.currentTarget.value)
+            if (tone) setDetails({ ...details, tone })
+          }}>{profileTones.map(tone => <option key={tone} value={tone}>{t(`profileTone_${tone}`)}</option>)}</select></label>
+          {earnedProfileBadges(current.statistics).length > 0 && <label className="field"><span>{t('profileBadge')}</span>
+            <select value={details.badge ?? ''} onChange={event => {
+              const badge = earnedProfileBadges(current.statistics).find(option => option === event.currentTarget.value)
+              setDetails({...details, badge})
+            }}><option value="">{t('avatarStyle_none')}</option>{earnedProfileBadges(current.statistics).map(badge => <option key={badge} value={badge}>{t(`profileBadge_${badge}`)}</option>)}</select>
+          </label>}
+        </div>
+      </fieldset>
+      <fieldset className="profile-editor-section"><legend>{t('profilePreferences')}</legend>
+        <label className="field"><span>{t('profileInterests')}</span><input maxLength={154} value={interests} aria-invalid={invalidInterests || undefined} aria-describedby={interestsHint}
           onChange={event => setInterests(event.target.value)}/></label>
-        {invalidInterests && <p className="form-error" role="alert">{t('profileInterestLimit')}</p>}
+        <p id={interestsHint} className={invalidInterests ? 'form-error' : 'muted'} role={invalidInterests ? 'alert' : undefined}>{t('profileInterestLimit')}</p>
+        {tags.length > 0 && !invalidInterests && <ul className="profile-tags">{tags.map((tag, index) => <li key={`${index}:${tag}`}>{tag}</li>)}</ul>}
         <fieldset><legend>{t('profileLanguages')}</legend><div className="profile-options">{languages.map(language => <label key={language} className="checkbox-row">
           <input type="checkbox" checked={details.preferredLanguages.includes(language)} onChange={() => setDetails({ ...details, preferredLanguages: toggle(details.preferredLanguages, language) })}/>{languageNames[language]}
         </label>)}</div></fieldset>
@@ -365,39 +416,34 @@ function ProfileEditor({ profile, current, onSave, onCancel, busy, children }: {
         <label className="field"><span>{t('profilePlayStyle')}</span><select value={details.playStyle ?? ''} onChange={event => setDetails({
           ...details, playStyle: playStyles.find(style => style === event.currentTarget.value),
         })}><option value="">{t('profileAnyStyle')}</option>{playStyles.map(style => <option key={style} value={style}>{t(`playStyle_${style}`)}</option>)}</select></label>
-        <label className="field"><span>{t('profileField_tone')}</span><select value={details.tone} onChange={event => {
-          const tone = profileTones.find(option => option === event.currentTarget.value)
-          if (tone) setDetails({ ...details, tone })
-        }}>{profileTones.map(tone => <option key={tone} value={tone}>{t(`profileTone_${tone}`)}</option>)}</select></label>
-        <label className="field"><span>{t('profileBanner')}</span><select value={details.banner ?? 'none'} onChange={event => {
-          const banner = profileBanners.find(option => option === event.currentTarget.value)
-          if (banner) setDetails({...details, banner})
-        }}>{profileBanners.map(banner => <option key={banner} value={banner}>{t(`profileBanner_${banner}`)}</option>)}</select></label>
-        {earnedProfileBadges(current.statistics).length > 0 && <label className="field"><span>{t('profileBadge')}</span>
-          <select value={details.badge ?? ''} onChange={event => {
-            const badge = earnedProfileBadges(current.statistics).find(option => option === event.currentTarget.value)
-            setDetails({...details, badge})
-          }}><option value="">{t('avatarStyle_none')}</option>{earnedProfileBadges(current.statistics).map(badge => <option key={badge} value={badge}>{t(`profileBadge_${badge}`)}</option>)}</select>
-        </label>}
-      </div>
-    </details>
-    <label className="checkbox-row"><input type="checkbox" checked={details.share} onChange={event => {
-      const share = event.currentTarget.checked
-      setDetails({ ...details, share, ...(!share && {weeklyRanking:false}) })
-    }}/>{t('profileShare')}</label>
-    {details.share && <label className="checkbox-row"><input type="checkbox" checked={Boolean(details.weeklyRanking)}
-      onChange={event => setDetails({ ...details, weeklyRanking:event.currentTarget.checked })}/>{t('weeklyOptIn')}</label>}
-    <label className="checkbox-row"><input type="checkbox" checked={recent} onChange={event => setRecent(event.target.checked)}/>{t('recentAllowed')}</label>
-    <label className="checkbox-row"><input type="checkbox" checked={details.showFollowCounts ?? false}
-      onChange={event => setDetails({...details, showFollowCounts:event.currentTarget.checked})}/>{t('profileShareFollowCounts')}</label>
-    {current.followCounts && <p className="muted profile-follow">
-      {t('profileFollowers', {count:current.followCounts.followers})} · {t('profileFollowing', {count:current.followCounts.following})}
-    </p>}
-    <div className="actions">
-      <button type="button" className="quiet-button" disabled={busy} onClick={onCancel}>{t('cancel')}</button>
-      <button type="submit" className="button primary" disabled={busy || nickname.trim().length < 2 || invalidInterests}><Check size={17}/>{t('save')}</button>
+      </fieldset>
+      <fieldset className="profile-editor-section profile-editor-privacy"><legend>{t('profilePrivacy')}</legend>
+        <label className="checkbox-row"><input type="checkbox" checked={details.share} onChange={event => {
+          const share = event.currentTarget.checked
+          setDetails({ ...details, share, ...(!share && {weeklyRanking:false}) })
+        }}/>{t('profileShare')}</label>
+        {details.share && <label className="checkbox-row"><input type="checkbox" checked={Boolean(details.weeklyRanking)}
+          onChange={event => setDetails({ ...details, weeklyRanking:event.currentTarget.checked })}/>{t('weeklyOptIn')}</label>}
+        <label className="checkbox-row"><input type="checkbox" checked={recent} onChange={event => setRecent(event.target.checked)}/>{t('recentAllowed')}</label>
+        <label className="checkbox-row"><input type="checkbox" checked={details.showFollowCounts ?? false}
+          onChange={event => setDetails({...details, showFollowCounts:event.currentTarget.checked})}/>{t('profileShareFollowCounts')}</label>
+        {current.followCounts && <p className="muted profile-follow">
+          {t('profileFollowers', {count:current.followCounts.followers})} · {t('profileFollowing', {count:current.followCounts.following})}
+        </p>}
+      </fieldset>
+      <details className="profile-details">
+        <summary>{t('tableSettings')}</summary>
+        <div className="form-stack">{children}</div>
+      </details>
     </div>
-    {children}
+    <div className="profile-editor-save">
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <p role="status" className="muted">{t(busy ? 'profileSaving' : dirty ? 'profileUnsaved' : 'profileUpToDate')}</p>
+      <div className="actions">
+        <button type="button" className="quiet-button" disabled={busy} onClick={onCancel}>{t('cancel')}</button>
+        <button type="submit" className="button primary" disabled={busy || !dirty || invalidName || invalidInterests}><Check size={17}/>{t('save')}</button>
+      </div>
+    </div>
   </form>
 }
 

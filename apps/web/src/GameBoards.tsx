@@ -1,5 +1,5 @@
 import {useTeachingHints} from './teaching-preference'
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   DndContext,
   MouseSensor,
@@ -13,7 +13,6 @@ import {
 import {
   ArrowRight,
   ChevronDown,
-  Flag,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type {
@@ -24,9 +23,10 @@ import type {
   RoomView,
 } from "@bimasa/shared";
 import { Dialog } from "./Dialog";
-import {AnimatePresence, motion, useReducedMotion} from "motion/react";
+import {motion, useReducedMotion} from "motion/react";
 import {Avatar} from "./Avatar";
 import { UnoFace } from "./UnoPieces";
+import { UnoTransfer } from "./UnoTransfer";
 
 const colors: Color[] = ["red", "yellow", "green", "blue"];
 function DragPiece({
@@ -109,7 +109,7 @@ export function RenkBoard({
   busy,
   seats,
   effect,
-  clockOffset,
+  reconnecting,
 }: {
   board: RenkView;
   room: RoomView;
@@ -118,7 +118,7 @@ export function RenkBoard({
   busy: boolean;
   seats: ReactNode;
   effect: ReactNode;
-  clockOffset: number;
+  reconnecting: boolean;
 }) {
   const teaching = useTeachingHints()
   const { t } = useTranslation();
@@ -127,7 +127,6 @@ export function RenkBoard({
   const [wildChoice, setWild] = useState<{ card: Card; version: number } | null>(null);
   const wild = wildChoice?.version === board.version ? wildChoice.card : null;
   const [expanded, setExpanded] = useState(false);
-  const [declaredAt, setDeclaredAt] = useState<number | null>(null);
   const [submitted, setSubmitted] = useState<{ card: Card; version: number } | null>(null);
   const pending = submitted?.version === board.version ? submitted.card : wild && wild.id !== board.top.id ? wild : null;
   const pendingNode = useRef<HTMLDivElement>(null);
@@ -142,46 +141,15 @@ export function RenkBoard({
     }),
   );
   const surface = useRef<HTMLDivElement>(null);
-  const transfer = board.move?.handTransfer;
-  const [transferPaths, setTransferPaths] = useState<{version:number; paths:{from:string;to:string;x:number;y:number;tx:number;ty:number;cx:number;cy:number}[]} | null>(null);
-  useLayoutEffect(() => {
-    if (!transfer || !surface.current) {setTransferPaths(null);return;}
-    const box = surface.current.getBoundingClientRect();
-    const point = (id:string) => {
-      const seat = surface.current?.querySelector<HTMLElement>(`[data-seat-id="${CSS.escape(id)}"]`)?.getBoundingClientRect();
-      return seat && {x:(seat.x + seat.width/2 - box.x)/box.width*1000,y:(seat.y + seat.height/2 - box.y)/box.height*1000};
-    };
-    const ids = transfer.players;
-    const paths = ids.flatMap((from,index) => {
-      const to = transfer.kind === 'swap' ? ids[1-index] : ids[(index + transfer.direction + ids.length)%ids.length];
-      const a = point(from), b = point(to);
-      return a && b ? [{from,to,x:a.x,y:a.y,tx:b.x,ty:b.y,cx:transfer.kind === 'swap' ? 500 : (a.x+b.x)/2+((a.x+b.x)/2-500)*.45,cy:transfer.kind === 'swap' ? 500 : (a.y+b.y)/2+((a.y+b.y)/2-500)*.45}] : [];
-    });
-    setTransferPaths({version:board.move!.version,paths});
-    const timer = window.setTimeout(() => setTransferPaths(null),1800);
-    return () => window.clearTimeout(timer);
-  }, [transfer, board.move?.version]);
   const currentSelected = board.hand.find((card) => card.id === selected);
   const canPlay = currentSelected && board.playable.includes(currentSelected.id);
-  const [clock, setClock] = useState(Date.now);
-  useEffect(() => {
-    if (!board.declarationUntil) return;
-    const timer = window.setInterval(() => setClock(Date.now()), 100);
-    return () => window.clearInterval(timer);
-  }, [board.declarationUntil]);
   const notice = board.declarationUntil !== undefined;
-  const callOnly = Boolean(notice && board.catchOpensAt && board.catchOpensAt > clock + clockOffset);
   const moveBusy = busy || notice;
   const turn = board.turn === player;
   const opening = board.legal.includes("chooseColor");
   const whyUnavailable = board.swapPending ? "swap_pending" : board.roundResult ? "round_over" : busy ? "action_sending" : !turn ? "not_your_turn"
     : notice ? "declaration_window" : board.penalty ? "penalty_pending" : opening ? "color_required"
       : board.drawn ? "onlyDrawnCard" : "invalid_card";
-  const eligibleDeclare =
-    !notice && turn && board.hand.length === 2 && board.legal.includes("play");
-  const mayDeclare = board.legal.includes("declare");
-  const declared = declaredAt === board.version;
-
   function describe(card: Card) {
     const penalty = card.kind === "draw2" ? " +2" : card.kind === "wild4" ? " +4" : "";
     return `${card.color ? t(card.color) + " · " : ""}${card.kind === "number" ? card.number : t(card.kind === "skip" ? "skipTurn" : card.kind)}${penalty}`;
@@ -219,13 +187,12 @@ export function RenkBoard({
 
   function submitPlay(card: Card, color?: Color) {
     setSubmitted({ card, version: board.version });
-    void action({ type: "play", id: card.id, color, declare: eligibleDeclare && declared }, true).then(ok => {
+    void action({ type: "play", id: card.id, color }, true).then(ok => {
       if (!ok) {
         returnCard(card.id);
         setSubmitted(current => current?.card.id === card.id && current.version === board.version ? null : current);
       }
     });
-    setDeclaredAt(null);
   }
 
   function playCard(card: Card, dropped = false) {
@@ -275,14 +242,7 @@ export function RenkBoard({
           <div className="uno-teammate-cards" tabIndex={0} role="group" aria-label={t('teamHand')}>{board.teammate.hand.map(card => <motion.div layout={!reducedMotion} key={card.id} className={`renk-card card-${card.color ?? 'wild'}`} role="img" aria-label={describe(card)}><UnoFace card={card}/></motion.div>)}</div>
         </section>}
         {board.swapPending && board.legal.includes('chooseSwap') && <p className="uno-seat-instruction" role="status">{t('sevenZeroDirect')}</p>}
-        <AnimatePresence>{transferPaths && <motion.svg key={transferPaths.version} className="uno-transfer-paths" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} transition={{duration:reducedMotion ? 0 : .15}}>
-          {transferPaths.paths.map(path => <g key={path.from}>
-            <motion.path d={`M${path.x} ${path.y} Q${path.cx} ${path.cy} ${path.tx} ${path.ty}`} fill="none" stroke="currentColor" strokeWidth="4" strokeDasharray="10 10" initial={reducedMotion ? false : {pathLength:0}} animate={{pathLength:1}} transition={{duration:.6}}/>
-            <motion.g initial={reducedMotion ? false : {x:path.x,y:path.y}} animate={reducedMotion ? {x:path.tx,y:path.ty} : {x:[path.x,.25*path.x+.5*path.cx+.25*path.tx,path.tx],y:[path.y,.25*path.y+.5*path.cy+.25*path.ty,path.ty]}} transition={{duration:.85,ease:'easeInOut'}}>
-              <rect x="-16" y="-24" width="32" height="48" rx="6" fill="var(--felt)" stroke="currentColor" strokeWidth="4"/>
-            </motion.g>
-          </g>)}
-        </motion.svg>}</AnimatePresence>
+        <UnoTransfer board={board} room={room} surface={surface} reconnecting={reconnecting}/>
         <div className="table-center">
           <div className="table-pile">
             <button
@@ -328,25 +288,8 @@ export function RenkBoard({
       </div>
 
       <div className="gameplay-dock">
-      <AnimatePresence mode="wait" initial={false}>
-        {board.move?.handTransfer && <motion.div key={board.move.version} className="uno-transfer-receipt" role="status"
-          initial={reducedMotion ? false : {opacity:0, y:6}} animate={{opacity:1, y:0}} exit={{opacity:0}}
-          transition={{duration:reducedMotion ? 0 : .18}}>
-          <motion.span className="uno-transfer-mark" aria-hidden="true"
-            initial={reducedMotion ? false : {rotate:board.move.handTransfer.kind === 'rotate' ? -60 * board.direction : 0, x:-16}}
-            animate={{rotate:0,x:0}} transition={{duration:reducedMotion ? 0 : .5}}>
-            <span className="uno-back"/>{board.move.handTransfer.kind === 'rotate' ? board.direction === 1 ? '↻' : '↺' : '⇄'}<span className="uno-back"/>
-          </motion.span>
-          <span>{t(board.move.handTransfer.kind === 'swap' ? 'sevenZeroSwap' : 'sevenZeroRotate', {
-            name:room.players.find(seat => seat.id === board.move?.handTransfer?.players[0])?.nickname,
-            target:room.players.find(seat => seat.id === board.move?.handTransfer?.players[1])?.nickname,
-          })}<small>{board.move.handTransfer.players.map((id,index,ids) => {
-            const to = board.move!.handTransfer!.kind === 'swap' ? ids[1-index] : ids[(index + board.move!.handTransfer!.direction + ids.length)%ids.length];
-            return `${room.players.find(p=>p.id===id)?.nickname} → ${room.players.find(p=>p.id===to)?.nickname}`;
-          }).join(' · ')}</small>{board.move.handTransfer.players.some(id => board.counts[id] === 1) && <small> UNO · {board.move.handTransfer.players.filter(id => board.counts[id] === 1).map(id => room.players.find(seat => seat.id === id)?.nickname).join(', ')}</small>}</span>
-        </motion.div>}
-      </AnimatePresence>
-      {board.swapPending && <section className="uno-swap-picker" aria-label={t('sevenZeroChoose')}>
+
+      {board.swapPending && !notice && <section className="uno-swap-picker" aria-label={t('sevenZeroChoose')}>
         {board.legal.includes('chooseSwap') ? <>
           <strong>{t('sevenZeroChoose')}</strong>
           <small className="muted">{t('sevenZeroTimeout')}</small>
@@ -365,7 +308,7 @@ export function RenkBoard({
         <small>{t('penaltyRespond',{name:room.players.find(seat=>seat.id===board.turn)?.nickname})}</small>
         {turn && board.playable.length>0 && <span>{t('penaltyStack')}</span>}
       </motion.div>}
-      {notice && <p className="game-receipt" role="status">{t("declarationNotice")}</p>}
+      {notice && board.vulnerable !== player && <p className="game-receipt" role="status">{t("declarationNotice")}</p>}
       <div className="play-controls uno-controls">
         {board.legal.includes("draw") && <button type="button" className="button secondary thumb-action"
           disabled={moveBusy} onClick={() => action({ type: "draw" })}>{t("drawCard")}</button>}
@@ -377,16 +320,6 @@ export function RenkBoard({
           >
             <ArrowRight size={17} />
             {t("pass")}
-          </button>
-        )}
-        {board.legal.includes("catch") && (
-          <button
-            className="button secondary"
-            disabled={busy || callOnly}
-            onClick={() => action({ type: "catch" })}
-          >
-            <Flag size={16} />
-            {t("catch")}
           </button>
         )}
         {board.legal.includes("accept") && (
@@ -430,20 +363,6 @@ export function RenkBoard({
       <div className="hand-heading">
         <h3>{t("yourHand")} <span className="piece-total">{board.hand.length}</span></h3>
         <div className="uno-hand-actions">
-          {(mayDeclare || eligibleDeclare) && (
-            <button
-              type="button"
-              className="button uno-call"
-              disabled={busy}
-              aria-pressed={eligibleDeclare ? declared : undefined}
-              onClick={() => {
-                if (mayDeclare) action({ type: "declare" });
-                else setDeclaredAt(declared ? null : board.version);
-              }}
-            >
-              {t("lastCard")}
-            </button>
-          )}
           <button
             className="quiet-button"
             aria-pressed={expanded}
@@ -505,8 +424,7 @@ export function RenkBoard({
                     if (opening) action({ type: "chooseColor", color });
                     else submitPlay(wild, color);
                     setWild(null);
-                    setDeclaredAt(null);
-                  }}
+                                  }}
                 >
                   {t(color)}
                 </button>

@@ -197,6 +197,7 @@ export type FollowNotification = {
 export type Color = 'red' | 'yellow' | 'green' | 'blue';
 export type TileColor = 'red' | 'yellow' | 'blue' | 'black';
 export type Card = { id: string; color: Color | null; kind: 'number' | 'skip' | 'reverse' | 'draw2' | 'wild' | 'wild4'; number?: number };
+export const unoDeclarationMs = 2_000;
 export type Tile = { id: string; color: TileColor | null; number: number | null; joker?: boolean };
 export type GameResult = { winners: string[]; scores: Record<string, number>; reason: 'finish' | 'draw' | 'abandoned'; roundWinner?: string };
 export type CompletedTableResult = { game: GameId; version: number; result: GameResult; players: PlayerIdentity[] };
@@ -261,7 +262,6 @@ export type RenkView = GameBase & {
   penalty: boolean;
   penaltyCount?: number;
   vulnerable: string | null;
-  catchOpensAt?: number;
   declarationUntil?: number;
   playable: string[];
   lastChallenge?: {by:string; against:string; succeeded:boolean} | null;

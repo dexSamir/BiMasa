@@ -10,6 +10,7 @@ test('all supported game launch panels keep defaults fast and rules discoverable
  const p=await addRenkPlayer(browser,baseURL!,'Synthetic Lobby');
  try{
   await p.page.keyboard.press('Escape');
+  await p.page.getByRole('link',{name:'All games',exact:true}).click();
   for(const name of ['UNO','Okey','Goygoy']){
    const card=p.page.getByRole('button',{name:`${name} · Game settings`});
    await card.click();const panel=p.page.getByRole('dialog',{name:'Take a seat'});

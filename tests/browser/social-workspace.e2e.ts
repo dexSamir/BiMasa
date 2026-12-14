@@ -179,6 +179,7 @@ test('mobile social workspace preserves a direct-message draft and the active ta
     const audit = await new AxeBuilder({page:host.page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze()
     expect(audit.violations.map(violation=>({id:violation.id,targets:violation.nodes.map(node=>node.target)}))).toEqual([])
     await screenshot(host.page, info, 'mobile-social-workspace')
+    await workspace.getByRole('button',{name:'Back',exact:true}).click()
     await workspace.getByRole('button',{name:'Close',exact:true}).click()
     await expect(host.page.locator('.renk-table')).toBeVisible()
     expect(host.wire.view.room?.id).toBe(room.id)
@@ -210,17 +211,17 @@ test('profile preview randomizes only chosen fields and saves private preference
     const { page } = owner;
     await page.setViewportSize({ width: 390, height: 844 });
     const open = async () => {
-      await page.getByRole('button', {name:/· Profile$/}).click();
+      const trigger = owner.wire.view.room ? page.locator('.profile-button') : page.locator('.mobile-main-nav').getByRole('button',{name:'Profile',exact:true});
+      await trigger.click();
       const editing = page.getByRole('button', {name:'Edit profile', exact:true}).or(page.getByRole('button',{name:'Edit avatar',exact:true}));
       await editing.click();
     };
     const current = () => page.request.get('/api/profile/me').then(response => response.json());
     const before = await current();
     await open();
-    const profile = page.getByRole('dialog', {name:'Edit avatar', exact:true});
+    const profile = page.getByRole('dialog', {name:'Edit profile', exact:true});
     await profile.getByText('Randomize settings', { exact:true }).click();
     await profile.getByRole('group', {name:'Lock fields to keep them'}).getByRole('checkbox', {name:'Display name', exact:true}).check();
-    await profile.getByText('About you', { exact:true }).click();
     await profile.getByLabel('Short bio').fill('I enjoy a calm table.');
     const checked = profile.locator('.avatar-grid input:checked');
     const starting = await checked.evaluate(node => node.parentElement!.textContent);
@@ -234,7 +235,6 @@ test('profile preview randomizes only chosen fields and saves private preference
     await page.getByRole('link',{name:'BiMasa · Home'}).click();
 
     await open();
-    await profile.getByText('About you', { exact:true }).click();
     await profile.getByLabel('Short bio').fill('I enjoy a calm table.');
     await profile.getByLabel('Interests (comma separated)').fill('Music, Tea');
     await profile.getByRole('checkbox', { name:'Okey', exact:true }).check();

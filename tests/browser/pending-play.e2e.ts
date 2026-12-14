@@ -37,7 +37,7 @@ test('UNO parks a submitted card through a slow server response and returns it o
       const board = renkBoard(local.wire.view);
       if (board.turn === local.wire.view.profile.id) candidate = board.hand.find(card => card.color && board.playable.includes(card.id));
       if (candidate) break;
-      const actor = board.turn === local.wire.view.profile.id ? local : other;
+      const actor = (board.vulnerable ?? board.turn) === local.wire.view.profile.id ? local : other;
       const state = renkBoard(await actor.wire.wait(value => value.room?.board?.version === board.version));
       expect(await actor.wire.command({ type:'game.action', roomId:room(actor.wire.view).id,
         version:state.version, actionId:randomUUID(), action:planMove(state) })).toEqual({ ok:true });

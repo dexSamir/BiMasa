@@ -3,72 +3,76 @@ import {expect,test} from '@playwright/test';
 import {addRenkPlayer,planMove,renkBoard,room,type Player} from './helpers';
 import type {GameAction} from '@bimasa/shared';
 
-test('Seven-O target selection survives reload and transfers only private hands across independent sessions',async({browser,baseURL})=>{
- const peers:Player[]=[];
- try {
-  for(const nickname of ['Ada','Deniz','Ekin']) peers.push(await addRenkPlayer(browser,baseURL!,nickname));
-  const host=peers[0];
-  for(const {page} of peers) await page.getByRole('dialog',{name:'Take a seat'}).getByRole('button',{name:'Close'}).click();
-  expect(await host.wire.command({type:'room.create',game:'renk',mode:'trio',capacity:3,sevenZero:true,chat:false,language:'en',length:'standard'})).toEqual({ok:true});
-  const code=room(await host.wire.wait(view=>!!view.room?.code)).code!;
-  for(const peer of peers.slice(1)) expect(await peer.wire.command({type:'room.join',code})).toEqual({ok:true});
-  expect(await host.wire.command({type:'room.start'})).toEqual({ok:true});
-  for(const {wire} of peers) expect(await wire.command({type:'room.ready'})).toEqual({ok:true});
-  await host.wire.wait(view=>view.room?.board?.kind==='renk');
-  let sawSwap=false, sawRotation=false;
-  for(let i=0;i<220 && (!sawSwap || !sawRotation);i++) {
-   const latest=renkBoard(host.wire.view), actor=peers.find(peer=>peer.wire.view.profile.id===latest.turn)!;
-   const board=renkBoard(await actor.wire.wait(view=>view.room?.board?.version===latest.version));
-   if(board.roundResult) {
-    expect(await host.wire.command({type:'room.next'})).toEqual({ok:true});
-    await host.wire.wait(view=>(view.room?.board?.version??0)>board.version);continue;
-   }
-   if(board.swapPending) {
-    await expect(actor.page.getByRole('region',{name:'Choose a player to swap hands with'})).toBeVisible();
-    await expect(actor.page.locator('.uno-swap-targets button')).toHaveCount(2);
-    const before=board.hand.map(card=>card.id), target=peers.find(peer=>peer.wire.view.profile.id===board.swapPending!.targets[0])!;
-    const targetHand=renkBoard(await target.wire.wait(view=>view.room?.board?.version===board.version)).hand.map(card=>card.id);
-    await actor.page.setViewportSize({width:390,height:844});
-    await actor.page.reload();
-    await actor.page.evaluate(() => {
-      const backs:boolean[]=[];
-      new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(node => {
-        if(node instanceof HTMLElement && node.dataset.flightKind === 'chooseSwap') {
-          backs.push(node.classList.contains('uno-back') && node.getAttribute('aria-hidden') === 'true' && !node.textContent);
-          document.body.dataset.swapBacks=JSON.stringify(backs);
-        }
-      }))).observe(document.body,{childList:true});
-    });
-    await expect(actor.page.locator('.uno-swap-targets button')).toHaveCount(2);
-    await actor.page.screenshot({path:'/tmp/bimasa-uno-seven-selection-mobile.png',fullPage:true});
-    const reduced=await actor.page.evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches);
-    const button=actor.page.locator('.uno-swap-targets').getByRole('button',{name:`Swap hands with ${target.wire.view.profile.nickname}`});
-    await button.click();
-    await actor.wire.wait(view=>(view.room?.board?.version??0)>board.version);
-    await target.wire.wait(view=>(view.room?.board?.version??0)>board.version);
-    expect(renkBoard(actor.wire.view).hand.map(card=>card.id)).toEqual(targetHand);
-    expect(renkBoard(target.wire.view).hand.map(card=>card.id)).toEqual(before);
-    await expect(actor.page.locator('.uno-transfer-receipt')).toContainText('swapped hands');
-    await expect(actor.page.locator('.uno-transfer-receipt')).toHaveCSS('opacity','1');
-    await actor.page.screenshot({path:'/tmp/bimasa-uno-seven-transfer-mobile.png',fullPage:true});
-    if(reduced) expect(await actor.page.locator('body').getAttribute('data-swap-backs')).toBeNull();
-    else await expect.poll(() => actor.page.locator('body').getAttribute('data-swap-backs')).toBe(JSON.stringify(Array(6).fill(true)));
-    await actor.page.emulateMedia({reducedMotion:'reduce'});
-    sawSwap=true;continue;
-   }
-   const desired=board.hand.find(card=>board.playable.includes(card.id)&&card.kind==='number'&&card.number===(!sawSwap?7:0));
-   const action:GameAction=desired?{type:'play',id:desired.id,declare:true}:planMove(board);
-   expect(await actor.wire.command({type:'game.action',roomId:room(actor.wire.view).id,version:board.version,actionId:randomUUID(),action})).toEqual({ok:true});
-   const after=renkBoard(await host.wire.wait(view=>(view.room?.board?.version??0)>board.version));
-   if(after.move?.handTransfer?.kind==='rotate') {
-    sawRotation=true;
-    await expect(host.page.locator('.uno-transfer-receipt')).toContainText('direction of play');
-    await expect(host.page.locator('.uno-transfer-receipt')).toHaveCSS('opacity','1');
-    await host.page.screenshot({path:'/tmp/bimasa-uno-zero-rotation-desktop.png',fullPage:true});
-   }
+test('Seven-O target selection survives reload and transfers only private hands across independent sessions', async ({browser, baseURL}) => {
+  const peers: Player[] = [];
+  try {
+    for (const nickname of ['Ada','Deniz','Ekin']) peers.push(await addRenkPlayer(browser, baseURL!, nickname));
+    const [host, next, target] = peers;
+    const id = (peer: Player) => peer.wire.view.profile.id;
+    for (const {page} of peers) await page.getByRole('dialog',{name:'Take a seat'}).getByRole('button',{name:'Close'}).click();
+    expect((await host.page.request.post('/__fixtures/gameplay-polish',{data:{player:id(host)}})).status()).toBe(204);
+    expect(await host.wire.command({type:'room.create',game:'renk',mode:'trio',capacity:3,sevenZero:true,chat:false,language:'en',length:'standard'})).toEqual({ok:true});
+    const code = room(await host.wire.wait(view => !!view.room?.code)).code!;
+    for (const peer of peers.slice(1)) expect(await peer.wire.command({type:'room.join',code})).toEqual({ok:true});
+    expect(await host.wire.command({type:'room.start'})).toEqual({ok:true});
+    for (const {wire} of peers) expect(await wire.command({type:'room.ready'})).toEqual({ok:true});
+    await host.wire.wait(view => view.room?.board?.kind === 'renk');
+
+    const send = async (peer: Player, boardVersion: number, action: GameAction) => {
+      expect(await peer.wire.command({type:'game.action',roomId:room(peer.wire.view).id,version:boardVersion,actionId:randomUUID(),action})).toEqual({ok:true});
+    };
+    const playCard = async (peer: Player, rank: number | 'reverse') => {
+      const snapshot = await peer.wire.wait(({room}) => room?.board?.kind === 'renk' &&
+        room.board.turn === id(peer) && room.board.legal.includes('play'));
+      const board = renkBoard(snapshot);
+      const card = board.hand.find(piece => rank === 'reverse' ? piece.kind === 'reverse' : piece.number === rank)!;
+      expect(board.playable).toContain(card.id);
+      await send(peer,board.version,{type:'play',id:card.id});
+    };
+    const declare = async (peer: Player) => {
+      const board = renkBoard(await peer.wire.wait(({room}) => room?.board?.legal.includes('declare') === true));
+      await send(peer,board.version,{type:'declare'});
+    };
+
+    await playCard(host,7);
+    const pending = renkBoard(await host.wire.wait(view => view.room?.board?.kind === 'renk' && Boolean(view.room.board.swapPending)));
+    const targetHand = renkBoard(await target.wire.wait(view => view.room?.board?.version === pending.version)).hand;
+    await host.page.setViewportSize({width:390,height:844});
+    await host.page.reload();
+    await expect(host.page.locator('.uno-swap-targets button')).toHaveCount(2);
+    await host.page.locator('.uno-swap-targets').getByRole('button',{name:'Swap hands with Ekin'}).click();
+    const [hostAfter, targetAfter] = await Promise.all([host,target].map(peer => peer.wire.wait(view => (view.room?.board?.version ?? 0) > pending.version)));
+    expect(renkBoard(hostAfter).hand).toEqual(targetHand);
+    expect(renkBoard(targetAfter).hand).toEqual(pending.hand);
+    const exchange = host.page.locator('[data-transfer=swap]');
+    await expect(exchange).toContainText('swapped hands');
+    await expect(exchange.locator('.uno-transfer-stack .uno-back')).toHaveCount(6);
+    await expect(exchange.locator('[data-transfer-from]').first()).toHaveAttribute('data-transfer-to',id(target));
+    await expect(exchange.locator('[data-transfer-from]').last()).toHaveAttribute('data-transfer-to',id(host));
+
+    await host.page.emulateMedia({reducedMotion:'reduce'});
+    await playCard(next,'reverse');
+    await playCard(host,4);
+    await declare(host);
+    await playCard(target,6);
+    await declare(target);
+    await expect(host.page.locator('.uno-effects').getByText('Ekin called UNO!')).toBeVisible();
+    await playCard(next,0);
+    const rotated = renkBoard(await host.wire.wait(view => view.room?.board?.move?.handTransfer?.kind === 'rotate'));
+    expect(rotated.direction).toBe(-1);
+    expect(rotated.vulnerable).toBe(id(host));
+    const rotation = host.page.locator('[data-transfer=rotate]');
+    await expect(rotation).toHaveAttribute('data-direction','-1');
+    await expect(rotation).toHaveAttribute('data-reduced','true');
+    await expect(rotation).toContainText('direction of play');
+    await expect(rotation.locator('[data-transfer-from]').first()).toHaveAttribute('data-transfer-to',id(target));
+    await expect(rotation.locator('.uno-transfer-stack')).toHaveCount(0);
+  } finally {
+    for (const {wire,context} of peers) {
+      wire.close();
+      await context.close();
+    }
   }
-  expect(sawSwap).toBe(true);expect(sawRotation).toBe(true);
- } finally {for(const peer of peers){peer.wire.close();await peer.context.close();}}
 });
 
 test('live consecutive UNO bots publish readable action intervals',async({browser,baseURL})=>{
@@ -81,7 +85,7 @@ test('live consecutive UNO bots publish readable action intervals',async({browse
   for(let step=0;step<24&&intervals.length<5;step++) {
    const snapshot=peer.wire.view, board=renkBoard(snapshot);
    if(board.roundResult) break;
-   if(board.turn===snapshot.profile.id) {
+   if((board.vulnerable ?? board.turn)===snapshot.profile.id) {
     expect(await peer.wire.command({type:'game.action',roomId:room(snapshot).id,version:board.version,actionId:randomUUID(),action:planMove(board)})).toEqual({ok:true});
    }
    const next=await peer.wire.wait(view=>(view.room?.board?.version??0)>board.version);

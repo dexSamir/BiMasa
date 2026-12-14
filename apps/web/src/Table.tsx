@@ -22,6 +22,7 @@ import { ReactionBubble } from './TableReactionBubble'
 import { TableSpeechBubbles } from './TableSpeechBubbles'
 import { useChatTheme } from './chat-theme'
 import { OpponentHand } from './UnoPieces'
+import { UnoCall } from './UnoCall'
 import { AftergameChallenge, CommonGround, CompactAnswer, MomentAnswer, PlayerReactions } from './SocialMoments'
 import './table.css'
 import './uno.css'
@@ -827,6 +828,8 @@ export default function Table({ room, player, friends, requests, language, comma
             : t('gameStarting')}</h1>
         </div>
         <div className="table-buttons">
+          {board?.kind === 'renk' && <UnoCall board={board} player={player.id} busy={gameplayBusy || Boolean(presentingResult)}
+            clockOffset={clockOffset} declare={() => { void gameAction({type:'declare'}) }}/>}
           {roomChat && room.status === 'playing' && <div className="table-mobile-tools" ref={setCompactChatHost}/>}
           <button type="button" className="icon-button table-more" ref={toolsButton} aria-label={t('tableControls')} title={t('tableControls')} aria-haspopup="dialog" onClick={() => setToolsOpen(true)}><Ellipsis size={20}/></button>
           <div className="table-secondary-tools">{secondaryTools}</div>
@@ -861,7 +864,7 @@ export default function Table({ room, player, friends, requests, language, comma
           clockOffset={clockOffset} timer={<Timer deadline={timerDeadline} clockOffset={clockOffset}/>}/>
         : board?.kind === 'kelime' ? <><KelimeBoard board={board} room={room} player={player.id} action={gameAction} busy={gameplayBusy} error={gameplayState === 'rejected' ? gameplayError : ''} seats={seats} timer={<Timer deadline={timerDeadline} clockOffset={clockOffset} duration={room.turnDurationMs ?? 20_000}/>}/>{board.roundResult && !board.result && <div className="round-summary"><ScoreList board={board} room={room}/><RoundReadiness room={room}/><button className="button primary" disabled={busy} onClick={()=>void command({type:'room.next',ready:!room.rematch.includes(player.id)})}>{t(room.rematch.includes(player.id)?'cancelReady':'ready')}</button></div>}</>
         : board && <>
-          {board.kind === 'renk' ? <RenkBoard clockOffset={clockOffset} board={board} room={room} player={player.id} action={gameAction} busy={gameplayBusy || Boolean(presentingResult)} seats={seats} effect={effect}/>
+          {board.kind === 'renk' ? <RenkBoard reconnecting={gameplayState === 'reconnecting'} board={board} room={room} player={player.id} action={gameAction} busy={gameplayBusy || Boolean(presentingResult)} seats={seats} effect={effect}/>
             : <OkeyBoard key={room.rackKey ?? board.round} board={board} room={room} player={player.id} action={gameAction} busy={gameplayBusy} seats={seats}/>}
           {room.socialMoments && liveBoard && board.turn !== player.id && !presentingResult && <details className="social-moment-turn">
             <summary>{t('momentTitle')}</summary>

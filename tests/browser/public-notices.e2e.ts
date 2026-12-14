@@ -118,7 +118,7 @@ test('public notices state eligibility in each language before sign-in', async (
   await page.goto('/');
   for (const [language, phrase] of [['az', '18 yaşı'], ['en', '18 and over'], ['tr', '18 yaş ve üzeri']]) {
     await page.locator('.language-control select').selectOption(language);
-    const notice = page.locator('.discovery-hero p');
+    const notice = page.locator('.home-hero p');
     await expect(notice).toBeVisible();
     await expect(notice).toContainText(phrase);
     expect(await notice.evaluate(el => el.clientHeight >= el.scrollHeight)).toBe(true);
@@ -179,7 +179,7 @@ test('public articles keep a readable index, artwork and chapters at every width
 
 test('signed-out hero and service notice fit the public layout', async ({page}) => {
   await page.goto('/');
-  const hero=page.locator('.discovery-hero');
+  const hero=page.locator('.home-hero');
   await expect(hero).toBeVisible();
   await page.evaluate(()=>document.fonts.ready);
   for (const width of [1440,390]) {
@@ -187,7 +187,7 @@ test('signed-out hero and service notice fit the public layout', async ({page}) 
     if (process.env.BIMASA_VISUALS) await page.screenshot({
       path:join(process.env.BIMASA_VISUALS,'home-'+width+'.png'), animations:'disabled'
     });
-    await checkAccessibility(page,'.discovery-hero');
+    await checkAccessibility(page,'.home-hero');
     await page.locator('.reading-preferences .theme-button').click();
   }
   for (const language of ['tr','en','az']) {
@@ -195,10 +195,27 @@ test('signed-out hero and service notice fit the public layout', async ({page}) 
     for (const width of [360,390,430,768,1024,1280,1440,1920]) {
       await page.setViewportSize({width,height:844});
       await expect(hero).toBeVisible();
+      await expect(hero.getByRole('button').first()).toBeInViewport();
+      await expect(page.locator('.home-games h2')).toBeInViewport();
       expect(await hero.evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
         document.documentElement.scrollWidth <= innerWidth),language+' '+width).toBe(true);
     }
   }
+});
+
+test('the mobile homepage shows four released games in a scrollable row', async ({page}) => {
+  await page.setViewportSize({width:360,height:760});
+  await page.route('**/api/config', async route => {
+    const response = await route.fetch();
+    const config = await response.json();
+    await route.fulfill({response,json:{...config,features:{...config.features,cizgi:true,kelime:false}}});
+  });
+  await page.goto('/');
+  const row = page.locator('.home-games ul');
+  await expect(row.locator('button')).toHaveCount(4);
+  await expect(row.locator('button span').nth(3)).toHaveText('Çizgi Zinciri');
+  expect(await row.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
+  await expect(page.getByRole('link',{name:'Tüm oyunlar',exact:true})).toHaveAttribute('href','/#oyunlar');
 });
 
 test('the public catalogue filters released games and preserves the eligibility prompt', async ({page, request}) => {
@@ -207,6 +224,7 @@ test('the public catalogue filters released games and preserves the eligibility 
   await page.route('**/api/presence', route => route.fulfill({json:{online:1,tables:[table]}}));
   await page.goto('/');
   await page.locator('.language-control select').selectOption('en');
+  await page.getByRole('link', {name:'All games', exact:true}).click();
   const catalogue = page.locator('#oyunlar');
   const categories = catalogue.getByRole('group', {name:'Category'});
   const search = catalogue.getByRole('searchbox', {name:'Search games'});

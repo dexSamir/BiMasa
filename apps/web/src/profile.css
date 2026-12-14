@@ -3,8 +3,6 @@
 .profile-identity > span { display: inline-grid; place-items: center; width: 70px; height: 70px; flex: none; border-radius: 18px; background: #315645; }
 .profile-identity[data-tone=clay] > span { background: #985941; }
 .profile-identity[data-tone=slate] > span { background: #4e6276; }
-.profile-preview { display: flex; justify-content: space-between; gap: 7px; align-items: center; flex-wrap: wrap; }
-.profile-preview .button { min-height: 44px; }
 .profile-details { border-top: 1px solid var(--border); padding-top: 4px; }
 .profile-details summary { cursor: pointer; padding-block: 9px; font-size: 13px; font-weight: 750; }
 .profile-options { display: flex; flex-wrap: wrap; gap: 1px 10px; }
@@ -94,10 +92,78 @@
 .profile-best { margin: 5px 0; }
 .player-preview .profile-statistics { padding: 16px; border-radius: 16px; }
 .profile-stats-empty { display: grid; justify-items: center; gap: 7px; text-align: center; color: var(--accent); padding-block: 13px; }
-.avatar-edit-dialog { width: min(100% - 2 * var(--gutter), 470px); }
+.dialog.avatar-edit-dialog {
+  --editor-padding: clamp(1rem, 3vw, 1.75rem);
+  --editor-header: 4.25rem;
+  width: min(100% - 2 * var(--gutter), 56rem);
+  max-height: min(92dvh, calc(var(--editor-viewport, 100dvh) - 1.5rem));
+  scroll-padding-block: calc(var(--editor-header) + .75rem) 6rem;
+  overscroll-behavior: contain;
+}
+.avatar-edit-dialog > .dialog-inner { padding: 0; }
+.avatar-edit-dialog > .dialog-inner > .dialog-header {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  min-height: var(--editor-header);
+  margin: 0;
+  padding: .5rem var(--editor-padding);
+  background: var(--surface);
+}
+.player-profile-form {
+  display: grid;
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.6fr);
+  gap: 1rem clamp(1rem, 3vw, 2rem);
+  padding: var(--editor-padding) var(--editor-padding) 0;
+  align-items: start;
+}
+.profile-editor-preview { display: grid; gap: .75rem; position: sticky; top: calc(var(--editor-header) + var(--editor-padding)); min-width: 0; }
+.profile-editor-preview > .button { justify-self: start; }
+.profile-editor-preview h3 { font-size: .875rem; color: var(--muted); }
+.profile-editor-preview .profile-identity { width: 100%; }
+.profile-editor-preview .profile-bio { margin: 0; }
+.profile-editor-fields { display: grid; gap: 1.125rem; min-width: 0; }
+.profile-editor-section { display: grid; gap: .65rem; border: 0; border-block-end: 1px solid var(--border); margin: 0; padding: 0 0 .9rem; min-width: 0; }
+.profile-editor-section > legend { font-size: 1rem; font-weight: 820; margin: 0 0 .65rem; padding: 0; }
+.profile-editor-section :is(fieldset, .profile-tags, p) { margin-block: 0; }
+.profile-editor-section .profile-options { gap: .35rem; }
+.profile-editor-section .profile-options label {
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+  padding-inline: .6rem;
+}
+.profile-editor-section .profile-options label:has(:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 11%, var(--surface)); }
+.profile-editor-privacy { gap: 0; }
+.profile-editor-save {
+  grid-column: 1 / -1;
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+  background: var(--surface);
+  border-block-start: 1px solid var(--border);
+  margin-inline: calc(-1 * var(--editor-padding));
+  padding: .625rem var(--editor-padding) max(.625rem, env(safe-area-inset-bottom));
+}
+.profile-editor-save .form-error { width: 100%; }
+.profile-editor-save .actions { gap: .375rem; margin-inline-start: auto; }
 .avatar-edit-dialog .profile-avatar-grid label { min-width: 0; }
-@media (max-width: 600px) {
-  .avatar-edit-dialog { width: 100%; margin: auto 0 0; border-radius: 20px 20px 0 0; }
+@media (max-width: 680px) {
+  .dialog.avatar-edit-dialog {
+    width: 100%;
+    max-width: none;
+    max-height: min(94dvh, var(--editor-viewport, 100dvh));
+    bottom: max(0px, calc(100dvh - var(--editor-viewport, 100dvh) - var(--editor-viewport-top, 0px)));
+    margin: auto 0 0;
+    border-radius: 20px 20px 0 0;
+  }
+  .player-profile-form { grid-template-columns: minmax(0, 1fr); }
+  .profile-editor-preview { position: static; }
 }
 @media (max-width: 365px) { .profile-metrics dt svg { display: none; } }
 .public-player-profile { width: min(100%, 60rem); padding-block: clamp(1rem, 4vw, 2.5rem); }

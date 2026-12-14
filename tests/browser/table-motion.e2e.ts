@@ -111,7 +111,7 @@ test('authoritative Renk flights conceal draws, respect reduced motion and do no
     expect(audit.violations.map(({id,nodes})=>({id,targets:nodes.map(node=>node.target)}))).toEqual([]);
     for (let step = 0; step < 80 && renkBoard(observer.wire.view).hand.length < 20; step++) {
       const current = renkBoard(observer.wire.view);
-      const active = peers.find(({wire}) => wire.view.profile.id === current.turn)!.wire;
+      const active = peers.find(({wire}) => wire.view.profile.id === (current.vulnerable ?? current.turn))!.wire;
       const view = await active.wait(({room}) => (room?.board?.version ?? 0) >= current.version);
       const board = renkBoard(view);
       const action = board.legal.includes('draw') ? {type:'draw' as const}
@@ -179,7 +179,7 @@ test('UNO duel matchmaking, paused timer, and special-card effects track confirm
         await a.wire.wait(view => view.room?.status === 'playing');
         continue;
       }
-      const actor = peers.find(peer => peer.wire.view.profile.id === publicBoard.turn)!;
+      const actor = peers.find(peer => peer.wire.view.profile.id === (publicBoard.vulnerable ?? publicBoard.turn))!;
       const observer = actor === a ? b : a;
       const version = publicBoard.version;
       const state = renkBoard(await actor.wire.wait(view => view.room?.board?.version === version));

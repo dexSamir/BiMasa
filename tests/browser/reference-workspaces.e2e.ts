@@ -46,6 +46,7 @@ test('reference workspaces preserve real social actions and responsive profile i
     }
 
     expect(await outsider.wire.command({type:'queue.join',game:'renk',mode:'duel',chat:true,language:'en'})).toEqual({ok:true})
+    await page.goto('/?view=masalar#canli-masalar')
     await expect(page.locator('.discovery-tables li')).toHaveCount(1)
     await expect(page.locator('.discovery-tables li')).toContainText('1 / 2')
     await page.locator('.live-filters').getByRole('button',{name:'Okey',exact:true}).click()
@@ -60,6 +61,7 @@ test('reference workspaces preserve real social actions and responsive profile i
       await expect(page.locator('.discovery-art')).toHaveJSProperty('complete',true)
       if(width===1440||width===390) await capture('discovery-'+width)
     }
+    await page.goto('/')
     await page.setViewportSize({width:390,height:844})
     await expect(tabs.locator('a,button')).toHaveCount(4)
     await tabs.getByRole('link',{name:'Tables'}).click()

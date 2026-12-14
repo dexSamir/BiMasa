@@ -9,7 +9,7 @@ import {
 } from "../../../packages/game-core/src/index";
 import { prompts } from "../../../packages/i18n/src/prompts";
 import { advanceGoygoy, goygoyBot, goygoyPhaseDuration, type GoygoyState, type GoygoyTiming } from "../../../packages/game-goygoy/src/index";
-import { defaultKelimeSettings, kelimePartyRules, gameIds, goygoyCardsNeeded, goygoyMaxPlayers, goygoyMinPlayers, lobbyCanStart, seatCount } from "../../../packages/shared/src/index";
+import { defaultKelimeSettings, kelimePartyRules, gameIds, goygoyCardsNeeded, goygoyMaxPlayers, goygoyMinPlayers, lobbyCanStart, seatCount, unoDeclarationMs } from "../../../packages/shared/src/index";
 import type {
   Command,
   GameAction,
@@ -69,8 +69,6 @@ function unoBotDelay(move?: TableMove): number {
   return unoBotPaceMs;
 }
 const okeyResultDurationMs = 60_000;
-const declarationLeadMs = 2_400;
-const declarationWindowMs = 3_000;
 
 type GameDrivers = Partial<Record<GameId, ReturnType<typeof gameDriver>>>;
 type RoomGameAction = GameAction | { type: "unoPenalty" };
@@ -188,11 +186,7 @@ export class GameRooms extends Rooms {
     const declarationUntil = room.match.declarationUntil;
     if (projected.kind === "renk" && room.match.moves) projected.moves = room.match.moves;
     const board = projected.kind === "renk" && projected.vulnerable && declarationUntil !== undefined && !room.interrupted
-      ? {
-          ...projected,
-          declarationUntil,
-          catchOpensAt: declarationUntil - (declarationWindowMs - declarationLeadMs),
-        }
+      ? { ...projected, declarationUntil }
       : projected;
     if (!room.interrupted) return board;
     return {
@@ -373,18 +367,24 @@ export class GameRooms extends Rooms {
     const engine = this.games[room.game]!;
     const before = this.board(room, id)!;
     const now = this.now();
+    const bot = before.kind === "renk" && this.members(room, id)?.bot;
     if (action.type === "unoPenalty") {
       match.state = engine.expireDeclaration!(match.state);
     } else {
-      if (before.kind === "renk" && before.declarationUntil !== undefined) {
-        const allowed = now < before.declarationUntil && (action.type === "declare" ||
-          (action.type === "catch" && now >= before.catchOpensAt!));
-        if (!allowed) throw new RuleError("declaration_window");
+      if (before.kind === "renk" && action.type === "declare" &&
+          before.declarationUntil !== undefined && now >= before.declarationUntil) {
+        throw new RuleError("declaration_window");
       }
-      match.state = engine.apply(match.state, id, action);
+      const move = before.kind === "renk" && action.type === "play" && action.declare && !bot
+        ? {...action, declare:false} : action;
+      match.state = engine.apply(match.state, id, move);
     }
     match.version++;
-    const after = this.board(room, id)!;
+    let after = this.board(room, id)!;
+    if (after.kind === "renk" && after.vulnerable && this.members(room, after.vulnerable)?.bot) {
+      match.state = engine.apply(match.state, after.vulnerable, {type:"declare"});
+      after = this.board(room, id)!;
+    }
     if (before.turn !== after.turn || action.type === 'play' || after.kind === 'kelime' && action.type !== 'kelime.predict' && !(action.type === 'kelime.jury' && after.party?.jury)) match.turnVersion = match.version;
     const transfer = after.kind === "renk" && before.kind === "renk" && !after.roundResult &&
       (action.type === "chooseSwap" || (action.type === "play" && after.sevenZero && after.top.kind === "number" &&
@@ -404,7 +404,7 @@ export class GameRooms extends Rooms {
     const skipped = card?.kind === "skip" && !after.roundResult && !after.result && before.kind === "renk" && actorIndex !== -1
       ? room.players[(actorIndex + before.direction + room.players.length) % room.players.length]?.id
       : undefined;
-    const unoPenaltyTarget = before.kind === "renk" && (action.type === "catch" || action.type === "unoPenalty")
+    const unoPenaltyTarget = before.kind === "renk" && action.type === "unoPenalty"
       ? before.vulnerable
       : null;
     const resolvingPenalty = before.kind === "renk" && before.penalty && (action.type === "accept" || action.type === "challenge") &&
@@ -425,14 +425,14 @@ export class GameRooms extends Rooms {
       ...(after.kind === "renk" && after.color && (action.type === "chooseColor" || card?.color === null || resolvingPenalty) && {activeColor: after.color}),
       ...(before.kind === "renk" && after.kind === "renk" && before.direction !== after.direction && {direction: after.direction}),
       ...(before.kind === "okey" && action.type === "take" && {fromDiscard: before.takingFrom}),
-      ...((action.type === "declare" || (action.type === "play" && action.declare && after.counts[id] === 1)) && {declared: true}),
+      ...((action.type === "declare" || (action.type === "play" && !transfer && action.declare && bot && after.counts[id] === 1)) && {declared: true}),
       ...((after.result || after.roundResult) && {completed: true}),
     };
     if (after.kind === "renk") {
       match.moves = [...(match.moves ?? []).slice(-7), match.move];
       if (!after.vulnerable) delete match.declarationUntil;
       else if (before.kind === "renk" && (action.type === "play" || !before.vulnerable)) {
-        match.declarationUntil = now + declarationWindowMs;
+        match.declarationUntil = now + unoDeclarationMs;
       }
     }
     if (after.kind === 'kelime' && before.kind === 'kelime' && after.question.id !== before.question.id) {
@@ -471,7 +471,7 @@ export class GameRooms extends Rooms {
     ) {
       room.deadline = this.now() + this.turnDuration(room);
     }
-    if (after.kind === "renk" && after.swapPending) room.deadline = now + 10_000;
+    if (after.kind === "renk" && after.swapPending && action.type === "play") room.deadline = now + 10_000;
     if (room.deadline !== null && match.declarationUntil !== undefined) {
       room.deadline = Math.max(room.deadline, match.declarationUntil);
     }
@@ -969,6 +969,7 @@ export class GameRooms extends Rooms {
         }
         if (
           room.status === "playing" &&
+          !(board.kind === "renk" && board.swapPending) &&
           room.deadline !== null &&
           room.deadline <= now
         )

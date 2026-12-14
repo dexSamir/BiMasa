@@ -56,7 +56,7 @@ try {
           const take=(color:string,number:number)=>{const card=deck.find(c=>c.color===color&&c.kind==='number'&&c.number===number&&!used.has(c.id));if(!card)throw Error(`polish_fixture_missing_${color}_${number}`);used.add(card.id);return card;};
           const reverse=deck.find(c=>c.color==='red'&&c.kind==='reverse')!;used.add(reverse.id);
           const host=state.players.indexOf(room.host);
-          state.hands=state.players.map((_,i)=>i===host?[take('red',7),take('red',6),take('red',3)]:i===(host+1)%4?[take('red',0),take('blue',8),reverse]:[take('red',i+2),take('yellow',i+5)]);
+          state.hands=state.players.map((_,i)=>i===host?[take('red',7),take('red',6),take('red',3)]:i===(host+1)%state.players.length?[take('red',0),take('blue',8),reverse]:[take('red',i+2),take('yellow',i+5)]);
           state.discards=[take('red',5)];state.stock=deck.filter(c=>!used.has(c.id));
           state.turn=host;state.direction=1;state.color='red';state.pending=null;state.drawn=null;state.vulnerable=null;state.swapPending=null;
           polishRooms.add(room.id);

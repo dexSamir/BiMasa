@@ -209,14 +209,15 @@ function next(state: RenkState, random: Random): RenkState {
   return startRound(state, dealer, state.round + 1, [...state.scores], random);
 }
 
-// Transfers use the pre-transfer hand array, so no seat can overwrite another.
-// A transferred one-card hand is publicly announced; penalties never follow ownership.
-function transferHands(state: RenkState, target?: number): RenkState {
+// A newly reduced hand opens its window for its recipient on an immediate
+// transfer. Existing one-card hands transfer with their UNO status resolved.
+function transferHands(state: RenkState, target?: number, declareForRecipient = false): RenkState {
   const actor = state.turn;
   const hands = target === undefined
     ? state.hands.map((_, seat) => state.hands[offset(state, seat, state.players.length - 1)])
     : state.hands.map((hand, seat) => seat === actor ? state.hands[target] : seat === target ? state.hands[actor] : hand);
-  const transferred = {...state, hands, swapPending:null, vulnerable:null, turn:offset(state)};
+  const transferred = {...state, hands, swapPending:null,
+    vulnerable:declareForRecipient ? target ?? offset(state) : null, turn:offset(state)};
   const winner = hands.findIndex(hand => hand.length === 0);
   return winner === -1 ? transferred : finish(transferred, winner);
 }
@@ -249,9 +250,9 @@ function applyCard(
   if (!hand.length && card.kind === 'number' && (card.number === 0 || card.number === 7)) return finish(nextState, actor);
 
   if (state.sevenZero && card.kind === 'number' && (card.number === 7 || card.number === 0)) {
-    const transferring = {...nextState, turn:actor, vulnerable:null};
-    if (card.number === 0) return transferHands(transferring);
-    if (state.players.length === 2) return transferHands(transferring, offset(state));
+    const transferring = {...nextState, turn:actor};
+    if (card.number === 0) return transferHands(transferring, undefined, hand.length === 1);
+    if (state.players.length === 2) return transferHands(transferring, offset(state), hand.length === 1);
     return {...transferring, swapPending:actor};
   }
 
@@ -323,6 +324,12 @@ function apply(state: RenkState, player: string, action: GameAction, random: Ran
   const seat = state.players.indexOf(player);
   if (seat === -1) throw new RuleError('not_seated');
   if (state.roundResult) throw new RuleError('round_over');
+  if (action.type === 'catch') throw new RuleError('nothing_to_catch');
+  if (action.type === 'declare') {
+    if (state.vulnerable !== seat || state.hands[seat].length !== 1) throw new RuleError('nothing_to_declare');
+    return { ...state, vulnerable: null };
+  }
+  if (state.vulnerable !== null) throw new RuleError('declaration_window');
 
   if (state.swapPending !== undefined && state.swapPending !== null) {
     if (seat !== state.swapPending || action.type !== 'chooseSwap') throw new RuleError('swap_pending');
@@ -331,14 +338,6 @@ function apply(state: RenkState, player: string, action: GameAction, random: Ran
     return transferHands(state, target);
   }
 
-  if (action.type === 'declare') {
-    if (state.vulnerable !== seat) throw new RuleError('nothing_to_declare');
-    return { ...state, vulnerable: null };
-  }
-  if (action.type === 'catch') {
-    if (state.vulnerable === null || seat === state.vulnerable) throw new RuleError('nothing_to_catch');
-    return expireDeclaration(state, random);
-  }
   if (seat !== state.turn) throw new RuleError('not_your_turn');
 
   if (state.pending) {
@@ -378,9 +377,8 @@ function project(state: RenkState, player: string, version: number): RenkView {
   let playable: string[] = [];
   const active = seat === state.turn && !state.roundResult;
   if (!state.roundResult && state.vulnerable !== null) {
-    legal.push(state.vulnerable === seat ? 'declare' : 'catch');
-  }
-  if (active) {
+    if (state.vulnerable === seat && state.hands[seat].length === 1) legal.push('declare');
+  } else if (active) {
     if (state.swapPending !== undefined && state.swapPending !== null) {
       legal.push('chooseSwap');
     } else if (state.pending) {

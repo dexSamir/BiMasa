@@ -149,24 +149,15 @@ test('a direct challenge survives eligibility and refresh, then seats the guest 
   }
 })
 
-test('the homepage demonstration pauses on request, outside view, and for reduced motion', async ({ page }, info) => {
+test('the compact homepage exposes its main action and four-destination mobile navigation', async ({ page }, info) => {
   await page.setViewportSize({ width:390, height:844 })
   await page.goto('/')
   await english(page)
-  const preview = page.locator('.gameplay-demo')
-  const moving = preview.locator('.demo-move')
-  await expect(preview).toContainText('Gameplay preview')
-  await expect(moving).toHaveCSS('animation-play-state', 'running')
-  await preview.getByRole('button', { name:'Pause preview' }).click()
-  await expect(moving).toHaveCSS('animation-play-state', 'paused')
-  await preview.getByRole('button', { name:'Resume preview' }).click()
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-  await expect(moving).toHaveCSS('animation-play-state', 'paused')
   await page.emulateMedia({ reducedMotion:'reduce' })
-  await page.evaluate(() => window.scrollTo(0, 0))
-  await preview.getByRole('button', { name:'Okey', exact:true }).click()
-  await expect(moving).toHaveCSS('animation-name', 'none')
-  await expect(preview.locator('.demo-felt')).toHaveAttribute('data-game', 'okey')
+  await expect(page.locator('.mobile-main-nav').locator('a, button')).toHaveCount(4)
+  await expect(page.locator('.home-secondary')).toBeHidden()
+  await expect(page.locator('.home-header').getByRole('button',{name:'Friends',exact:true})).toHaveCount(0)
+  await expect(page.getByRole('button',{name:'Okey · Take a seat'})).toBeVisible()
   await expect(page.getByRole('button', { name:'Play now', exact:true })).toBeInViewport()
   await page.screenshot({ path:info.outputPath('homepage-mobile.png') })
   await page.setViewportSize({ width:1440, height:900 })
@@ -212,8 +203,10 @@ test('beginner search only changes speed after the player chooses the standard f
   try {
     await page.keyboard.press('Escape')
     await page.setViewportSize({ width:390, height:844 })
+    await page.getByRole('link',{name:'All games',exact:true}).click()
     await page.getByRole('button', { name:/Beginner table Learn/ }).click()
     await page.getByRole('dialog', { name:'Choose a game' }).getByRole('button', { name:/UNO/ }).click()
+    await setup(page).getByRole('button',{name:'Table settings & house rules'}).click()
     await expect(setup(page).getByRole('checkbox', { name:/Beginner table/ })).toBeChecked()
     await setup(page).getByRole('button', { name:'Quick play', exact:true }).click()
     const first = (await wire.wait(view => Boolean(view.room?.beginner))).room!

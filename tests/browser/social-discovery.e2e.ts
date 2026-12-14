@@ -13,6 +13,7 @@ test('mobile discovery, complete private links and dedicated friend conversation
     }
     await observer.page.setViewportSize({width:390,height:844})
     expect(await host.wire.command({type:'queue.join',game:'renk',mode:'duel',chat:true,language:'en'})).toEqual({ok:true})
+    await observer.page.locator('.mobile-main-nav').getByRole('link',{name:'Tables'}).click()
     const lobby = observer.page.locator('.live-lobby')
     await expect(lobby.getByText('Masa Sahibi')).toBeVisible()
     await expect(lobby.getByRole('button',{name:'Join table'})).toBeVisible()

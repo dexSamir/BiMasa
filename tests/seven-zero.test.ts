@@ -10,8 +10,11 @@ function state(number:number, players = ['a','b','c']):RenkState {
 const play = (s:RenkState) => renk.apply(s,'a',{type:'play',id:s.hands[0][0].id},random);
 describe('Seven-O', () => {
  it('requires authorized target selection, blocks unrelated actions, and swaps atomically', () => {
-  const before=state(7), pending=play(before);
-  expect(pending.turn).toBe(0); expect(renk.project(pending,'a',2).legal).toEqual(['chooseSwap']);
+  const before=state(7), declaring=play(before);
+  expect(renk.project(declaring,'a',2).legal).toEqual(['declare']);
+  expect(() => renk.apply(declaring,'a',{type:'chooseSwap',player:'b'},random)).toThrow('declaration_window');
+  const pending=renk.apply(declaring,'a',{type:'declare'},random);
+  expect(pending.turn).toBe(0); expect(renk.project(pending,'a',3).legal).toEqual(['chooseSwap']);
   expect(() => renk.apply(pending,'b',{type:'chooseSwap',player:'c'},random)).toThrow();
   expect(() => renk.apply(pending,'a',{type:'draw'},random)).toThrow();
   expect(() => renk.apply(pending,'a',{type:'chooseSwap',player:'a'},random)).toThrow();
@@ -25,6 +28,8 @@ describe('Seven-O', () => {
   const from=(3-direction)%3;
   expect(after.hands[0]).toEqual(before.hands[from]);
   expect(after.hands[(direction+3)%3]).toEqual([card(3)]);
+  expect(after.vulnerable).toBe((direction+3)%3);
+  expect(renk.project(after,after.players[after.vulnerable!],2).legal).toEqual(['declare']);
   expect(after.hands.flat().length+after.discards.length).toBe(before.hands.flat().length+before.discards.length);
   expect(after.turn).toBe((direction+3)%3);
  });
@@ -46,11 +51,14 @@ describe('Seven-O', () => {
  });
 });
 
-it('automatically exchanges two-player hands and announces transferred single cards without inherited penalties',()=>{
- const before=state(7,['a','b']);before.vulnerable=1;
- const after=play(before);expect(after.swapPending).toBeNull();expect(after.vulnerable).toBeNull();
+it('opens the UNO window for the recipient of the new singleton in a two-player swap',()=>{
+ const before=state(7,['a','b']);
+ const after=play(before);expect(after.swapPending).toBeNull();expect(after.vulnerable).toBe(1);
  expect(after.hands[0]).toEqual(before.hands[1]);expect(after.hands[1]).toEqual([card(3)]);
- expect(renk.project(after,'a',2).legal).not.toContain('declare');expect(renk.project(after,'b',2).legal).not.toContain('catch');
+ expect(renk.project(after,'a',2).legal).not.toContain('declare');expect(renk.project(after,'b',2).legal).toEqual(['declare']);
+ const expired=renk.expireDeclaration!(after,random);
+ expect(expired.hands.map(hand=>hand.length)).toEqual([1,2]);
+ expect(renk.expireDeclaration!(expired,random)).toBe(expired);
 });
 it.each([0,7])('does not activate Seven-O when disabled for %s',number=>{
  const before=state(number);before.sevenZero=false;const after=play(before);

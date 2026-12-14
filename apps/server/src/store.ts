@@ -69,7 +69,7 @@ export type SocialData = {
   lastHumanPlayDay?: Record<string, number>;
   verifiedSocialProfiles?: Record<string, true>;
   betaFeedback?: Array<
-    {kind: 'feedback' | 'bug'; text: string; time: number} |
+    {kind: 'feedback' | 'bug'; text: string; time: number; receipt?: string} |
     {kind: 'survey'; answers: SurveyAnswers; text?: string; time: number; receipt: string}
   >;
 };

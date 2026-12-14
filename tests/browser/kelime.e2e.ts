@@ -14,7 +14,7 @@ test('independent guests share a two-cycle category, reconnect, and use the mobi
    page.on('request',r=>{if(/catalog|KelimeBoard/.test(r.url()))catalogRequests.push(r.url());});
    await page.goto('/');await english(page);
    expect(catalogRequests).toEqual([]);
-   await expect(page.locator('.game-card')).toHaveCount(4);
+   await expect(page.locator('.home-game')).toHaveCount(4);
    if(page.viewportSize()!.width>1000) await page.screenshot({path:'/tmp/bimasa-home-four-games.png',fullPage:true});
    await page.getByRole('button',{name:'Word Battle · Take a seat'}).click();await confirmAge(page);
    const settings=page.getByRole('dialog',{name:'Take a seat'});

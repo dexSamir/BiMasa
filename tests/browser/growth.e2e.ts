@@ -24,8 +24,8 @@ test('an existing join link retains the room through guest onboarding and refres
     await expect(recipient.getByRole('button', {name:'Play now',exact:true})).toBeVisible();
     await expect(recipient.getByRole('button', {name:'Challenge a friend'})).toHaveCount(0);
     await expect(recipient.getByRole('button', {name:'Join with a code'})).toBeHidden();
-    await recipient.getByText('Private table options', {exact:true}).click();
-    await expect(recipient.getByRole('button', {name:'Join with a code'})).toBeVisible();
+    await recipient.getByRole('link', {name:'Tables',exact:true}).filter({visible:true}).click();
+    await expect(recipient.locator('#canli-masalar').getByRole('button', {name:'Join with a code'})).toBeVisible();
     await recipient.goto(baseURL! + '?join=invalid');
     await expect(recipient.getByText('This invitation link is invalid.')).toBeVisible();
     await recipient.goto(link.href);
@@ -72,7 +72,7 @@ test('table reactions and the shareable result use real multiplayer data', async
     const nextMoveAt = new Map<Player, number>();
     for (let step = 0; step < 500 && !renkBoard(a.wire.view).result; step++) {
       const frame = renkBoard(a.wire.view);
-      const actor = peers.find(peer => peer.wire.view.profile.id === frame.turn)!;
+      const actor = peers.find(peer => peer.wire.view.profile.id === (frame.vulnerable ?? frame.turn))!;
       const board = renkBoard(await actor.wire.wait(view => view.room?.board?.version === frame.version));
       const wait = (nextMoveAt.get(actor) ?? 0) - performance.now();
       if (wait > 0) await delay(wait);

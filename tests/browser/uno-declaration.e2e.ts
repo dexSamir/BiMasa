@@ -13,8 +13,8 @@ async function nextPenultimatePlay(peers: Player[]) {
   const host = peers[0]!;
   for (let i = 0; i < 250; i++) {
     const version = renkBoard(host.wire.view).version;
-    const turn = renkBoard(host.wire.view).turn;
-    const actor = peers.find(({ wire }) => wire.view.profile.id === turn)!;
+    const {turn, vulnerable} = renkBoard(host.wire.view);
+    const actor = peers.find(({ wire }) => wire.view.profile.id === (vulnerable ?? turn))!;
     const board = renkBoard(await actor.wire.wait(value => value.room?.board?.version === version));
     const action = planMove(board);
     if (board.hand.length === 2 && action.type === 'play') return { actor, board, action };
@@ -70,7 +70,7 @@ async function observeSound(page: Page) {
 
 const notes = (page: Page) => page.locator('body').getAttribute('data-uno-notes').then(value => value?.split(',').map(Number) ?? []);
 
-test('UNO shows a private one-card penalty and lets a human declare from their hand', async ({ browser, baseURL }) => {
+test('UNO shows a private one-card penalty and keeps an always-visible declaration button', async ({ browser, baseURL }) => {
   const peers: Player[] = [];
   try {
     for (const nickname of ['Ada', 'Deniz']) peers.push(await addRenkPlayer(browser, baseURL!, nickname));
@@ -87,12 +87,19 @@ test('UNO shows a private one-card penalty and lets a human declare from their h
     const missed = await nextPenultimatePlay(peers);
     const playerId = missed.actor.wire.view.profile.id;
     const observer = peers.find(peer => peer !== missed.actor)!;
-    const call = missed.actor.page.locator('.hand-heading').getByRole('button', { name: 'UNO!', exact: true });
-    await expect(call).toHaveAttribute('aria-pressed', 'false');
-    await call.click();
-    await expect(call).toHaveAttribute('aria-pressed', 'true');
-    await call.click();
-    await expect(call).toHaveAttribute('aria-pressed', 'false');
+    const call = missed.actor.page.locator('.table-header').getByRole('button', {name:'UNO!', exact:true});
+    for (const width of [360, 430, 768, 1024, 1440, 1920]) {
+      await missed.actor.page.setViewportSize({width,height:844});
+      await expect(call).toBeInViewport();
+      await expect(call).toBeDisabled();
+      const button = await call.boundingBox();
+      const hand = await missed.actor.page.locator('.card-hand').boundingBox();
+      expect(button!.y + button!.height).toBeLessThan(hand!.y);
+    }
+    await missed.actor.page.setViewportSize({width:390,height:844});
+    await expect(call).toBeInViewport();
+    await expect(call).toBeDisabled();
+    const before = await call.boundingBox();
     const activeAvatar = missed.actor.page.locator('.seat-turn .seat-avatar');
     await expect(activeAvatar.locator('.avatar-clock')).toBeVisible();
     expect(await activeAvatar.evaluate(element => getComputedStyle(element, '::after').content)).toBe('none');
@@ -102,7 +109,13 @@ test('UNO shows a private one-card penalty and lets a human declare from their h
     await play(missed.actor, { ...missed.action, declare: false }, missed.board.version);
     const open = renkBoard(await missed.actor.wire.wait(value => value.room?.board?.kind === 'renk' && !!value.room.board.declarationUntil));
     expect(open.hand).toHaveLength(1);
-    await expect(call).toBeVisible();
+    await expect(call).toBeEnabled();
+    await expect(call.locator('.uno-call-state')).toHaveText('2s');
+    const during = await call.boundingBox();
+    expect(during?.x).toBe(before?.x);
+    expect(during?.y).toBe(before?.y);
+    const cards = await missed.actor.page.locator('.card-hand').boundingBox();
+    expect(during!.y + during!.height).toBeLessThan(cards!.y);
     const snapshot = await observer.wire.wait(value => value.room?.board?.move?.penalty === 'uno');
     expect(renkBoard(snapshot).move).toMatchObject({ action: 'unoPenalty', penaltyTarget: playerId, draws: [{ player: playerId, count: 1 }] });
     const affected = observer.page.locator(`[data-seat-id="${playerId}"]`);
@@ -119,7 +132,8 @@ test('UNO shows a private one-card penalty and lets a human declare from their h
     const watcher = peers.find(peer => peer !== declared.actor)!;
     await play(declared.actor, { ...declared.action, declare: false }, declared.board.version);
     await declared.actor.wire.wait(value => value.room?.board?.kind === 'renk' && value.room.board.vulnerable === declaringId);
-    await declared.actor.page.locator('.hand-heading').getByRole('button', { name: 'UNO!', exact: true }).click();
+    await declared.actor.page.locator('.table-header').getByRole('button', { name: 'UNO!', exact: true }).click();
+    await expect(declared.actor.page.getByRole('button',{name:'UNO!',exact:true})).toHaveAttribute('data-declared','true');
     const confirmation = await watcher.wire.wait(value => value.room?.board?.move?.declared === true);
     expect(renkBoard(confirmation).move).toMatchObject({ action: 'declare', actor: declaringId, declared: true });
     expect(renkBoard(confirmation).counts[declaringId]).toBe(1);

@@ -4,6 +4,7 @@ import {confirmAge,english,setup} from './helpers'
 test('rack neighbors stay still during dragging and Escape cancellation',async ({page}) => {
   await page.setViewportSize({width:1280,height:900})
   await page.goto('/');await english(page)
+  await page.goto('/#oyunlar');
   await page.getByRole('button',{name:/^Practice\b/}).first().click()
   await page.getByRole('dialog',{name:'Choose a game'}).getByRole('button',{name:/^Okey/}).click()
   await confirmAge(page)
@@ -42,6 +43,7 @@ test('one completed rack placement plays one physical impact; cancellation and m
   })
   await page.setViewportSize({width:1280,height:900})
   await page.goto('/');await english(page)
+  await page.goto('/#oyunlar');
   await page.getByRole('button',{name:/^Practice\b/}).first().click()
   await page.getByRole('dialog',{name:'Choose a game'}).getByRole('button',{name:/^Okey/}).click()
   await confirmAge(page);await setup(page).getByRole('button',{name:'Practice',exact:true}).click()

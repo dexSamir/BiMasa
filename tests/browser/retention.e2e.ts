@@ -73,7 +73,7 @@ test('verified results feed Daily Table and mutual rankings while spectators can
     for (let step = 0; step < 150; step++) {
       const board = renkBoard(host.wire.view);
       if (board.result) break;
-      const actor = board.turn === hostId ? host : guest;
+      const actor = (board.vulnerable ?? board.turn) === hostId ? host : guest;
       const frame = renkBoard(await actor.wire.wait(view => view.room?.board?.version === board.version));
       expect(await actor.wire.command({type:'game.action',roomId:room(actor.wire.view).id,
         version:frame.version, actionId:randomUUID(), action:planMove(frame)})).toEqual({ok:true});

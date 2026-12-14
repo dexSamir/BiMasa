@@ -47,13 +47,13 @@ function setup({ turnMs, capacity = 2, humans = false }: { turnMs?: number; capa
   };
 }
 
-test('keeps rapid bots and early catches out of the human UNO window', () => {
+test('keeps rapid bots out of the human UNO window', () => {
   const { act, next, player, tick, view, rooms } = setup({ capacity: 10 });
   act(player, { type: 'play', id: 'penalty', color: 'green' });
-  expect(view()).toMatchObject({ vulnerable: player, catchOpensAt: 12_400, declarationUntil: 13_000, penalty: true });
-  expect(rooms.nextUnoActionAt()).toBe(13_000);
+  expect(view()).toMatchObject({ vulnerable: player, declarationUntil: 12_000, penalty: true });
+  expect(rooms.nextUnoActionAt()).toBe(12_000);
   const version = view().version;
-  tick(2_399, true);
+  tick(1_999, true);
   expect(view().version).toBe(version);
   act(player, { type: 'declare' });
   expect(view()).toMatchObject({ vulnerable: null, move: { action: 'declare', actor: player, declared: true } });
@@ -66,24 +66,23 @@ test('keeps rapid bots and early catches out of the human UNO window', () => {
   expect(view().counts[next]).toBe(11);
 });
 
-test('a catch after the head start deals one card and a replay cannot penalize twice', () => {
+test('rejects a legacy catch throughout the window and after one automatic penalty', () => {
   const { act, next, player, tick, view } = setup({ humans: true });
   act(player, { type: 'play', id: 'penalty', color: 'green' });
-  expect(() => act(next, { type: 'catch' })).toThrow('declaration_window');
+  expect(() => act(next, { type: 'catch' })).toThrow('nothing_to_catch');
   expect(() => act(next, { type: 'accept' })).toThrow('declaration_window');
-  tick(2_400);
+  tick(1_999, true);
+  expect(() => act(next, { type: 'catch' })).toThrow('nothing_to_catch');
   const version = view().version;
-  const actionId = randomUUID();
-  act(next, { type: 'catch' }, actionId, version);
+  tick(1, true);
   expect(view()).toMatchObject({
     version: version + 1, vulnerable: null, counts: { [player]: 2 },
-    move: { action: 'catch', actionId, actor: next, penalty: 'uno', penaltyTarget: player, draws: [{ player, count: 1 }] },
+    move: { action: 'unoPenalty', actor: player, penalty: 'uno', penaltyTarget: player, draws: [{ player, count: 1 }] },
   });
-  act(next, { type: 'catch' }, actionId, version);
   expect(() => act(next, { type: 'catch' })).toThrow('nothing_to_catch');
-  tick(1_000, true);
+  expect(() => act(player, { type: 'declare' }, randomUUID(), version)).toThrow('stale_state');
+  expect(tick(1_000, true)).toBe(false);
   expect(view().version).toBe(version + 1);
-  expect(view().hand).toHaveLength(2);
   expect(view(next).hand.map(card => card.id)).not.toContain(last.id);
 });
 
@@ -91,8 +90,8 @@ test('expires on time on an all-human table even if a late declaration is proces
   const { act, next, player, tick, advance, view, rooms } = setup({ humans: true });
   expect(rooms.nextUnoActionAt()).toBe(Infinity);
   act(player, { type: 'play', id: 'penalty', color: 'green' });
-  expect(rooms.nextUnoActionAt()).toBe(13_000);
-  tick(2_999, true);
+  expect(rooms.nextUnoActionAt()).toBe(12_000);
+  tick(1_999, true);
   expect(view().hand).toHaveLength(1);
   advance(1);
   expect(() => act(player, { type: 'declare' })).toThrow('declaration_window');
@@ -112,9 +111,9 @@ test('reconnect preserves the active declaration and does not replay the penalty
   const { act, next, player, tick, view, rooms } = setup({ humans: true });
   act(player, { type: 'play', id: 'penalty', color: 'green' });
   rooms.disconnect(player);
-  tick(2_500);
+  tick(1_500);
   rooms.connect(player);
-  expect(view().declarationUntil).toBe(13_000);
+  expect(view().declarationUntil).toBe(12_000);
   expect(view().legal).toContain('declare');
   rooms.disconnect(player);
   rooms.disconnect(next);
@@ -127,11 +126,15 @@ test('reconnect preserves the active declaration and does not replay the penalty
   expect(view().version).toBe(version);
 });
 
-test('declarations attached to a human or bot play do not start a window', () => {
+test('requires a human to declare separately and allows the bot to declare on its play', () => {
   const human = setup();
   human.act(human.player, { type: 'play', id: 'penalty', color: 'green', declare: true });
-  expect(human.view()).toMatchObject({ vulnerable: null, move: { actor: human.player, declared: true } });
-  expect(human.view().declarationUntil).toBeUndefined();
+  expect(human.view()).toMatchObject({ vulnerable: human.player, declarationUntil: 12_000 });
+  expect(human.view().move?.declared).toBeUndefined();
+  const actionId = randomUUID(), version = human.view().version;
+  expect(human.act(human.player, {type:'declare'}, actionId, version)).toBe(true);
+  expect(human.act(human.player, {type:'declare'}, actionId, version)).toBe(false);
+  expect(human.view().hand).toHaveLength(1);
 
   const { tick, view, next, room } = setup();
   const state = room.match!.state as RenkState;
@@ -146,8 +149,8 @@ test('declarations attached to a human or bot play do not start a window', () =>
 test('a short configured turn cannot cut the declaration window short', () => {
   const { act, player, room, tick, view } = setup({ turnMs: 750 });
   act(player, { type: 'play', id: 'penalty', color: 'green' });
-  expect(room.deadline).toBe(13_000);
-  tick(2_999);
+  expect(room.deadline).toBe(12_000);
+  tick(1_999);
   expect(view().penalty).toBe(true);
   act(player, { type: 'declare' });
   expect(view().vulnerable).toBeNull();
@@ -159,12 +162,12 @@ test('a duel reverse keeps the same turn and cannot skip the one-card penalty or
   state.hands[0] = [{ id: 'reverse', color: 'red', kind: 'reverse' }, top];
   state.discards = [{ id: 'opening', color: 'red', kind: 'number', number: 7 }];
   act(player, { type: 'play', id: 'reverse' });
-  expect(view()).toMatchObject({ turn: player, direction: -1, vulnerable: player, declarationUntil: 13_000 });
+  expect(view()).toMatchObject({ turn: player, direction: -1, vulnerable: player, declarationUntil: 12_000 });
   expect(() => act(player, { type: 'play', id: top.id })).toThrow('declaration_window');
-  tick(3_000, true);
+  tick(2_000, true);
   expect(view()).toMatchObject({ turn: player, direction: -1, vulnerable: null, counts: { [player]: 2 } });
   act(player, { type: 'play', id: top.id });
-  expect(view()).toMatchObject({ vulnerable: player, declarationUntil: 16_000 });
+  expect(view()).toMatchObject({ vulnerable: player, declarationUntil: 14_000 });
   act(player, { type: 'declare' });
   expect(view().moves?.filter(move => move.penalty === 'uno')).toHaveLength(1);
 });
@@ -173,9 +176,35 @@ test('an empty stock recycles the old discard for the single private UNO penalty
   const { act, player, next, room, tick, view } = setup({ humans: true });
   (room.match!.state as RenkState).stock = [];
   act(player, { type: 'play', id: 'penalty', color: 'green' });
-  tick(3_000, true);
+  tick(2_000, true);
   expect(view().hand).toEqual([last, top]);
   expect(view().top.id).toBe('penalty');
   expect(view(next).move?.draws).toEqual([{ player, count: 1 }]);
   expect(JSON.stringify(view(next))).not.toContain(top.id);
+});
+
+test.each([0, 7])('an expired UNO window wins the race with a final %s in a duel', rank => {
+  const { act, player, room, advance, tick, view } = setup({humans:true});
+  const state = room.match!.state as RenkState;
+  state.sevenZero = true;
+  state.hands[0] = [{id:'reverse', color:'red', kind:'reverse'}, {id:'last', color:'red', kind:'number', number:rank}];
+  act(player,{type:'play',id:'reverse'});
+  advance(2_000);
+  expect(() => act(player,{type:'play',id:'last'})).toThrow('declaration_window');
+  expect(tick(0,true)).toBe(true);
+  expect(view().hand).toHaveLength(2);
+  expect(view().roundResult).toBeNull();
+});
+
+test('a restored match uses the original absolute UNO deadline', () => {
+  const { act, player, room } = setup({humans:true});
+  act(player,{type:'play',id:'penalty',color:'green'});
+  const store = new Store();
+  store.data.rooms = [structuredClone(room)];
+  const rooms = new GameRooms(store, () => 12_000, undefined, {renk:gameDriver(renk)});
+  const restored = rooms.roomFor(player)!;
+  expect(rooms.nextUnoActionAt()).toBe(12_000);
+  expect(rooms.tick(true)).toBe(true);
+  expect((rooms.view(restored,player).board as RenkView).hand).toHaveLength(2);
+  expect(rooms.tick(true)).toBe(false);
 });

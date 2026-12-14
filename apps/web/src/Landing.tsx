@@ -34,6 +34,7 @@ const categoryByGame = {
 export type PlayMethod = "quick" | "private" | "practice";
 
 export function Landing({
+  scrollTarget,
   friends = [], openFriends,
   play,
   goygoyAvailable,
@@ -48,6 +49,7 @@ export function Landing({
   count,
   profile,
 }: {
+  scrollTarget: string;
   friends?: Friend[];
   openFriends:(friend?:Friend)=>void;
   goygoyAvailable?: boolean;
@@ -64,6 +66,9 @@ export function Landing({
   profile: Profile | null;
 }) {
   const { t, i18n } = useTranslation();
+  useEffect(() => {
+    if (scrollTarget) document.getElementById(scrollTarget)?.scrollIntoView()
+  }, [scrollTarget])
   const gameIds = useAvailableGames()
   const [favorites,setFavorites]=useState<GameId[]>([])
   useEffect(()=>{
