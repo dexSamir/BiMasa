@@ -1,0 +1,314 @@
+import { physical, indicator } from "./src/original/numbers";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Match } from "./engine";
+import { wins } from "./okey";
+import { summary } from "./src/metrics";
+import { games, type Result } from "./src/model";
+import { joker } from "./src/pieces";
+const move = { step: 0, revision: 0, kind: "pick" };
+test("registry and seats", () =>
+  assert.deepEqual(
+    games.map((g) => g.count),
+    [2, 4, 3, 3],
+  ));
+test("Okey deal, privacy, invalid actions, discard and take", () => {
+  const m = new Match(1);
+  assert.equal(
+    new Set([...m.hands.flat(), ...m.deck, m.b.indicator]).size,
+    106,
+  );
+  assert.equal(m.view(1).stock, 48);
+  assert(!("hands" in m.view(1)));
+  assert(!m.act(0, { ...move, kind: "draw" }));
+  assert(!m.act(0, { ...move, kind: "discard", n: m.hands[1][0] }));
+  const n = m.hands[0][0];
+  assert(m.act(0, { ...move, kind: "discard", n }));
+  assert(m.act(1, { ...move, revision: 1, kind: "take" }));
+  assert(m.hands[1].includes(n));
+});
+test("runs, pairs, joker, false joker and illegal wraps", () => {
+  assert.equal(joker(12), 0);
+  const tail = [14, 15, 16, 17, 27, 28, 29, 30, 41, 42, 43];
+  assert(wins([11, 12, 0, ...tail], 50));
+  assert(!wins([12, 0, 1, ...tail], 50));
+  assert(wins([0, 1, 51, ...tail], 50));
+  assert(wins([0, 1, 104, ...tail], 1));
+  assert(!wins([0, 1, 104, ...tail], 50));
+  assert(wins([0, 52, 1, 53, 2, 54, 3, 55, 4, 56, 5, 57, 6, 58], 50));
+});
+test("Okey winning discard", () => {
+  const m = new Match(1);
+  m.tiles!.indicator = indicator(50);
+  m.hands[0] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 51, 43];
+  m.tiles!.hands[0] = m.hands[0].map(physical);
+  assert(m.act(0, { ...move, kind: "finish", n: 43 }));
+  assert(m.finished);
+});
+test("vote anonymity, one vote and no self voting", () => {
+  const m = new Match(2);
+  assert(!m.act(0, { ...move, n: 200 }));
+  for (let i = 0; i < 3; i++) m.auto(i);
+  assert(!m.act(0, { ...move, step: 1, n: m.order.indexOf(0) }));
+  assert(!m.view(0).choices.includes(m.answers[0]));
+  assert(m.act(0, { ...move, step: 1, n: m.order.indexOf(1) }));
+  assert(!m.auto(0));
+  m.advance();
+  assert.equal(m.b.scores[1], 1);
+});
+test("rotating private stories and expiry", () => {
+  const m = new Match(3);
+  for (let i = 0; i < 3; i++) m.act(i, { ...move, n: i });
+  assert.equal(m.view(1).prompt, 0);
+  assert(!m.act(1, { ...move, step: 1, n: 256 }));
+  assert(!m.act(1, { ...move, step: 1, n: 99999 }));
+  assert(m.act(1, { ...move, step: 1, n: 7 }));
+  m.advance();
+  assert.equal(m.view(2).prompt, 7);
+  assert.deepEqual(m.view(2).stories, []);
+  m.advance();
+  assert.deepEqual(m.view(1).stories[0], [0, 7, -1]);
+});
+for (let g = 0; g < 4; g++)
+  test(games[g].name + " complete simulation", () => {
+    for (let j = 0; j < 5; j++) {
+      const m = new Match(g);
+      for (let k = 0; k < 300 && !m.finished; k++)
+        assert(m.auto(g < 2 ? m.b.turn : m.b.done.indexOf(false)));
+      assert(m.finished);
+      assert(!m.act(0, move));
+    }
+  });
+test("participation, draws and insufficient stats", () => {
+  const result = (result: Result["result"], game = 0) => ({
+    game,
+    date: 0,
+    score: "",
+    seconds: 0,
+    result,
+  });
+  assert.equal(summary([]).rate, null);
+  assert.equal(summary([result("Yenilgi")]).rate, 0);
+  const s = summary([
+    result("Galibiyet"),
+    result("Beraberlik"),
+    result("Yenilgi"),
+    result("Tamamlandı", 3),
+  ]);
+  assert.equal(s.rate, 1 / 3);
+  assert.equal(s.count, 4);
+  assert.equal(s.best.name, games[0].name);
+});
+import { cues } from "./src/cues";
+import { blank, type View, chatAllowed } from "./src/model";
+function sample(game: number): View {
+  const players = Array.from({ length: games[game].count }, (_, i) =>
+    String(i),
+  );
+  return {
+    me: { name: "Mavi", id: "0", online: true, bio: 0, avatar: 0 },
+    people: [],
+    quiet: false,
+    hidden: true,
+    tables: [],
+    invites: [],
+    following: [],
+    friends: [],
+    blocked: [],
+    mail: [],
+    sent: [],
+    requests: [],
+    history: [],
+    room: {
+      id: "r",
+      game,
+      mode: "open",
+      host: "0",
+      players,
+      ready: [...players],
+      winner: false,
+      board: { ...blank(), done: players.map(() => false) },
+      messages: [],
+      notice: "",
+      round: 1,
+      seats: players.length,
+      replay: [],
+    },
+  };
+}
+test("room mode and communication preference, independent of roster", () => {
+  for (const g of [0, 1, 2, 3]) {
+    const r = sample(g).room!;
+    r.players[1] = "bot";
+    for (const mode of ["open", "private", "quick", "bot"] as const) {
+      r.mode = mode;
+      r.winner = false;
+      assert.equal(chatAllowed(r, false), mode !== "bot");
+      assert(!chatAllowed(r, true));
+      r.winner = true;
+      assert(chatAllowed(r, false));
+      assert(!chatAllowed(r, true));
+    }
+  }
+});
+test("one cue per state transition, no replay on resync", () => {
+  for (const [game, start] of ["deal", "rack", "prompt", "subject"].entries()) {
+    const a = sample(game),
+      b = structuredClone(a);
+    a.room!.ready.pop();
+    assert.deepEqual(cues(a, b), [start]);
+    assert.deepEqual(cues(undefined, b), []);
+    assert.deepEqual(cues(b, structuredClone(b)), []);
+    const c = structuredClone(b);
+    c.room!.winner = true;
+    c.room!.board.winners = [0];
+    assert.deepEqual(cues(b, c), [["win", "handWin", "win", "story"][game]]);
+    assert.deepEqual(cues(c, structuredClone(c)), []);
+  }
+});
+test("private audio, bot turns, round and drawing progression", () => {
+  for (const [g, key] of ["play", "discard", "submit", "choose"].entries()) {
+    const a = sample(g),
+      b = structuredClone(a);
+    b.room!.board.done[0] = true;
+    b.room!.board.revision = 1;
+    b.room!.board.turn = 1;
+    assert.deepEqual(cues(a, b), [key]);
+    const c = structuredClone(b);
+    c.room!.messages.push({
+      id: "abc",
+      from: "1",
+      index: 0,
+      at: 1,
+      reactions: {},
+    });
+    assert.deepEqual(cues(b, c), ["message"]);
+    assert.deepEqual(cues(c, structuredClone(c)), []);
+    c.quiet = true;
+    assert.deepEqual(cues(b, c), []);
+  }
+  const a = sample(2),
+    b = structuredClone(a);
+  b.room!.board.step = 1;
+  assert.deepEqual(cues(a, b), ["voteOpen"]);
+  const c = structuredClone(b);
+  c.room!.board.step = 2;
+  c.room!.board.votes = [2, 1, 0];
+  assert.deepEqual(cues(b, c), ["roundWin"]);
+  const d = sample(3),
+    e = structuredClone(d);
+  e.room!.board.step = 1;
+  assert.deepEqual(cues(d, e), ["canvas"]);
+});
+
+test("Goygoy quick hand preserves six cards in order and draws exactly one", () => {
+  const m = new Match(2),
+    first = [...m.hands[0]];
+  assert.equal(first.length, 7);
+  assert.equal(new Set([...m.deck, ...m.hands.flat()]).size, 27);
+  assert(m.act(0, { ...move, n: first[3] }));
+  m.auto(1);
+  m.auto(2);
+  const next = m.deck[0];
+  for (let j = 0; j < 2; j++) for (let i = 0; i < 3; i++) assert(m.auto(i));
+  assert.deepEqual(m.hands[0], [...first.filter((n) => n !== first[3]), next]);
+  assert.equal(m.b.step, 3);
+});
+test("Goygoy empty timeouts skip voting and finish with no winner", () => {
+  const m = new Match(2);
+  for (let i = 0; i < 6; i++) m.advance();
+  assert(m.finished);
+  assert.deepEqual(m.b.winners, []);
+});
+test("Okey claim and finish validation are authoritative", () => {
+  const m = new Match(1);
+  assert(!m.act(0, { ...move, kind: "finish", n: 200 }));
+  const who = m.tiles!.indicatorEligible[0];
+  if (who) {
+    assert(m.act(+who, { ...move, kind: "indicator" }));
+    assert(!m.act(+who, { ...move, kind: "indicator", revision: 1 }));
+  }
+  assert(!m.act(1, { ...move, kind: "discard", n: m.hands[1][0] }));
+});
+test("only approved drawing colors and outlines survive the chain", () => {
+  const m = new Match(3);
+  for (let i = 0; i < 3; i++) m.act(i, { ...move, n: i });
+  assert(!m.act(1, { ...move, step: 1, n: 6 * 6 * 256 + 1 }));
+  assert(m.act(1, { ...move, step: 1, n: 6 * 256 + 255 }));
+  m.advance();
+  assert.equal(m.view(2).prompt, 6 * 256 + 255);
+  assert(m.auto(2));
+  assert.equal(m.chains[0][2], 0);
+});
+
+import { cleanText, limit } from "./src/messages";
+test("single-line Unicode messages reject invalid or invisible content", () => {
+  assert.equal(cleanText("  salam ✨  "), "salam ✨");
+  assert.equal(cleanText("🙂".repeat(limit))?.length, 480);
+  for (const x of [
+    "",
+    "  ",
+    "\u200b",
+    1,
+    {},
+    null,
+    "\u202ex",
+    "hi\nthere",
+    "🙂".repeat(limit + 1),
+  ])
+    assert.equal(cleanText(x), undefined);
+});
+test("turn deadlines and timeout actions, no stale ring after end", () => {
+  for (const g of [0, 1, 2, 3]) {
+    const m = new Match(g);
+    assert(m.b.deadline > Date.now() && m.b.duration > 0);
+    if (g < 2) {
+      assert.equal(m.b.duration, 45000);
+      m.b.deadline = 1;
+      m.advance();
+      if (g === 1) assert.equal(m.b.turn, 1);
+      else assert.equal(m.b.revision, 1);
+      assert(m.b.deadline > Date.now());
+      if (g === 1) {
+        m.advance();
+        assert.equal(m.hands[1].length, 15);
+        m.advance();
+        assert.equal(m.b.turn, 2);
+      }
+    }
+    m.end([]);
+    assert.equal(m.b.deadline, 0);
+  }
+});
+
+test("Okey public movement journal rejects stale moves and conceals draws", () => {
+  const m = new Match(1);
+  for (let k = 0; k < 12; k++) {
+    const i = k % 4;
+    if (k) {
+      const draw = {
+        ...move,
+        kind: k === 1 ? "take" : "draw",
+        revision: m.b.revision,
+      };
+      assert(m.act(i, draw));
+      assert(!m.act(i, draw));
+      if (k > 1)
+        assert.deepEqual(m.view((i + 1) % 4).movements!.at(-1), {
+          actor: i,
+          revision: m.b.revision,
+          kind: "draw",
+        });
+    }
+    const discard = {
+      ...move,
+      kind: "discard",
+      n: m.hands[i][0],
+      revision: m.b.revision,
+    };
+    assert(m.act(i, discard));
+    assert(!m.act(i, discard));
+    assert.equal(m.view((i + 1) % 4).tops[i], discard.n);
+  }
+  assert.equal(m.b.movements!.length, 8);
+});

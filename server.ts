@@ -1,0 +1,1138 @@
+import { summary } from "./src/metrics";
+import { cleanText, limit, emoji, type Payload } from "./src/messages";
+import { createServer } from "node:http";
+import { topics, puzzleIndex, type Living } from "./src/living";
+import { existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { extname } from "node:path";
+import { Server, type Socket } from "socket.io";
+import {
+  games,
+  chatAllowed,
+  bios,
+  names,
+  phrases,
+  blank,
+  type Person,
+  type Room,
+  type Social,
+  type View,
+  type Table,
+} from "./src/model";
+import { configFor, specFor, type Config } from "./src/modes";
+import { Match } from "./engine";
+const port =
+  process.env.FAMILY_QA === "1"
+    ? process.env.BM_TEST_FILE
+      ? 4291
+      : 4287
+    : 4292;
+const host = "127.0.0.1:" + port;
+const app = createServer(async (req, res) => {
+  const path = req.url === "/" ? "/index.html" : req.url || "";
+  if (
+    req.headers.host !== host ||
+    !/^\/(theme\.js|index\.html|assets\/[\w.-]+)$/.test(path)
+  ) {
+    res.writeHead(404).end();
+    return;
+  }
+  const types: Record<string, string> = {
+    ".js": "text/javascript",
+    ".css": "text/css",
+    ".html": "text/html",
+    ".woff2": "font/woff2",
+  };
+  try {
+    const file = await readFile("dist31" + path);
+    res
+      .writeHead(200, {
+        "Content-Type": types[extname(path)],
+        "Content-Security-Policy":
+          "default-src 'self'; connect-src 'self' ws://" +
+          host +
+          "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
+        "Cache-Control": path.startsWith("/assets/")
+          ? "max-age=31536000, immutable"
+          : "no-store",
+      })
+      .end(file);
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+const io = new Server(app, {
+  serveClient: false,
+  maxHttpBufferSize: 2048,
+  allowRequest: (req, cb) =>
+    cb(
+      null,
+      req.headers.host === host && req.headers.origin === "http://" + host,
+    ),
+});
+type Player = {
+  info: Person;
+  data: Social;
+  socket?: Socket;
+  room?: Room;
+  last: number;
+  space?: Space;
+  proposed?: number;
+  prompted?: number;
+};
+const users = new Map<string, Player>(),
+  sessions = new Map<string, string>(),
+  rooms = new Set<Room>(),
+  invites = new Map<Room, Set<string>>();
+const puzzles = [
+  {
+    clues: [
+      "Hareket edince iz bırakmam.",
+      "Güneşle boyum değişir.",
+      "Işığı kesince ortaya çıkarım.",
+    ],
+    options: ["Rüzgâr", "Gölge", "Yankı"],
+    answer: 1,
+  },
+  {
+    clues: [
+      "Bir yolculuktan doğarım.",
+      "Duyduğumu sana geri veririm.",
+      "Dağlarda sesim daha belirgindir.",
+    ],
+    options: ["Yankı", "Pusula", "Dalga"],
+    answer: 0,
+  },
+  {
+    clues: [
+      "Gece de çalışırım.",
+      "Dönsem bile yönümü bulurum.",
+      "İğnem kuzeyi gösterir.",
+    ],
+    options: ["Saat", "Teleskop", "Pusula"],
+    answer: 2,
+  },
+  {
+    clues: [
+      "Birden çok rengim var.",
+      "Beni görebilmek için arkana güneşi al.",
+      "Yağmurun ardından gökyüzünde bir yay çizerim.",
+    ],
+    options: ["Gökkuşağı", "Uçurtma", "Kutup ışığı"],
+    answer: 0,
+  },
+];
+type Space = {
+  id: string;
+  name: string;
+  owner: string;
+  members: string[];
+  pending: string[];
+  duo?: boolean;
+  when?: number;
+  messages: Room["messages"];
+  memory: number[];
+  results: string[];
+  topic?: {
+    puzzle?: {
+      number: number;
+      shown: number;
+      misses: number[];
+      solved: boolean;
+    };
+    index: number;
+    votes: Record<string, number>;
+    id: string;
+  };
+  proposal?: {
+    id: string;
+    by: string;
+    game: number;
+    config: Config;
+    expires: number;
+    ready: string[];
+  };
+  activity?: Room;
+};
+const spaces = new Map<string, Space>();
+const digest = (s: string) => createHash("sha256").update(s).digest("hex");
+const qa = process.env.FAMILY_QA === "1";
+const file = qa ? process.env.BM_TEST_FILE : ".family31.json";
+if (file && existsSync(file)) {
+  const state = JSON.parse(readFileSync(file, "utf8"));
+  if (state.version !== 3) throw Error("Family storage version");
+  if (state.until > Date.now()) {
+    for (const p of state.users) users.set(p.info.id, p);
+    for (const [k, v] of state.keys) sessions.set(k, v);
+    for (const s of state.spaces) spaces.set(s.id, s);
+  }
+}
+function save() {
+  if (!file) return;
+  const snapshot = {
+    version: 3,
+    until: Date.now() + 7 * 86400000,
+    keys: [...sessions],
+    users: [...users.values()].map(({ info, data }) => ({
+      info: { ...info, online: false },
+      data: { ...data, mail: [], history: data.history.slice(0, 50) },
+      last: 0,
+    })),
+    spaces: [...spaces.values()].map(
+      ({ activity, proposal, topic, messages, ...s }) => ({
+        ...s,
+        messages: [],
+      }),
+    ),
+  };
+  writeFileSync(file + ".tmp", JSON.stringify(snapshot), { mode: 0o600 });
+  renameSync(file + ".tmp", file);
+}
+const present = (s: Space) =>
+  s.members.filter((i) => user(i).space === s && user(i).info.online);
+const eligible = (s: Space, i: string) =>
+  s.pending.includes(i) &&
+  user(i).data.friends.includes(s.owner) &&
+  s.members.every((j) => allowed(i, j));
+function describe(s: Space, i: string) {
+  const g = s.activity?.game ?? s.proposal?.game;
+  const invited = !s.members.includes(i);
+  return {
+    id: s.id,
+    name: s.name,
+    duo: s.duo,
+    partner: s.duo && i === s.owner ? s.pending[0] : undefined,
+    when: s.when,
+    subject:
+      !user(i).data.quiet && s.topic ? topics[s.topic.index][0] : undefined,
+    names: invited
+      ? [user(s.owner).info.name]
+      : s.members.map((j) => user(j).info.name),
+    invited,
+    members: invited ? [s.owner] : s.members,
+    present: invited ? [] : present(s),
+    status: invited
+      ? "Davet"
+      : g === undefined
+        ? "Sohbet"
+        : games[g].name + (s.proposal ? " önerisi" : ""),
+  };
+}
+function projection(s: Space, p: Player): Living {
+  const i = p.info.id,
+    t = s.topic,
+    a = s.activity,
+    q = s.proposal;
+  const puzzle = t?.puzzle,
+    entry = puzzle && puzzles[puzzle.number];
+  return {
+    ...describe(s, i),
+    pending: s.owner === i ? s.pending : [],
+    owner: s.owner,
+    memory: s.memory,
+    results: s.results,
+    messages: p.data.quiet ? [] : s.messages,
+    topic:
+      t && !p.data.quiet
+        ? {
+            id: t.id,
+            puzzle:
+              puzzle && entry
+                ? {
+                    clues: entry.clues.slice(0, puzzle.shown),
+                    options: entry.options,
+                    misses: puzzle.misses,
+                    solved: puzzle.solved
+                      ? entry.options[entry.answer]
+                      : undefined,
+                  }
+                : undefined,
+            index: t.index,
+            mine: t.votes[i],
+            counts: [0, 1].map(
+              (n) => Object.values(t.votes).filter((v) => v === n).length,
+            ),
+          }
+        : undefined,
+    proposal: q && { ...q, ready: q.ready.length, mine: q.ready.includes(i) },
+    playing: a && {
+      names: a.players.map((j) => user(j).info.name),
+      round: matches.get(a)?.b.roundNumber ?? a.round,
+    },
+  };
+}
+function refresh(s: Space) {
+  for (const i of s.members) if (user(i).space === s) sync(user(i));
+}
+function finish(s: Space, result: string) {
+  const a = s.activity!;
+  s.results = [games[a.game].name + " · " + result, ...s.results].slice(0, 5);
+  for (const i of a.players) user(i).room = undefined;
+  rooms.delete(a);
+  invites.delete(a);
+  s.activity = undefined;
+  save();
+  broadcast();
+}
+function withdraw(p: Player) {
+  const s = p.space;
+  if (!s) return;
+  const q = s.proposal;
+  if (q?.by === p.info.id) s.proposal = undefined;
+  else if (q) q.ready = q.ready.filter((i) => i !== p.info.id);
+}
+function removeMember(s: Space, i: string) {
+  const p = user(i);
+  if (p.space === s) {
+    leave(p);
+    withdraw(p);
+    p.space = undefined;
+  }
+  s.members = s.members.filter((j) => j !== i);
+  if (s.topic) delete s.topic.votes[i];
+  s.results = [];
+  s.messages = s.messages.filter((m) => m.from !== i);
+  for (const m of s.messages) delete m.reactions[i];
+  if (s.duo) {
+    for (const j of s.members)
+      if (user(j).space === s) user(j).space = undefined;
+    spaces.delete(s.id);
+  } else if (!s.members.length) spaces.delete(s.id);
+  else if (s.owner === i) {
+    s.owner = s.members[0];
+    s.pending = [];
+  }
+}
+function doublyLinked(i: string, j: string) {
+  return (
+    user(i).data.friends.includes(j) &&
+    user(j).data.friends.includes(i) &&
+    allowed(i, j)
+  );
+}
+function social(p: Player, cmd: string, x: any, y: any, z: any) {
+  const i = p.info.id,
+    s = p.space,
+    now = Date.now();
+  if (!s) {
+    if (p.room) return false;
+    if (cmd === "meet") {
+      if (!doublyLinked(i, x) || p.data.quiet || user(x).data.quiet)
+        return false;
+      const incoming = [...spaces.values()].find(
+        (t) => t.duo && t.owner === x && eligible(t, i),
+      );
+      if (incoming) {
+        incoming.pending = [];
+        incoming.members.push(i);
+        p.space = incoming;
+        save();
+        broadcast();
+        return true;
+      }
+      const pair = [...spaces.values()].find(
+        (t) =>
+          t.duo &&
+          t.members.includes(i) &&
+          (t.members.includes(x) || t.pending.includes(x)),
+      );
+      if (pair) {
+        p.space = pair;
+        broadcast();
+        return true;
+      }
+      if (!valid(y, topics.length - 1)) return false;
+      z = { guest: x, index: y };
+      x =
+        p.info.name.split(" ")[0] +
+        " ve " +
+        user(z.guest).info.name.split(" ")[0];
+      y = null;
+    } else if (cmd === "openTopic") {
+      if (!valid(x, topics.length - 1) || p.data.quiet) return false;
+      z = { index: x };
+      x = [
+        "Keşif masası",
+        "Tasarım masası",
+        "Hikâye masası",
+        "İcat masası",
+        "Kitap masası",
+      ][x];
+      y = null;
+    } else z = undefined;
+    if (cmd === "create" || cmd === "meet" || cmd === "openTopic") {
+      const name = cleanText(x);
+      if (
+        !name ||
+        name.length > 36 ||
+        [...spaces.values()].filter((t) => t.owner === i).length >= 10
+      )
+        return false;
+      if (
+        y != null &&
+        (!Number.isSafeInteger(y) || y <= now || y > now + 365 * 86400000)
+      )
+        return false;
+      const t: Space = {
+        id: randomUUID(),
+        name,
+        when: y,
+        owner: i,
+        members: [i],
+        pending: z?.guest ? [z.guest] : [],
+        duo: !!z?.guest,
+        topic: z ? { index: z.index, id: randomUUID(), votes: {} } : undefined,
+        messages: [],
+        results: [],
+        memory: [],
+      };
+      spaces.set(t.id, t);
+      p.space = t;
+    } else {
+      const t = spaces.get(x);
+      if (!t) return false;
+      if (cmd === "ignore" && t.pending.includes(i)) {
+        t.pending = t.pending.filter((j) => j !== i);
+        if (t.duo && cmd === "ignore") removeMember(t, t.owner);
+      } else if (cmd === "enter") {
+        if (!t.members.includes(i)) {
+          if (!eligible(t, i) || t.members.length >= 6) return false;
+          t.pending = t.pending.filter((j) => j !== i);
+          t.members.push(i);
+          if (t.members.length === 6) t.pending = [];
+        }
+        p.space = t;
+      } else return false;
+    }
+  } else {
+    if (x !== s.id) return false;
+    const q = s.proposal;
+    if (cmd === "back") {
+      leave(p);
+      withdraw(p);
+      p.space = undefined;
+    } else if (cmd === "forget") removeMember(s, i);
+    else if (cmd === "delete" && s.owner === i) {
+      for (const j of [...s.members]) removeMember(s, j);
+    } else if (
+      cmd === "offer" &&
+      !s.duo &&
+      s.owner === i &&
+      p.data.friends.includes(y) &&
+      !s.members.includes(y) &&
+      s.members.length < 6 &&
+      !s.pending.includes(y) &&
+      s.members.every((j) => allowed(j, y))
+    )
+      s.pending.push(y);
+    else if (
+      cmd === "suggest" &&
+      !q &&
+      !s.activity &&
+      valid(y, games.length) &&
+      now - (p.proposed ?? 0) >= 5000
+    ) {
+      const config = configFor(y, z);
+      if (!config || config.count > (s.duo ? 2 : 6)) return false;
+      p.proposed = now;
+      const id = randomUUID();
+      s.proposal = {
+        id,
+        by: i,
+        game: y,
+        config,
+        expires: now + 90000,
+        ready: [],
+      };
+      setTimeout(() => {
+        if (s.proposal?.id === id) {
+          s.proposal = undefined;
+          for (const j of present(s))
+            user(j).socket?.emit("notice", "Önerinin süresi doldu.");
+          broadcast();
+        }
+      }, 90000).unref();
+    } else if (q && q.id === y && now < q.expires) {
+      if (cmd === "cancel" && q.by === i) s.proposal = undefined;
+      else if (cmd === "pass") q.ready = q.ready.filter((j) => j !== i);
+      else if (cmd === "yes" && !q.ready.includes(i)) {
+        q.ready.push(i);
+        if (q.ready.length === q.config.count) {
+          const [first, ...rest] = q.ready;
+          start(user(first), q.game, "private", q.config);
+          const a = (s.activity = user(first).room!);
+          for (const j of rest) join(user(j), a);
+          a.ready = [...q.ready];
+          s.proposal = undefined;
+          const m = new Match(a.game, a.config);
+          matches.set(a, m);
+          setTimeout(() => tick(a, m), 500).unref();
+        }
+      } else return false;
+    } else if (
+      !p.data.quiet &&
+      cmd === "topic" &&
+      valid(y, topics.length) &&
+      now - (p.prompted ?? 0) > 2000
+    ) {
+      p.prompted = now;
+      s.topic = {
+        id: randomUUID(),
+        index: y,
+        votes: {},
+        puzzle:
+          y === puzzleIndex
+            ? {
+                number: Math.floor(Math.random() * puzzles.length),
+                shown: 1,
+                misses: [],
+                solved: false,
+              }
+            : undefined,
+      };
+    } else if (!p.data.quiet && s.topic && s.topic.id === y) {
+      const t = s.topic;
+      const puzzle = t.puzzle;
+      if (
+        puzzle &&
+        !puzzle.solved &&
+        cmd === "hint" &&
+        z === puzzle.shown &&
+        z < 3
+      )
+        puzzle.shown++;
+      else if (
+        puzzle &&
+        !puzzle.solved &&
+        cmd === "guess" &&
+        valid(z, 3) &&
+        !puzzle.misses.includes(z)
+      ) {
+        if (puzzles[puzzle.number].answer === z) puzzle.solved = true;
+        else {
+          puzzle.misses.push(z);
+          puzzle.shown = Math.min(3, puzzle.shown + 1);
+        }
+      } else if (cmd === "vote" && valid(z, topics[t.index].length - 1))
+        t.votes[i] = z;
+      else if (cmd === "pin" && !puzzle && !s.memory.includes(t.index))
+        s.memory.push(t.index);
+      else if (cmd === "close") s.topic = undefined;
+      else return false;
+    } else if (cmd === "unpin" && s.memory.includes(y))
+      s.memory = s.memory.filter((n) => n !== y);
+    else return false;
+  }
+  if (s && ["vote", "guess", "hint", "pass"].includes(cmd)) {
+    refresh(s);
+    return true;
+  }
+  if (!["topic", "close", "suggest", "cancel", "yes"].includes(cmd)) save();
+  broadcast();
+  return true;
+}
+
+const bot: Person = {
+  id: "bot",
+  name: "Pati · Bot",
+  online: true,
+  bio: 0,
+  avatar: 3,
+};
+const bots = [
+  bot,
+  { ...bot, id: "bot2", name: "Boncuk · Bot", avatar: 1 },
+  { ...bot, id: "bot3", name: "Fıstık · Bot", avatar: 2 },
+  ...["Ada", "Deniz", "Mavi", "Limon", "Pati", "Nane"].map((name, i) => ({
+    ...bot,
+    name: name + " · Bot",
+    avatar: (i + 3) % 5,
+    id: "bot" + (i + 4),
+  })),
+];
+const robot = (id: string) => bots.some((b) => b.id === id);
+const matches = new WeakMap<Room, Match>();
+const capacity = (r: Room) => r.config?.count ?? games[r.game].count;
+const full = (r: Room) => r.players.length === capacity(r);
+const connected = (r: Room) =>
+  r.players.every((id) => robot(id) || user(id).info.online);
+const reports: { by: string; target: string; at: number }[] = [];
+const user = (id: string) => users.get(id)!;
+function allowed(a: string, b: string) {
+  return !user(a).data.blocked.includes(b) && !user(b).data.blocked.includes(a);
+}
+function visible(a: string, b: string) {
+  const p = user(b);
+  return (
+    a === b ||
+    (allowed(a, b) &&
+      (!p.data.hidden ||
+        (p.room?.mode === "open" && !full(p.room) && p.room.host === b) ||
+        p.data.friends.includes(a) ||
+        user(a).space?.members.includes(b) ||
+        p.room?.players.includes(a) ||
+        user(a).data.requests.includes(b)))
+  );
+}
+function table({ game, host, mode, id, players, teams, config }: Room): Table {
+  return { game, host, mode, id, teams, config, seats: players.length };
+}
+function available(r: Room, id: string) {
+  return (
+    !full(r) &&
+    !r.players.includes(id) &&
+    connected(r) &&
+    r.players.every((x) => allowed(id, x)) &&
+    (r.mode === "open" || invites.get(r)?.has(id))
+  );
+}
+function publicStats(history: Social["history"]) {
+  const { count, rate, favorite } = summary(history);
+  return { count, rate, favorite: favorite?.name };
+}
+function sync(p: Player) {
+  if (!p.socket) return;
+  const me = p.info,
+    id = me.id;
+  const people = [...users.values()]
+    .filter((q) => visible(id, q.info.id))
+    .map((q) => ({
+      ...q.info,
+      discoverable: !q.data.hidden,
+      stats:
+        p.room?.players.includes(q.info.id) &&
+        (!q.data.hidden || q.data.friends.includes(id) || id === q.info.id)
+          ? publicStats(q.data.history)
+          : undefined,
+      game:
+        q.data.friends.includes(id) && q.room?.mode === "open"
+          ? q.room.game
+          : undefined,
+    }));
+  const open = [...rooms].filter((r) => available(r, id));
+  const view: View = {
+    ...p.data,
+    protocol: 31,
+    spaces: [...spaces.values()]
+      .filter((s) => s.members.includes(id) || eligible(s, id))
+      .map((s) => describe(s, id)),
+    live: p.space && projection(p.space, p),
+    mail: p.data.quiet ? [] : p.data.mail,
+    me,
+    people,
+    sent: people
+      .filter((q) => user(q.id).data.requests.includes(id))
+      .map((q) => q.id),
+    room: p.room && {
+      ...p.room,
+      messages: p.data.quiet ? [] : p.room.messages,
+      board: matches.get(p.room)?.view(p.room.players.indexOf(id)) ?? blank(),
+    },
+    tables: open.filter((r) => r.mode === "open").map(table),
+    invites: open.filter((r) => invites.get(r)?.has(id)).map(table),
+  };
+  if (p.room)
+    view.people.push(...bots.filter((b) => p.room!.players.includes(b.id)));
+  p.socket.emit("view", view);
+}
+function broadcast() {
+  for (const p of users.values()) sync(p);
+}
+function local(r: Room) {
+  for (const id of r.players) if (!robot(id)) sync(user(id));
+}
+function leave(p: Player, disconnected = false) {
+  const r = p.room;
+  if (!r) return;
+  if (p.space?.activity === r)
+    return finish(p.space, r.winner ? "Tamamlandı" : "Etkinlik sona erdi");
+  for (const id of r.players)
+    if (!robot(id)) {
+      const q = user(id);
+      q.room = undefined;
+      if (q !== p)
+        q.socket?.emit(
+          "notice",
+          r.winner
+            ? "Diğer oyuncu ayrıldı."
+            : r.ready.length === capacity(r)
+              ? disconnected
+                ? "Bağlantı sona erdi. Maç sayılmadı."
+                : "Oyuncu ayrıldı. Maç sayılmadı."
+              : "Eşleşme iptal edildi.",
+        );
+    }
+  rooms.delete(r);
+  invites.delete(r);
+}
+function join(p: Player, r: Room) {
+  r.players.push(p.info.id);
+  p.room = r;
+  invites.get(r)?.delete(p.info.id);
+  if (full(r)) invites.delete(r);
+  r.notice = "";
+}
+function start(p: Player, game: number, mode: Table["mode"], config: Config) {
+  const host = p.info.id;
+  const match = [...rooms].find(
+    (r) =>
+      mode === "quick" &&
+      r.mode === "quick" &&
+      r.game === game &&
+      JSON.stringify(r.config) === JSON.stringify(config) &&
+      !full(r) &&
+      connected(r) &&
+      r.players.every((x) => allowed(host, x)),
+  );
+  if (match) {
+    join(p, match);
+    return;
+  }
+  const r: Room = {
+    board: blank(),
+    winner: false,
+    seats: 1,
+    config,
+    teams: specFor(config).teams,
+    game,
+    mode,
+    host,
+    id: randomUUID(),
+    players: [host],
+    messages: [],
+    ready: [],
+    notice: "",
+    round: 1,
+    replay: [],
+  };
+  if (mode === "bot") {
+    for (const b of bots.slice(0, capacity(r) - 1)) {
+      r.players.push(b.id);
+      r.ready.push(b.id);
+    }
+  }
+  rooms.add(r);
+  p.room = r;
+  invites.set(r, new Set());
+}
+function update(r: Room, m: Match) {
+  if (m.finished && !r.winner) {
+    r.winner = true;
+    const date = Date.now(),
+      { winners, scores, revision } = m.b;
+    r.players.forEach((id, i) => {
+      if (robot(id)) return;
+      user(id).data.history.unshift({
+        game: r.game,
+        date,
+        seconds: Math.round((date - m.started) / 1000),
+        score:
+          r.config?.id === "chain"
+            ? m.chains.filter((c) => !c.includes(-1)).length + " hikâye"
+            : r.game === 1
+              ? scores[i] + " puan · " + m.b.roundNumber + " el"
+              : scores[i] + (r.game === 2 ? " oy" : " puan"),
+        result:
+          r.config?.id === "chain"
+            ? "Tamamlandı"
+            : !winners.length
+              ? "Beraberlik"
+              : winners.includes(i)
+                ? "Galibiyet"
+                : "Yenilgi",
+      });
+    });
+    const space = user(r.host).space;
+    if (space?.activity === r) {
+      const result =
+        r.config?.id === "chain"
+          ? "Hikâye tamamlandı"
+          : winners.length
+            ? "Kazanan · " +
+              winners.map((n) => user(r.players[n]).info.name).join(", ")
+            : "Beraberlik";
+      setTimeout(
+        () => {
+          if (space.activity === r) finish(space, result);
+        },
+        r.game === 3 ? 12000 : 4000,
+      ).unref();
+    }
+  }
+  local(r);
+  const table = user(r.host).space;
+  if (table?.activity === r)
+    for (const i of present(table)) if (!r.players.includes(i)) sync(user(i));
+}
+function tick(r: Room, m: Match) {
+  if (!rooms.has(r) || matches.get(r) !== m || m.finished) return;
+  const b = m.b;
+  if (b.deadline && Date.now() >= b.deadline) {
+    m.advance();
+    update(r, m);
+  } else if (!b.between && r.players.some(robot) && connected(r)) {
+    const seat =
+      r.game < 2
+        ? b.turn
+        : b.done.findIndex((done, i) => robot(r.players[i]) && !done);
+    if (seat >= 0 && robot(r.players[seat]) && m.auto(seat)) update(r, m);
+  }
+  if (!m.finished)
+    setTimeout(() => tick(r, m), r.game === 0 ? 1000 : 500).unref();
+}
+function unlink(a: string, b: string) {
+  for (const [id, target] of [
+    [a, b],
+    [b, a],
+  ]) {
+    const p = user(id),
+      d = p.data;
+    d.friends = d.friends.filter((x) => x !== target);
+    d.requests = d.requests.filter((x) => x !== target);
+    d.mail = d.mail.filter((x) => x.from !== target && x.to !== target);
+    if (p.room) invites.get(p.room)?.delete(target);
+    for (const s of spaces.values())
+      if (
+        s.duo &&
+        s.members.includes(id) &&
+        (s.members.includes(target) || s.pending.includes(target))
+      )
+        removeMember(s, id);
+      else if (s.owner === id)
+        s.pending = s.pending.filter((j) => j !== target);
+  }
+}
+const valid = (n: unknown, len: number): n is number =>
+  typeof n === "number" && Number.isInteger(n) && n >= 0 && n < len;
+io.on("connection", (socket) => {
+  const key = socket.handshake.auth.key;
+  let p = user(sessions.get(typeof key === "string" ? digest(key) : "") ?? "");
+  if (!p || p.socket) {
+    const id = randomUUID(),
+      token = randomUUID();
+    p = {
+      info: {
+        id,
+        name: names[users.size % 8] + " " + (users.size + 1),
+        avatar: users.size % 5,
+        bio: 0,
+        online: true,
+      },
+      data: {
+        friends: [],
+        following: [],
+        requests: [],
+        blocked: [],
+        history: [],
+        hidden: true,
+        quiet: false,
+        mail: [],
+      },
+      last: 0,
+    };
+    users.set(id, p);
+    sessions.set(digest(token), id);
+    save();
+    socket.emit("key", token);
+  }
+  p.info.online = true;
+  p.socket = socket;
+  broadcast();
+  const { info, data: d } = p,
+    id = info.id;
+  const fail = () => socket.emit("notice", "Bu işlem şu anda yapılamıyor.");
+  function message(x: Payload) {
+    if (!x || typeof x !== "object" || d.quiet || p.socket !== socket)
+      return false;
+    const r = p.space ?? p.room,
+      now = Date.now();
+    const peer = x.to && users.get(x.to);
+    if (peer) {
+      if (
+        x.room !== undefined ||
+        !d.friends.includes(peer.info.id) ||
+        !peer.data.friends.includes(id) ||
+        peer.data.quiet ||
+        !allowed(id, peer.info.id)
+      )
+        return false;
+    } else if (
+      x.to !== undefined ||
+      !r ||
+      r.id !== x.room ||
+      !("members" in r
+        ? r.members.includes(id)
+        : r.players.includes(id) && chatAllowed(r, d.quiet))
+    )
+      return false;
+    const history = peer
+      ? d.mail.filter((m) => m.from === x.to || m.to === x.to)
+      : r!.messages;
+    const ref = (key: string) =>
+      history.find(
+        (m) => m.id === key && (!peer || peer.data.mail.includes(m)),
+      );
+    if (x.icon !== undefined && !emoji.includes(x.icon)) return false;
+    const text = cleanText(x.text);
+    if (
+      x.text !== undefined &&
+      (!text ||
+        x.react !== undefined ||
+        x.index !== undefined ||
+        [...text].length + (x.icon ? 1 + [...x.icon].length : 0) > limit)
+    )
+      return false;
+    if (x.react !== undefined) {
+      const m = ref(x.react);
+      if (
+        !m ||
+        x.reply !== undefined ||
+        x.index !== undefined ||
+        m.reactions[id] === x.icon ||
+        now - lastReaction < 250
+      )
+        return false;
+      if (x.icon) m.reactions[id] = x.icon;
+      else delete m.reactions[id];
+      lastReaction = now;
+    } else {
+      const index = x.index ?? -1;
+      if (
+        now - p.last <= 600 ||
+        !(valid(index, phrases.length) || (index === -1 && (x.icon || text))) ||
+        (x.reply !== undefined && !ref(x.reply))
+      )
+        return false;
+      const m = {
+        id: randomUUID(),
+        from: id,
+        to: x.to,
+        index,
+        text,
+        at: now,
+        icon: x.icon,
+        reply: x.reply,
+        reactions: {},
+      };
+      p.last = now;
+      if (peer)
+        for (const u of [peer, p])
+          u.data.mail = [m, ...u.data.mail].slice(0, 80);
+      else r!.messages = [...history, m].slice(-80);
+    }
+    if (peer) {
+      sync(peer);
+      sync(p);
+    } else if (p.space) refresh(p.space);
+    else local(p.room!);
+    return true;
+  }
+  let lastReaction = 0;
+  socket.on("message23", (x, ack) => {
+    if (typeof ack === "function") ack(message(x));
+  });
+  let recent: number[] = [];
+  socket.on("living", (cmd, x, y, z) => {
+    const now = Date.now();
+    recent = recent.filter((t) => now - t < 2000);
+    if (recent.length >= 16) return fail();
+    recent.push(now);
+    if (p.socket !== socket || !social(p, cmd, x, y, z)) fail();
+  });
+  socket.on("action", (cmd, x, y, z, ack) => {
+    const r = p.room;
+    if (
+      p.space &&
+      ["start", "join", "again", "ready", "fill", "invite"].includes(cmd)
+    )
+      return fail();
+    if (cmd === "chat" || cmd === "mail") {
+      if (
+        !message(
+          cmd === "chat" ? { room: r?.id, index: x } : { to: x, index: y },
+        )
+      )
+        fail();
+      return;
+    }
+    if (cmd === "leave") {
+      leave(p);
+    } else if (
+      cmd === "edit" &&
+      valid(x, 8) &&
+      valid(y, 5) &&
+      valid(z, bios.length)
+    ) {
+      info.name = names[x] + " " + info.name.split(" ")[1];
+      info.avatar = y;
+      info.bio = z;
+    } else if (cmd === "hidden") {
+      d.hidden = !d.hidden;
+      if (d.hidden) {
+        for (const q of users.values()) {
+          q.data.requests = q.data.requests.filter((a) => a !== id);
+          if (!d.friends.includes(q.info.id))
+            q.data.following = q.data.following.filter((a) => a !== id);
+        }
+      }
+    } else if (cmd === "quiet") {
+      d.quiet = !d.quiet;
+      save();
+      sync(p);
+      return;
+    } else if (
+      cmd === "start" &&
+      valid(x, games.length) &&
+      ["bot", "open", "private", "quick"].includes(y) &&
+      (!r || r.players.length === 1)
+    ) {
+      const config = configFor(x, z);
+      if (!config || (y === "bot" && !specFor(config).bots)) return fail();
+      leave(p);
+      start(p, x, y, config);
+    } else if (
+      cmd === "fill" &&
+      r &&
+      r.config &&
+      specFor(r.config).bots &&
+      r.host === id &&
+      !full(r) &&
+      r.id === x &&
+      connected(r)
+    ) {
+      for (const b of bots.slice(0, capacity(r) - r.players.length)) {
+        r.players.push(b.id);
+        r.ready.push(b.id);
+      }
+      invites.delete(r);
+    } else if (cmd === "join" && !r) {
+      const t = [...rooms].find((t) => t.id === x && available(t, id));
+      if (!t) return fail();
+      join(p, t);
+    } else if (cmd === "decline") {
+      const t = [...rooms].find((t) => t.id === x);
+      if (t && invites.get(t)?.delete(id)) t.notice = "Davet reddedildi.";
+      else return fail();
+    } else if (cmd === "unblock") {
+      d.blocked = d.blocked.filter((a) => a !== x);
+    } else if (users.has(x) && x !== id && visible(id, x)) {
+      const q = user(x);
+      if (
+        cmd === "follow" &&
+        (!q.data.hidden || d.friends.includes(x) || d.following.includes(x))
+      )
+        d.following = d.following.includes(x)
+          ? d.following.filter((a) => a !== x)
+          : [...d.following, x];
+      else if (
+        cmd === "request" &&
+        !q.data.hidden &&
+        !d.friends.includes(x) &&
+        !d.requests.includes(x) &&
+        !q.data.requests.includes(id)
+      )
+        q.data.requests.push(id);
+      else if (cmd === "accept" && d.requests.includes(x)) {
+        unlink(id, x);
+        d.friends.push(x);
+        q.data.friends.push(id);
+      } else if (cmd === "remove") unlink(id, x);
+      else if (cmd === "block" || cmd === "report") {
+        if (cmd === "report") {
+          reports.push({ by: id, target: x, at: Date.now() });
+          socket.emit(
+            "notice",
+            "Yerel bildirim kaydedildi ve oyuncu engellendi.",
+          );
+        }
+        unlink(id, x);
+        d.following = d.following.filter((a) => a !== x);
+        q.data.following = q.data.following.filter((a) => a !== id);
+        d.blocked.push(x);
+        for (const s of spaces.values())
+          if (s.members.includes(id) && s.members.includes(x))
+            removeMember(s, s.owner === id ? x : id);
+        if (p.room?.players.includes(x)) leave(p);
+      } else if (
+        cmd === "invite" &&
+        r &&
+        !full(r) &&
+        r.host === id &&
+        ["private", "open"].includes(r.mode) &&
+        d.friends.includes(x) &&
+        q.info.online
+      ) {
+        invites.get(r)!.add(x);
+        r.notice = "Davet gönderildi.";
+      } else return fail();
+    } else if (r && full(r)) {
+      if (!connected(r)) return fail();
+      else if (cmd === "ready" && !r.ready.includes(id)) {
+        r.ready.push(id);
+        if (r.ready.length === capacity(r)) {
+          // Reproducible shuffle only in the isolated motion regression process.
+          let seed = 5;
+          const deterministic =
+            qa && process.env.OKEY_MOTION === "1" && r.game === 1;
+          const m = new Match(
+            r.game,
+            r.config,
+            deterministic
+              ? (n) => {
+                  if (r.round === 2) return n - 1; // Seven pairs replay fixture
+                  seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+                  return Math.floor((seed / 4294967296) * n);
+                }
+              : undefined,
+          );
+          matches.set(r, m);
+          setTimeout(() => tick(r, m), r.game === 0 ? 1000 : 500).unref();
+        }
+      } else if (cmd === "again" && r.winner) {
+        if (!r.replay.includes(id)) r.replay.push(id);
+        if (r.players.every((a) => robot(a) || r.replay.includes(a))) {
+          matches.delete(r);
+          r.winner = false;
+          r.round++;
+          r.ready = r.players.filter(robot);
+          r.replay = [];
+          r.board = blank();
+        }
+      } else if (cmd === "move" && r.id === y && r.round === z) {
+        const m = matches.get(r);
+        if (
+          !m ||
+          (m.b.deadline && Date.now() >= m.b.deadline) ||
+          !m.act(r.players.indexOf(id), x)
+        ) {
+          if (typeof ack === "function") ack(false);
+          return fail();
+        }
+        if (typeof ack === "function") ack(true);
+        update(r, m);
+        return;
+      } else return fail();
+      local(r);
+      return;
+    } else return fail();
+    save();
+    broadcast();
+  });
+  socket.on("disconnect", () => {
+    withdraw(p);
+    p.socket = undefined;
+    p.info.online = false;
+    broadcast();
+    const since = Date.now();
+    p.last = since;
+    setTimeout(() => {
+      if (!p.socket && p.last === since) {
+        leave(p, true);
+        p.space = undefined;
+        broadcast();
+      }
+    }, 60000).unref();
+  });
+});
+app.listen(port, "127.0.0.1", () => console.log("http://" + host));

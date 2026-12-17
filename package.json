@@ -1,0 +1,34 @@
+{
+  "name": "bimasa-family",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npm run build && npm start",
+    "start": "tsx server.ts",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --import tsx --test rules.check.ts migration.check.ts",
+    "qa": "node qa.mjs"
+  },
+  "dependencies": {
+    "@dnd-kit/core": "6.3.1",
+    "@fontsource-variable/manrope": "5.3.0",
+    "framer-motion": "14.14.0",
+    "lucide-react": "0.552.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "socket.io": "4.8.4",
+    "socket.io-client": "4.8.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@types/node": "22.20.7",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "playwright": "1.65.1",
+    "prettier": "^3.10.3",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vite": "6.4.6"
+  }
+}

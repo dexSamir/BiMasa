@@ -1,0 +1,187 @@
+export const games = [
+  {
+    name: "UNO",
+    count: 2,
+    time: "2–4 dk",
+    rule: "Yedi kartla başla. Renk, aynı sayı veya aynı eylem eşleşir. Jokerle renk seç. +4 yalnızca elinde aktif renk yoksa serbest. Çektiğin kartı oyna ya da pas geç. Son iki kartından birini oynarken UNO de. Yakalanırsan iki kart çekersin. Elini ilk bitiren eli kazanır.",
+  },
+  {
+    name: "Okey",
+    count: 4,
+    time: "5–15 dk",
+    rule: "14 taşı aynı renkte ardışık veya farklı renklerde eşit sayılı en az üçlü gruplara ayır. Yedi çift de geçerli. Göstergeyi izleyen taş joker, sahte okey onun sabit değeri. Bir taş çek, birini at. İlk oyuncu doğrudan atar. Kazanmak için son taşı seçip Eli bitir düğmesine bas.",
+  },
+  {
+    name: "Goygoy",
+    count: 3,
+    time: "2–4 dk",
+    rule: "Duruma en komik tepkiyi seç. Başkasının kartına oy ver veya pas geç. Her oy 1 puan. Son tur sonunda en yüksek puanı alanlar kazanır.",
+  },
+  {
+    name: "Çizgi Zinciri",
+    count: 3,
+    time: "1–3 dk",
+    rule: "Bir konu seç. Yanındaki oyuncunun konusunu çizgilerle anlat. Sonraki çizimi tahmin et. Zincirde tüm hikâyeleri birlikte izle. Puanlı oyunda doğru tahminlerle hedefe ulaş.",
+  },
+];
+export const phrases = [
+  "Selam! 👋",
+  "İyi oyunlar!",
+  "Harika hamle!",
+  "👏",
+  "Çok eğlendim!",
+  "Bir tur daha?",
+  "Teşekkürler!",
+  "Görüşürüz!",
+];
+export const names = [
+  "Bulut",
+  "Kiraz",
+  "Mercan",
+  "Mavi",
+  "Yıldız",
+  "Fındık",
+  "Güneş",
+  "Çimen",
+];
+export const bios = [
+  "Yeni oyunlar keşfediyorum.",
+  "Kısa bir oyun için buradayım.",
+  "Birlikte oynamayı seviyorum.",
+  "Strateji oyunları favorim.",
+];
+export type Person = {
+  id: string;
+  name: string;
+  avatar: number;
+  bio: number;
+  online: boolean;
+  discoverable?: boolean;
+  game?: number;
+  stats?: { count: number; rate: number | null; favorite?: string };
+};
+export type Result = {
+  game: number;
+  date: number;
+  seconds: number;
+  score: string;
+  result: "Galibiyet" | "Beraberlik" | "Yenilgi" | "Tamamlandı";
+};
+export type Table = {
+  id: string;
+  game: number;
+  host: string;
+  seats: number;
+  teams?: boolean;
+  config?: import("./modes").Config;
+  mode: "quick" | "open" | "private" | "bot";
+};
+export type TileMovement = { revision: number; actor: number } & (
+  { kind: "draw" } | { kind: "take" | "discard" | "finish"; tile: number }
+);
+export type Board = {
+  turn: number;
+  hand: number[];
+  counts: number[];
+  stock: number;
+  tops: number[];
+  color: number;
+  indicator: number;
+  movements?: TileMovement[];
+  claim?: boolean;
+  scores: number[];
+  step: number;
+  deadline: number;
+  duration: number;
+  direction: number;
+  uno?: import("./original/shared").RenkView;
+  okey?: import("./original/core").OkeyView;
+  scoring?: import("./original/shared").CizgiScoreView;
+  roundNumber?: number;
+  between?: boolean;
+  roundWinners?: number[];
+  done: boolean[];
+  choices: number[];
+  prompt: number;
+  stories: number[][];
+  votes: number[];
+  winners: number[];
+  revision: number;
+  last: string;
+};
+export const blank = (): Board => ({
+  turn: 0,
+  hand: [],
+  counts: [],
+  stock: 0,
+  tops: [],
+  color: 0,
+  indicator: 0,
+  scores: [],
+  step: 0,
+  deadline: 0,
+  duration: 0,
+  direction: 1,
+  done: [],
+  choices: [],
+  prompt: -1,
+  stories: [],
+  votes: [],
+  winners: [],
+  revision: 0,
+  last: "",
+});
+export type Move = {
+  kind: string;
+  card?: import("./original/shared").CardAction;
+  n?: number;
+  color?: number;
+  revision: number;
+  step: number;
+};
+export type Message = {
+  id: string;
+  from: string;
+  index: number;
+  text?: string;
+  at: number;
+  to?: string;
+  reply?: string;
+  icon?: string;
+  reactions: Record<string, string>;
+};
+export type Room = Table & {
+  board: Board;
+  winner: boolean;
+  players: string[];
+  ready: string[];
+  messages: Message[];
+  notice: string;
+  round: number;
+  replay: string[];
+};
+export type Social = {
+  following: string[];
+  friends: string[];
+  requests: string[];
+  blocked: string[];
+  hidden: boolean;
+  quiet: boolean;
+  history: Result[];
+  mail: Message[];
+};
+export type View = Social & {
+  spaces?: import("./living").Summary[];
+  live?: import("./living").Living;
+  protocol?: number;
+  me: Person;
+  people: Person[];
+  sent: string[];
+  tables: Table[];
+  invites: Table[];
+  room?: Room;
+};
+
+export function chatAllowed(r: Room, quiet: boolean) {
+  return !quiet && (r.mode !== "bot" || r.winner);
+}

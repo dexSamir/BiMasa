@@ -1,0 +1,623 @@
+import {
+  initialRack,
+  openRackSlot,
+  moveRackTile,
+  arrangeRack,
+  reconcileRack,
+  type Rack,
+} from "./original/rack";
+import { physical, indicator } from "./original/numbers";
+import { jokerFace, publicTile } from "./original/tiles";
+import { useMemo, useLayoutEffect, useRef } from "react";
+import { sound } from "./audio";
+import { m } from "framer-motion";
+import { useState } from "react";
+import { face, joker, wild } from "./pieces";
+import type { Props } from "./Arena";
+import { Tile, tileName } from "./Tile";
+import { OkeyResult } from "./OkeyResult";
+export default function Tiles({ r, i, names, move, seats }: Props) {
+  const history = useRef<HTMLDialogElement>(null);
+
+  const b = r.board,
+    ind = b.indicator,
+    mine = !b.between && b.turn === i,
+    draw = b.hand.length === 14,
+    prev = (i + 3) % 4;
+  const storage =
+    "rack:" + r.id + ":" + r.round + ":" + i + ":" + b.roundNumber;
+  const handKey = b.hand.join(",");
+  const j = useMemo(() => jokerFace(indicator(ind)), [ind]);
+  const hand = useMemo(
+    () => b.hand.map((n) => publicTile(physical(n), j)),
+    [handKey, j],
+  );
+  const [order, reorder] = useState<Rack>(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(storage) || "null");
+      if (Array.isArray(saved) && saved.length === 32)
+        return reconcileRack(saved, hand);
+    } catch {}
+    return initialRack(hand, j);
+  });
+  const rackRef = useRef<HTMLDivElement>(null);
+  const destination = useRef<
+    { at: number; layout: Rack; revision: number } | undefined
+  >(undefined);
+  const slots = useMemo(() => {
+    const pending = destination.current;
+    if (pending && hand.length === 15 && b.revision === pending.revision + 1)
+      return reconcileRack(pending.layout, hand, pending.at);
+    return reconcileRack(order, hand);
+  }, [order, hand]);
+  const origins = useRef<Map<string, DOMRect> | null>(null);
+  const focusMoved = useRef<string | null>(null);
+  function readTiles() {
+    return Array.from(
+      rackRef.current?.querySelectorAll<HTMLElement>("[data-tile]") ?? [],
+    );
+  }
+  // Adapt the original OkeyBoard position animation without bringing in room or drag providers.
+  useLayoutEffect(() => {
+    const nodes = readTiles();
+    if (focusMoved.current)
+      nodes
+        .find((node) => node.dataset.tile === focusMoved.current)
+        ?.focus({ preventScroll: true });
+    focusMoved.current = null;
+    const locations = origins.current;
+    origins.current = null;
+    if (!locations || matchMedia("(prefers-reduced-motion: reduce)").matches)
+      return;
+    const motions = nodes.flatMap((node) => {
+      const before = locations.get(node.dataset.tile!);
+      if (!before) return [];
+      const after = (node.firstElementChild ?? node).getBoundingClientRect(),
+        x = before.x - after.x + (before.width - after.width) / 2,
+        y = before.y - after.y + (before.height - after.height) / 2,
+        scale = before.width / after.width;
+      return Math.abs(x) + Math.abs(y) > 2 || Math.abs(scale - 1) > 0.01
+        ? [
+            node.animate(
+              [
+                {
+                  transform:
+                    "translate(" + x + "px," + y + "px) scale(" + scale + ")",
+                },
+                { transform: "none" },
+              ],
+              { duration: 150, easing: "ease-out" },
+            ),
+          ]
+        : [];
+    });
+    return () => motions.forEach((m) => m.cancel());
+  }, [slots]);
+  function receive(
+    kind: "draw" | "take",
+    at = slots.lastIndexOf(null),
+    side: "before" | "after" = "before",
+  ) {
+    if (!mine || !draw || (kind === "take" && b.tops[prev] < 0)) return;
+    const layout = openRackSlot(slots, at, side);
+    if (!layout) return;
+    destination.current = { at, layout, revision: b.revision };
+    set(-1);
+    move(kind);
+  }
+  function source(kind: "draw" | "take") {
+    return {
+      draggable: false,
+      "data-source": kind,
+      onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) =>
+        startDrag(e, -1, kind),
+      onPointerMove: preview,
+      onPointerCancel: cancelPointer,
+      onLostPointerCapture: cancelPointer,
+      onPointerUp: release,
+      onClick: (e: React.MouseEvent) => {
+        if (e.detail === 0) receive(kind);
+      },
+    };
+  }
+  useLayoutEffect(() => {
+    if (slots.some((v, k) => order[k] !== v)) {
+      destination.current = undefined;
+      reorder(slots);
+    }
+    try {
+      sessionStorage.setItem(storage, JSON.stringify(slots));
+    } catch {}
+  }, [slots, order]);
+  const [selected, set] = useState(-1),
+    [arrange, mode] = useState(false),
+    [large, zoom] = useState(false);
+  const touch = useRef<{
+    tile: number;
+    kind?: "draw" | "take";
+    ghost?: HTMLElement;
+    rev: number;
+    pointer: number;
+    x: number;
+    y: number;
+    moving: boolean;
+    target: number;
+    side?: "before" | "after";
+  } | null>(null);
+  const suppress = useRef(false);
+  const [undo, setUndo] = useState<{ slots: Rack; hand: string } | null>(null);
+  function updateRack(next: Rack, animate = true) {
+    origins.current = !animate
+      ? null
+      : new Map(
+          readTiles().map((node) => [
+            node.dataset.tile!,
+            (node.firstElementChild ?? node).getBoundingClientRect(),
+          ]),
+        );
+    setUndo({ slots, hand: handKey });
+    reorder(next);
+    set(-1);
+  }
+  function place(
+    n: number,
+    to: number,
+    side?: "before" | "after",
+    focus = false,
+  ) {
+    if (!b.hand.includes(n)) return false;
+    const next = moveRackTile(slots, String(n), to, side);
+    if (next !== slots) {
+      if (focus) focusMoved.current = String(n);
+      sound("swap");
+      updateRack(next, !touch.current?.moving);
+    }
+    set(-1);
+    return next !== slots;
+  }
+  // Keep hit areas still. Only the faces move until the pointer is released.
+  function clearDrag(committed = false) {
+    const drag = touch.current;
+    if (!drag) return;
+    drag.ghost?.remove();
+    document.querySelector("[data-aim]")?.removeAttribute("data-aim");
+    touch.current = null;
+    const rack = rackRef.current;
+    if (!rack) return;
+    rack.classList.remove("moving");
+    for (const node of readTiles()) {
+      if (
+        drag.moving &&
+        !committed &&
+        node.hasAttribute("data-lift") &&
+        !matchMedia("(prefers-reduced-motion: reduce)").matches
+      ) {
+        const face = node.firstElementChild!;
+        face.animate(
+          [
+            { transform: getComputedStyle(face).transform },
+            { transform: "none" },
+          ],
+          { duration: 165, easing: "ease-out" },
+        );
+      }
+      node.removeAttribute("data-lift");
+      node.style.removeProperty("--shift");
+    }
+    rack.querySelector("[data-hit]")?.removeAttribute("data-hit");
+  }
+  useLayoutEffect(() => {
+    const cancel = () => {
+      suppress.current = true;
+      clearDrag();
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") cancel();
+    };
+    window.addEventListener("blur", cancel);
+    window.addEventListener("keydown", escape);
+    return () => {
+      window.removeEventListener("blur", cancel);
+      window.removeEventListener("keydown", escape);
+      cancel();
+    };
+  }, [b.revision]);
+  function cancelPointer(e: React.PointerEvent) {
+    if (touch.current?.pointer === e.pointerId) {
+      suppress.current = true;
+      clearDrag();
+    }
+  }
+  function startDrag(
+    e: React.PointerEvent<HTMLButtonElement>,
+    tile: number,
+    kind?: "draw" | "take",
+  ) {
+    if (!e.isPrimary || e.button !== 0 || touch.current) return;
+    suppress.current = false;
+    touch.current = {
+      tile,
+      kind,
+      pointer: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      moving: false,
+      target: -1,
+      rev: b.revision,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function release(e: React.PointerEvent<HTMLButtonElement>) {
+    preview(e);
+    const d = touch.current;
+    if (!d || d.pointer !== e.pointerId) return;
+    if (!d.moving || d.rev !== b.revision) {
+      clearDrag();
+      return;
+    }
+    suppress.current = true;
+    const drop = document
+      .elementFromPoint(e.clientX, e.clientY)
+      ?.closest('[data-drop="0"]');
+    if (d.kind) {
+      clearDrag();
+      if (d.target >= 0) receive(d.kind, d.target, d.side);
+    } else if (drop && mine && !draw && !arrange && b.hand.includes(d.tile)) {
+      clearDrag();
+      move("discard", d.tile);
+      set(-1);
+    } else clearDrag(d.target >= 0 && place(d.tile, d.target, d.side));
+  }
+  function preview(e: React.PointerEvent<HTMLButtonElement>) {
+    const d = touch.current;
+    if (!d || e.pointerId !== d.pointer) return;
+    const x = e.clientX - d.x,
+      y = e.clientY - d.y;
+    if (!d.moving && Math.hypot(x, y) < 5) return;
+    if (!d.moving) {
+      sound("tile");
+      d.moving = true;
+      rackRef.current!.classList.add("moving");
+      if (!d.kind) e.currentTarget.dataset.lift = "";
+      const ghost = e.currentTarget.firstElementChild!.cloneNode(
+        true,
+      ) as HTMLElement;
+      ghost.classList.add("flying31");
+      ghost.setAttribute("aria-hidden", "true");
+      e.currentTarget.closest(".game")!.append(ghost);
+      d.ghost = ghost;
+    }
+    const bounds = d.ghost!.offsetParent?.getBoundingClientRect();
+    d.ghost!.style.transform =
+      "translate(" +
+      (e.clientX - (bounds?.left ?? 0)) +
+      "px," +
+      (e.clientY - (bounds?.top ?? 0)) +
+      "px) translate(-50%,-65%)";
+    const aim =
+      !d.kind &&
+      mine &&
+      !draw &&
+      !arrange &&
+      document
+        .elementFromPoint(e.clientX, e.clientY)
+        ?.closest('[data-drop="0"]');
+    document.querySelector("[data-aim]")?.removeAttribute("data-aim");
+    if (aim) aim.setAttribute("data-aim", "");
+    const rack = rackRef.current!;
+    const hit = document
+      .elementFromPoint(e.clientX, e.clientY)
+      ?.closest<HTMLElement>("[data-slot]");
+    const k = hit && rack.contains(hit) ? Number(hit.dataset.slot) : -1;
+    const rect = hit?.getBoundingClientRect();
+    const tolerance = Math.min(4, (rect?.width ?? 0) * 0.2);
+    const previous = rack.children[d.target]?.getBoundingClientRect();
+    if (
+      e.type !== "pointerup" &&
+      previous &&
+      k !== d.target &&
+      e.clientX >= previous.left - tolerance &&
+      e.clientX <= previous.right + tolerance &&
+      e.clientY >= previous.top &&
+      e.clientY <= previous.bottom
+    )
+      return;
+    const offset = rect ? e.clientX - rect.left - rect.width / 2 : 0;
+    const side =
+      d.target === k && Math.abs(offset) < tolerance && d.side
+        ? d.side
+        : offset < 0
+          ? "before"
+          : "after";
+    if (d.target === k && side === d.side) return;
+    if (k >= 0 && k !== d.target && slots[k] !== null && d.target >= 0)
+      sound("tile");
+    d.target = k;
+    d.side = side;
+    const next = d.kind
+      ? (openRackSlot(slots, k, side) ?? slots)
+      : moveRackTile(slots, String(d.tile), k, side);
+    rack.querySelector("[data-hit]")?.removeAttribute("data-hit");
+    if (hit && (next !== slots || (d.kind && slots[k] === null)))
+      hit.dataset.hit = "";
+    for (const node of readTiles()) {
+      if (node === e.currentTarget) continue;
+      const to = next.indexOf(node.dataset.tile!);
+      const shift = to - Number(node.dataset.slot);
+      node.style.setProperty(
+        "--shift",
+        shift ? "translateX(" + shift * 100 + "%)" : "none",
+      );
+    }
+  }
+  if (r.winner || b.between)
+    return <OkeyResult board={b} names={names} me={i} />;
+  return (
+    <>
+      <h2 aria-live="polite">
+        {!mine
+          ? names[b.turn] + " oynuyor"
+          : draw
+            ? "Taş çek veya soldan al"
+            : "Bir taş seç ve at"}
+      </h2>
+      <div className="felt tileTable">
+        {seats}
+        <div className="okey-center">
+          <div className="piles">
+            <div>
+              <Tile n={ind} ind={ind} />
+              Gösterge
+            </div>
+            <div>
+              <button
+                className="pileAction"
+                {...source("draw")}
+                aria-label={`Çek · ${b.stock}`}
+                disabled={!mine || !draw}
+              >
+                <span className="tile stockTile">{b.stock}</span>
+              </button>
+              Deste
+            </div>
+            <div className="finish31">
+              <button
+                className="pileAction"
+                aria-label="Eli bitir"
+                disabled={
+                  !mine || draw || arrange || !b.hand.includes(selected)
+                }
+                onClick={() => move("finish", selected)}
+              >
+                <span className="tile emptyTile">↘</span>
+              </button>
+              Bitiş
+            </div>
+          </div>
+        </div>
+        <div className="drops">
+          {b.tops.map((n, k) => (
+            <span
+              key={k}
+              data-active={
+                (mine &&
+                  !arrange &&
+                  (k === i ? !draw : k === prev && draw && n >= 0)) ||
+                undefined
+              }
+              data-drop={(k - i + 4) % 4}
+              title={names[k]}
+            >
+              {k === prev || k === i ? (
+                <button
+                  className="pileAction"
+                  {...(k === prev ? source("take") : {})}
+                  aria-label={k === prev ? "Soldan al" : "Taşı at"}
+                  disabled={
+                    !mine ||
+                    (k === prev
+                      ? !draw || n < 0
+                      : draw || arrange || !b.hand.includes(selected))
+                  }
+                  {...(k === i
+                    ? {
+                        onClick: () => {
+                          move("discard", selected);
+                          set(-1);
+                        },
+                      }
+                    : {})}
+                >
+                  <Tile n={n} ind={ind} />
+                </button>
+              ) : (
+                <Tile n={n} ind={ind} />
+              )}
+              {k === i ? <b>At →</b> : k === prev ? <b>← Al</b> : null}
+            </span>
+          ))}
+        </div>
+      </div>
+      <dialog ref={history} className="pileHistory" aria-label="Atılan taşlar">
+        {[i, prev].map((k) => (
+          <section key={k}>
+            <h3>{names[k]}</h3>
+            <div className="flex">
+              {b.okey?.discards[k].map((tile) => (
+                <Tile n={Number(tile.id)} key={tile.id} ind={ind} />
+              ))}
+              {!b.okey?.discards[k].length && "Henüz taş yok"}
+            </div>
+          </section>
+        ))}
+        <button onClick={() => history.current?.close()}>Kapat</button>
+      </dialog>
+      <div className="rackLine">
+        <details
+          className="rackOptions"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.currentTarget.open = false;
+              e.currentTarget.querySelector("summary")?.focus();
+            }
+          }}
+        >
+          <summary>
+            Istaka · {b.hand.length} <span>⌄</span>
+          </summary>
+          <div
+            className="flex tileTools"
+            onClick={(e) => {
+              if ((e.target as HTMLElement).closest("button")) {
+                const menu = e.currentTarget.closest("details")!;
+                menu.open = false;
+                if (!e.detail) menu.querySelector("summary")?.focus();
+              }
+            }}
+          >
+            <button onClick={() => history.current?.showModal()}>
+              Atılan taşlar
+            </button>
+            {b.claim && (
+              <button onClick={() => move("indicator")}>Göstergeyi aç</button>
+            )}
+
+            <button
+              data-sound="sort"
+              onClick={() => updateRack(initialRack(hand, j))}
+            >
+              Otomatik
+            </button>
+            {(["Renk", "Sayı", "Seri", "Çift"] as const).map((text, k) => (
+              <button
+                key={text}
+                data-sound="sort"
+                onClick={() => {
+                  set(-1);
+                  updateRack(
+                    k < 2
+                      ? reconcileRack(
+                          [],
+                          [...hand].sort((a, c) => {
+                            const x = face(+a.id, ind),
+                              y = face(+c.id, ind);
+                            return k ? (x % 13) - (y % 13) : x - y;
+                          }),
+                        )
+                      : arrangeRack(hand, j, k === 2 ? "sets" : "pairs"),
+                  );
+                }}
+              >
+                {text}
+              </button>
+            ))}
+            <button
+              disabled={!undo || undo.hand !== handKey}
+              onClick={() => {
+                if (undo) {
+                  reorder(undo.slots);
+                  setUndo(null);
+                  set(-1);
+                }
+              }}
+            >
+              Geri al
+            </button>
+            <button aria-pressed={large} onClick={() => zoom(!large)}>
+              {large ? "Küçült" : "Büyüt"}
+            </button>
+            <button
+              aria-pressed={arrange}
+              onClick={() => {
+                mode(!arrange);
+                set(-1);
+              }}
+            >
+              {arrange ? "Bitir" : "Düzenle"}
+            </button>
+          </div>
+        </details>
+        <small>
+          {mine
+            ? draw
+              ? "Deste veya soldaki taşı istakana sürükle"
+              : "Atmak için sağa sürükle"
+            : "Taşlarını düzenleyebilirsin"}
+        </small>
+        {arrange && <button onClick={() => mode(false)}>Düzeni kapat</button>}
+      </div>
+      {arrange && (
+        <small>Taşı seç ve yeni yerine dokun. Dolu sırada taşlar kayar.</small>
+      )}
+      <div
+        ref={rackRef}
+        className={"rack slots " + (large ? "large" : "")}
+        aria-label="Istaka"
+        role="group"
+        tabIndex={0}
+      >
+        {slots.map((id, k) => {
+          const t = id === null ? -1 : Number(id);
+          return (
+            <m.button
+              key={id ?? "slot" + k}
+
+              data-slot={k}
+              data-tile={id ?? undefined}
+              className={id === null ? "gapSlot" : ""}
+              aria-label={id === null ? "Boş yer " + (k + 1) : tileName(t, ind)}
+              aria-pressed={t >= 0 && t === selected}
+              draggable={false}
+              data-sound={
+                arrange || t < 0 ? undefined : wild(t, ind) ? "joker" : "tile"
+              }
+              onKeyDown={(e) => {
+                const delta = (
+                  {
+                    ArrowUp: -16,
+                    ArrowDown: 16,
+                    ArrowLeft: -1,
+                    ArrowRight: 1,
+                  } as Record<string, number>
+                )[e.key];
+                if (!delta || t < 0) return;
+                e.preventDefault();
+                if (
+                  Math.abs(delta) === 1 &&
+                  Math.floor((k + delta) / 16) !== Math.floor(k / 16)
+                )
+                  return;
+                place(t, k + delta, delta < 0 ? "before" : "after", true);
+              }}
+              onPointerDown={(e) => {
+                suppress.current = false;
+                if (t >= 0) startDrag(e, t);
+              }}
+              onPointerMove={preview}
+              onPointerCancel={cancelPointer}
+              onLostPointerCapture={cancelPointer}
+              onPointerUp={release}
+              onClick={(e) => {
+                if (suppress.current && e.detail) {
+                  suppress.current = false;
+                  return;
+                }
+                if (selected >= 0 && (arrange || t < 0)) place(selected, k);
+                else set(selected === t ? -1 : t);
+              }}
+              style={{
+                touchAction: t >= 0 ? "none" : "auto",
+              }}
+            >
+              {t >= 0 && <Tile n={t} ind={ind} />}
+            </m.button>
+          );
+        })}
+      </div>
+      <small>
+        ★ Sahte okey · Okey {tileName(joker(ind), ind)} ·{" "}
+        {b.last || "Taşları sürükleyerek düzenle"}
+      </small>
+    </>
+  );
+}
