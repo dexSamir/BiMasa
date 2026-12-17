@@ -2146,3 +2146,64 @@
   background: var(--soft);
   color: var(--blue);
 }
+
+.game.g1 .okey-center .piles > div {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  gap: 10px;
+}
+.game.g1 .okey-center .piles > div:first-child .tile {
+  outline: 2px solid #ffda79;
+  outline-offset: 2px;
+}
+.indicatorLabel {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: #ffe7a6;
+}
+.game.g1 .okey-center .stockTile {
+  box-shadow:
+    0 3px #93acdf,
+    0 5px white,
+    0 7px #849fd7,
+    0 9px #f6faff,
+    0 11px #40598e;
+  transform: translateY(-5px);
+}
+.game.g1 .goal {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 63px;
+  border-radius: 10px;
+  border: 2px dashed #b2c8fe;
+  color: #dce7ff;
+  background: #11276066;
+}
+.game.g1 .finish31[data-ready="true"] .goal {
+  color: #afffe1;
+  border-color: #93f3cc;
+  background: #13605c90;
+}
+.game.g1 .finish31[data-aim] .goal {
+  background: #96ffda;
+  color: #103844;
+  outline: 3px solid white;
+}
+.game.g1 .finish31 button:disabled {
+  opacity: 1;
+}
+@media (max-width: 620px) {
+  .game.g1 .goal {
+    width: 32px;
+    height: 45px;
+  }
+  .game.g1 .okey-center .piles {
+    gap: 6px;
+  }
+  .indicatorLabel svg {
+    display: none;
+  }
+}

@@ -9,7 +9,7 @@ try {
   p.setDefaultTimeout(10000);
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
-  await p.goto("http://127.0.0.1:4287");
+  await p.goto("http://127.0.0.1:4292");
   await p.locator(".theme select").selectOption("dark");
   await p.getByRole("button", { name: "Etkinlikler", exact: true }).click();
   await p.locator(".cover").nth(1).click();
@@ -88,8 +88,7 @@ try {
   await p.getByRole("button", { name: "Sohbeti kapat" }).click();
   await p.getByRole("button", { name: "Tekrar oyna" }).click();
   await p.getByRole("button", { name: "Hazırım" }).click();
-  await p.locator('[data-tile="52"]').click();
-  await p.getByRole("button", { name: "Eli bitir" }).click();
+  await p.locator('[data-tile="52"]').dragTo(p.locator("[data-finish]"));
   await p.getByText("Kazandın!", { exact: true }).waitFor();
   assert.equal(await p.locator(".melds section").count(), 7);
   assert.deepEqual(
@@ -98,6 +97,23 @@ try {
   );
   await p.waitForTimeout(400);
   await snap("okey-pairs");
+  await p.setViewportSize({ width: 1440, height: 950 });
+  await p.getByRole("button", { name: "Tekrar oyna" }).click();
+  await p.getByRole("button", { name: "Hazırım" }).click();
+  await p.locator('[data-tile="34"]').waitFor();
+  await p.waitForTimeout(500);
+  await snap("pictured-hand");
+  await p.locator('[data-tile="92"]').dragTo(p.locator("[data-finish]"));
+  await p
+    .getByText(/El bitmedi/)
+    .first()
+    .waitFor();
+  await p.locator('[data-tile="34"]').dragTo(p.locator("[data-finish]"));
+  await p.getByText("Kazandın!", { exact: true }).waitFor();
+  assert.equal(await p.locator(".melds .tile").count(), 14);
+  await p.waitForTimeout(500);
+  assert.equal(await p.locator(".toast").count(), 0);
+  await snap("pictured-win");
   assert.deepEqual(errors, []);
   console.log("Result groups", await p.locator(".melds section").count());
 } finally {

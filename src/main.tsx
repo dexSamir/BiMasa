@@ -139,6 +139,13 @@ function App() {
           down(true);
           return;
         }
+        if (
+          previous?.room?.id !== v.room?.id ||
+          previous?.room?.board?.step !== v.room?.board?.step ||
+          previous?.room?.board?.revision !== v.room?.board?.revision ||
+          previous?.room?.winner !== v.room?.winner
+        )
+          say("");
         cues(previous, v).forEach((key, i) => sound(key, i * 0.13));
         previous = v;
         down(false);
@@ -940,6 +947,20 @@ function App() {
             </svg>
             BiMasa
           </button>
+          <span
+            className="presence"
+            aria-label="Yerel ortamda çevrimiçi kişiler"
+            title="Yerel ortam · Botlar hariç"
+          >
+            {offline ? (
+              "Bağlantı yok"
+            ) : (
+              <>
+                <i />
+                {v.onlineCount} <span>kişi </span>çevrimiçi
+              </>
+            )}
+          </span>
           {!room && !v.live ? (
             <>
               <nav>

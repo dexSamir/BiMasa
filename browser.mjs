@@ -12,7 +12,7 @@ import { chromium } from "playwright";
 import { AxeBuilder } from "@axe-core/playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch();
-const url = "http://127.0.0.1:4287",
+const url = "http://127.0.0.1:4292",
   errors = [];
 const btn = (p, name) =>
   p.getByRole("button", { name, exact: typeof name === "string" });
@@ -90,13 +90,7 @@ async function shot(p, name, audit = false) {
     await p.waitForTimeout(170);
     await capture(p, {
       path:
-        "test-results/screenshots/" +
-        width +
-        "-" +
-        theme +
-        "-" +
-        name +
-        ".png",
+        "test-results/screenshots/" + width + "-" + theme + "-" + name + ".png",
       fullPage: true,
     });
     if (audit && process.env.FAST !== "1") {
@@ -226,7 +220,10 @@ try {
   async function say(p, t) {
     await click(p, "Hazır mesaj seç");
     await click(p, t);
-    await click(p, "Gönder");
+    await p
+      .locator(".talk")
+      .getByRole("button", { name: "Gönder", exact: true })
+      .click();
   }
   await say(b, /Selam/);
   await wait(a, "Selam! 👋");
@@ -274,7 +271,7 @@ try {
   await press("touchStart");
   await b.waitForTimeout(600);
   await press("touchEnd");
-  await b.locator(".icons button").first().click();
+  await b.locator(".reactionBar button").first().click();
   await a.locator(".counts button").waitFor();
   await click(b, "Yanıtla");
   await say(b, /İyi oyunlar/);
@@ -324,13 +321,28 @@ try {
     await click(pp, "Yanıttan vazgeç");
     await pp.locator(".bubble").first().click({ button: "right" });
   }
+  for (const p of [a, b]) {
+    const bar = p.locator(".reactionBar");
+    await bar.waitFor();
+    assert.equal(await bar.count(), 1);
+    const rect = await bar.boundingBox(),
+      bubble = await p.locator(".bubble").first().boundingBox();
+    assert(rect.x >= 0 && rect.x + rect.width <= p.viewportSize().width + 1);
+    assert(rect.x < bubble.x + bubble.width && rect.x + rect.width > bubble.x);
+    assert(
+      Math.min(
+        Math.abs(rect.y + rect.height - bubble.y),
+        Math.abs(rect.y - bubble.y - bubble.height),
+      ) < 4,
+    );
+  }
   await chatShot("reactions");
-  await b.locator(".icons button").nth(1).click();
+  await b.locator(".reactionBar button").nth(1).click();
   await a.locator(".counts button").filter({ hasText: "❤️" }).waitFor();
   await b.waitForTimeout(320);
   await b.locator(".counts button").click();
   await a.locator(".counts button").waitFor({ state: "detached" });
-  await click(a, "Menüyü kapat");
+  await a.keyboard.press("Escape");
   for (const pp of [a, b]) await click(pp, "Emoji");
   await chatShot("emoji");
   await b.getByLabel("Emoji ara").fill("kedi");
@@ -656,24 +668,33 @@ try {
   await both("votes");
   await replay(trio, ".memes");
   await join(trio, 3);
-  for (const p of trio) await click(p, "Kedi");
   for (const p of trio) {
-    await wait(p, "Çiz · Kedi");
-    for (let k = 1; k <= 8; k++) await click(p, String(k));
+    await p.getByLabel("Cümle", { exact: true }).fill("Uçan bir kedi");
+    await p.locator(".party form button").click();
+  }
+  for (const p of trio) {
+    const board = p.locator(".studio canvas");
+    await board.waitFor();
+    await board.dragTo(board, {
+      sourcePosition: { x: 25, y: 28 },
+      targetPosition: { x: 130, y: 100 },
+    });
   }
   await click(a, "Geri al");
-  assert.equal(await btn(a, "8").getAttribute("aria-pressed"), "false");
+  assert(await btn(a, "Çizimi gönder").isDisabled());
   await click(a, "Yinele");
-  assert.equal(await btn(a, "8").getAttribute("aria-pressed"), "true");
-  await click(a, "Bordo");
+  assert(await btn(a, "Çizimi gönder").isEnabled());
+  await a.waitForTimeout(300);
   await a.reload();
-  await wait(a, "Çiz · Kedi");
-  assert.equal(await btn(a, "Bordo").getAttribute("aria-pressed"), "true");
-  assert.equal(await btn(a, "8").getAttribute("aria-pressed"), "true");
+  await a.locator(".studio canvas").waitFor();
+  assert(await btn(a, "Çizimi gönder").isEnabled());
   await both("drawing");
   for (const p of trio) await click(p, "Çizimi gönder");
   await both("guess");
-  for (const p of trio) await click(p, "Kedi");
+  for (const p of trio) {
+    await p.getByLabel("Tahmin", { exact: true }).fill("Bir uçurtma");
+    await p.locator(".party form button").click();
+  }
   await both("stories");
   await a.locator(".playArea .flex button").nth(1).click();
   await a.locator(".story").waitFor();

@@ -1,0 +1,87 @@
+.studio,
+.drawingParty .contribution {
+  max-width: 730px;
+  margin: 8px auto;
+}
+.drawingParty form,
+.pens,
+.pigments,
+.contribution > div {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 8px auto;
+}
+.drawingParty form input {
+  min-width: 0;
+  flex: 1;
+  padding: 10px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.drawingParty .paper,
+.story .paper {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 8/5;
+  max-width: 100%;
+  display: block;
+  border-radius: 13px;
+  background: white;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.studio canvas {
+  touch-action: none;
+  cursor: crosshair;
+}
+.studio .pens button {
+  padding: 7px;
+  min-width: 40px;
+  min-height: 40px;
+}
+.studio .pens button[aria-pressed="true"] {
+  background: var(--blue);
+  color: var(--paper);
+}
+.studio .pigments button {
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: 50%;
+  padding: 0;
+  border: 1px solid #8993aa;
+}
+.studio .pigments button[aria-pressed="true"] {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.studio input[type="range"] {
+  width: 100px;
+  accent-color: var(--blue);
+}
+.contribution {
+  overflow-wrap: anywhere;
+}
+.contribution button {
+  font-size: 12px;
+  min-height: 32px;
+  padding: 4px 10px;
+}
+
+.drawingParty small {
+  justify-content: center;
+}
+@media (max-width: 620px) {
+  .studio .pigments {
+    display: grid;
+    grid-template-columns: repeat(8, 28px);
+  }
+  .drawingParty .title h2 {
+    font-size: 15px;
+  }
+  .studio .pens {
+    gap: 3px;
+  }
+}

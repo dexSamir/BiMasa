@@ -14,6 +14,7 @@ import { m } from "framer-motion";
 import { useState } from "react";
 import { face, joker, wild } from "./pieces";
 import type { Props } from "./Arena";
+import { Flag, Eye } from "lucide-react";
 import { Tile, tileName } from "./Tile";
 import { OkeyResult } from "./OkeyResult";
 export default function Tiles({ r, i, names, move, seats }: Props) {
@@ -258,13 +259,13 @@ export default function Tiles({ r, i, names, move, seats }: Props) {
     suppress.current = true;
     const drop = document
       .elementFromPoint(e.clientX, e.clientY)
-      ?.closest('[data-drop="0"]');
+      ?.closest('[data-drop="0"],[data-finish]');
     if (d.kind) {
       clearDrag();
       if (d.target >= 0) receive(d.kind, d.target, d.side);
     } else if (drop && mine && !draw && !arrange && b.hand.includes(d.tile)) {
       clearDrag();
-      move("discard", d.tile);
+      move(drop.hasAttribute("data-finish") ? "finish" : "discard", d.tile);
       set(-1);
     } else clearDrag(d.target >= 0 && place(d.tile, d.target, d.side));
   }
@@ -301,7 +302,7 @@ export default function Tiles({ r, i, names, move, seats }: Props) {
       !arrange &&
       document
         .elementFromPoint(e.clientX, e.clientY)
-        ?.closest('[data-drop="0"]');
+        ?.closest('[data-drop="0"],[data-finish]');
     document.querySelector("[data-aim]")?.removeAttribute("data-aim");
     if (aim) aim.setAttribute("data-aim", "");
     const rack = rackRef.current!;
@@ -367,7 +368,9 @@ export default function Tiles({ r, i, names, move, seats }: Props) {
           <div className="piles">
             <div>
               <Tile n={ind} ind={ind} />
-              Gösterge
+              <span className="indicatorLabel">
+                <Eye size={13} /> Gösterge
+              </span>
             </div>
             <div>
               <button
@@ -380,7 +383,11 @@ export default function Tiles({ r, i, names, move, seats }: Props) {
               </button>
               Deste
             </div>
-            <div className="finish31">
+            <div
+              className="finish31"
+              data-finish=""
+              data-ready={mine && !draw && !arrange}
+            >
               <button
                 className="pileAction"
                 aria-label="Eli bitir"
@@ -389,7 +396,9 @@ export default function Tiles({ r, i, names, move, seats }: Props) {
                 }
                 onClick={() => move("finish", selected)}
               >
-                <span className="tile emptyTile">↘</span>
+                <span className="goal">
+                  <Flag size={23} />
+                </span>
               </button>
               Bitiş
             </div>
@@ -541,7 +550,7 @@ export default function Tiles({ r, i, names, move, seats }: Props) {
           {mine
             ? draw
               ? "Deste veya soldaki taşı istakana sürükle"
-              : "Atmak için sağa sürükle"
+              : "Sağa at veya bitirmek için bayrağa sürükle"
             : "Taşlarını düzenleyebilirsin"}
         </small>
         {arrange && <button onClick={() => mode(false)}>Düzeni kapat</button>}

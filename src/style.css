@@ -1163,3 +1163,30 @@ input {
 .saved30 .row > div {
   min-width: 110px;
 }
+
+.bar .presence {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 750;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.presence i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #1caa78;
+  margin-right: 5px;
+}
+@media (max-width: 930px) {
+  .bar .presence span {
+    display: none;
+  }
+  .bar .presence {
+    font-size: 11px;
+  }
+  .atTable .bar > small {
+    display: none;
+  }
+}

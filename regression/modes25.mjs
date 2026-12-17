@@ -84,11 +84,18 @@ try {
   await choice.waitFor();
   const word = await choice.textContent();
   await choice.click();
-  await a.locator(".strokes button").first().click();
+  const canvas = a.locator(".studio canvas");
+  await canvas.dragTo(canvas, {
+    sourcePosition: { x: 20, y: 20 },
+    targetPosition: { x: 112, y: 84 },
+  });
   await click(a, "Çizimi gönder");
   await b.locator(".sketch").waitFor();
   await shot(b, "scored-guess");
-  for (const p of [b, c]) await click(p, word);
+  for (const p of [b, c]) {
+    await p.locator(".party form input").fill(word);
+    await p.locator(".party form button").click();
+  }
   await a.getByText("Cevap · " + word).waitFor();
   await shot(a, "scored-recap");
   await b.locator(".party>.flex>button").first().waitFor({ timeout: 9000 });

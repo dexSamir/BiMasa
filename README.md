@@ -2,11 +2,11 @@
 
 From this directory, use Node 22.14+ and npm. Run `npm ci`, then `npm run dev`. Open http://127.0.0.1:4292 exactly. The command builds dist once and serves it on loopback. Rebuild after frontend changes and restart after server changes.
 
-Open **Etkinlikler** and choose UNO (2 seats or 2×2 teams), Okey (4), Goygoy (3) or Çizgi Zinciri (3). Pick **Botla pratik** and **Hazırım** for solo play. For local multiplayer, open independent tabs and choose the same game and **Hızlı eşleş**. Each player confirms readiness. Enable **Keşifte görünürlük** under **Arkadaşlar** to receive requests. Friends can invite each other to private rooms.
+Open **Etkinlikler** and choose UNO (2 seats or 2×2 teams), Okey (4), Goygoy (3) or Çizgi Zinciri (3). Pick **Botla pratik** and **Hazırım** for solo play. For local multiplayer, open independent browser profiles and choose the same game and **Hızlı eşleş**. Each player confirms readiness. Enable **Keşifte görünürlük** under **Arkadaşlar** to receive requests. Friends can invite each other to private rooms.
 
-The header theme menu follows the system or stores an explicit light or dark preference. Favorites are local to this browser origin. Open Masa oluştur, create a private table and invite friends from Üyeler. Masalarım restores membership. Local guest profiles, hashed session keys, friendships, recent scores, membership, curated memories and meeting times persist in .family31.json. Messages, reports, proposals and active matches stay in memory. The snapshot expires on load after seven inactive days. To reset the closed pilot, stop the server and remove only that snapshot. Reopening a closed tab may lose access. Reports block the selected participant and remain local. This app is for local development only. Do not expose it to a public network.
+The header theme menu follows the system or stores an explicit light or dark preference. Favorites are local to this browser origin. Open Masa oluştur, create a private table and invite friends from Üyeler. Masalarım restores membership. Local guest profiles, hashed session keys, friendships, recent scores, membership, curated memories and meeting times persist in .family31.json. Messages, reports, proposals and active matches stay in memory. The snapshot expires on load after seven inactive days. To reset the closed pilot, stop the server and remove only that snapshot. Tabs share the guest key via local storage on this origin. Use separate browser profiles on shared devices. Clearing site data can remove guest access. Reports block the selected participant and remain local. This app is for local development only. Do not expose it to a public network.
 
-Run `npm test` for rule checks. Run `npm run build` then `npm run qa` for isolated Playwright checks on port 4287. If needed, install Chromium with `npx playwright install chromium`. Screenshots are written to test-results/screenshots.
+Run `npm test` for rule checks. Run `npm run build` then `npm run qa` for isolated Playwright checks on port 4292. If needed, install Chromium with `npx playwright install chromium`. Screenshots are written to test-results/screenshots.
 
 UNO is the catalog label for BiMasa's independent card game with single-hand and 500-point modes. It uses original art and nonstandard rules and has no official affiliation. In standalone game rooms, the host can fill vacant seats with named bots. Practice disables chat during play. The lounge and normal tables respect communication preferences. Sound settings are in Profile → Ayarlar, with quick mute in the arena.
 
@@ -16,7 +16,7 @@ Run all commands from the BiMasa root. The full test suite includes the engine a
 
 Run `node regression/audio.mjs` for offline Chromium checks of the restored sound envelopes. Set `KEEP_SHOTS=1` for a full QA rerun that keeps existing evidence except the updated route views.
 
-Run node social.qa.mjs after building for the five-session social cycle on 4291 with temporary local storage.
+Run node social.qa.mjs after building for the five-session social cycle on 4292 with temporary local storage.
 
 ### 3.1 social entry
 Choose **Başka soru** to rotate the opening question, **Bu konuyla masa kur** for a group, or **Davet et** beside a mutual friend for a two-person conversation. Both participants must opt into any match. Duo tables offer UNO Düello. Select a group table for the full activity list. Unsent table drafts stay in the current page when switching between a game and chat.
@@ -26,7 +26,7 @@ Drag the left discard or the stock to an empty slot or into a row. Drag a tile t
 
 ## Verification
 
-Run these sequentially after building. The QA processes use temporary loopback listeners and do not read the active pilot snapshot.
+Run STUDIO=1 npm run qa for a full multiplayer scoring game, and INTERACTION=1 npm run qa for presence and card motion. Stop the dev server before QA. Run these sequentially after building on the same port 4292. The QA processes use temporary loopback listeners and do not read the active pilot snapshot.
 
 ```sh
 npm test

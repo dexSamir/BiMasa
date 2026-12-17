@@ -22,12 +22,8 @@ import {
 } from "./src/model";
 import { configFor, specFor, type Config } from "./src/modes";
 import { Match } from "./engine";
-const port =
-  process.env.FAMILY_QA === "1"
-    ? process.env.BM_TEST_FILE
-      ? 4291
-      : 4287
-    : 4292;
+import { indicator, physical } from "./src/original/numbers";
+const port = 4292;
 const host = "127.0.0.1:" + port;
 const app = createServer(async (req, res) => {
   const path = req.url === "/" ? "/index.html" : req.url || "";
@@ -64,7 +60,7 @@ const app = createServer(async (req, res) => {
 });
 const io = new Server(app, {
   serveClient: false,
-  maxHttpBufferSize: 2048,
+  maxHttpBufferSize: 52_000,
   allowRequest: (req, cb) =>
     cb(
       null,
@@ -74,6 +70,7 @@ const io = new Server(app, {
 type Player = {
   info: Person;
   data: Social;
+  links?: Set<Socket>;
   socket?: Socket;
   room?: Room;
   last: number;
@@ -614,6 +611,9 @@ function sync(p: Player) {
   const view: View = {
     ...p.data,
     protocol: 31,
+    onlineCount: [...users.values()].filter(
+      (u) => u.links?.size && !robot(u.info.id),
+    ).length,
     spaces: [...spaces.values()]
       .filter((s) => s.members.includes(id) || eligible(s, id))
       .map((s) => describe(s, id)),
@@ -634,7 +634,7 @@ function sync(p: Player) {
   };
   if (p.room)
     view.people.push(...bots.filter((b) => p.room!.players.includes(b.id)));
-  p.socket.emit("view", view);
+  for (const client of p.links ?? []) client.emit("view", view);
 }
 function broadcast() {
   for (const p of users.values()) sync(p);
@@ -729,7 +729,8 @@ function update(r: Room, m: Match) {
         seconds: Math.round((date - m.started) / 1000),
         score:
           r.config?.id === "chain"
-            ? m.chains.filter((c) => !c.includes(-1)).length + " hikâye"
+            ? m.chains.filter((c) => c.every((entry) => !entry.fallback))
+                .length + " hikâye"
             : r.game === 1
               ? scores[i] + " puan · " + m.b.roundNumber + " el"
               : scores[i] + (r.game === 2 ? " oy" : " puan"),
@@ -808,7 +809,12 @@ const valid = (n: unknown, len: number): n is number =>
 io.on("connection", (socket) => {
   const key = socket.handshake.auth.key;
   let p = user(sessions.get(typeof key === "string" ? digest(key) : "") ?? "");
-  if (!p || p.socket) {
+  // Do not replace an existing pilot credential during in-memory QA.
+  if (qa && key && !p) {
+    socket.disconnect(true);
+    return;
+  }
+  if (!p) {
     const id = randomUUID(),
       token = randomUUID();
     p = {
@@ -837,13 +843,14 @@ io.on("connection", (socket) => {
     socket.emit("key", token);
   }
   p.info.online = true;
+  (p.links ??= new Set()).add(socket);
   p.socket = socket;
   broadcast();
   const { info, data: d } = p,
     id = info.id;
   const fail = () => socket.emit("notice", "Bu işlem şu anda yapılamıyor.");
   function message(x: Payload) {
-    if (!x || typeof x !== "object" || d.quiet || p.socket !== socket)
+    if (!x || typeof x !== "object" || d.quiet || !p.links?.has(socket))
       return false;
     const r = p.space ?? p.room,
       now = Date.now();
@@ -938,8 +945,10 @@ io.on("connection", (socket) => {
     recent = recent.filter((t) => now - t < 2000);
     if (recent.length >= 16) return fail();
     recent.push(now);
-    if (p.socket !== socket || !social(p, cmd, x, y, z)) fail();
+    if (!p.links?.has(socket) || !social(p, cmd, x, y, z)) fail();
   });
+  let lastInk = 0,
+    lastGuess = 0;
   socket.on("action", (cmd, x, y, z, ack) => {
     const r = p.room;
     if (
@@ -947,6 +956,31 @@ io.on("connection", (socket) => {
       ["start", "join", "again", "ready", "fill", "invite"].includes(cmd)
     )
       return fail();
+    if (cmd === "artReport") {
+      if (
+        !r ||
+        r.game !== 3 ||
+        r.id !== x ||
+        r.round !== y ||
+        typeof z !== "string" ||
+        !/^\d$/.test(z) ||
+        !r.players[+z]
+      )
+        return fail();
+      const target = r.players[+z];
+      if (
+        !reports.some(
+          (a) =>
+            a.by === id && a.target === target && Date.now() - a.at < 60000,
+        )
+      )
+        reports.push({ by: id, target, at: Date.now() });
+      socket.emit(
+        "notice",
+        "Bildirim yerel olarak kaydedildi. İçerik gizlendi.",
+      );
+      return;
+    }
     if (cmd === "chat" || cmd === "mail") {
       if (
         !message(
@@ -1086,6 +1120,21 @@ io.on("connection", (socket) => {
                 }
               : undefined,
           );
+          if (deterministic && r.round === 3 && m.tiles) {
+            // Third replay in the isolated motion suite reproduces the photographed rack.
+            const fixed = [
+              92, 104, 42, 23, 10, 36, 49, 45, 46, 47, 6, 7, 8, 9, 34,
+            ];
+            const pool = Array.from({ length: 106 }, (_, i) => i)
+              .filter((i) => i !== 40 && !fixed.includes(i))
+              .map(physical);
+            m.tiles.indicator = indicator(40);
+            m.tiles.hands["0"] = fixed.map(physical);
+            for (const seat of ["1", "2", "3"])
+              m.tiles.hands[seat] = pool.splice(0, 14);
+            m.tiles.stock = pool;
+            m.syncTiles(m.tiles);
+          }
           matches.set(r, m);
           setTimeout(() => tick(r, m), r.game === 0 ? 1000 : 500).unref();
         }
@@ -1101,16 +1150,45 @@ io.on("connection", (socket) => {
         }
       } else if (cmd === "move" && r.id === y && r.round === z) {
         const m = matches.get(r);
+        if (r.game === 3) {
+          if (
+            x?.kind === "pick" &&
+            !(m?.drawing?.rule === "cizgi-2" && m.drawing.phase === "choose")
+          )
+            return fail();
+          if (x?.kind === "ink") {
+            if (Date.now() - lastInk < 65) return;
+            lastInk = Date.now();
+          }
+          if (x?.kind === "guess") {
+            if (Date.now() - lastGuess < 220) return;
+            lastGuess = Date.now();
+          }
+        }
         if (
           !m ||
           (m.b.deadline && Date.now() >= m.b.deadline) ||
           !m.act(r.players.indexOf(id), x)
         ) {
           if (typeof ack === "function") ack(false);
+          if (
+            r.game === 1 &&
+            x?.kind === "finish" &&
+            m &&
+            m.b.revision === x.revision &&
+            m.b.turn === r.players.indexOf(id)
+          )
+            return socket.emit(
+              "notice",
+              "El bitmedi. Kalan 14 taşı seri, farklı renkli aynı sayılar veya yedi çift olarak tamamla. ★ yalnızca göstergenin bir üstünü temsil eder.",
+            );
+          if (r.game === 3 && x?.kind === "guess")
+            return socket.emit("notice", "Tahmin doğru değil veya süre doldu.");
           return fail();
         }
         if (typeof ack === "function") ack(true);
-        update(r, m);
+        if (x.kind === "ink" && m.drawing?.rule === "cizgi-1") sync(p);
+        else update(r, m);
         return;
       } else return fail();
       local(r);
@@ -1120,8 +1198,10 @@ io.on("connection", (socket) => {
     broadcast();
   });
   socket.on("disconnect", () => {
+    p.links?.delete(socket);
+    p.socket = p.links?.values().next().value;
+    if (p.socket) return;
     withdraw(p);
-    p.socket = undefined;
     p.info.online = false;
     broadcast();
     const since = Date.now();

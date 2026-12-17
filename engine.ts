@@ -1,8 +1,10 @@
+import { drawingSchema } from "./src/original/drawing/drawing";
+import { cleanText } from "./src/messages";
 import { blank, type Board, type Move } from "./src/model";
-import { subjects, inks } from "./src/pieces";
+import { subjects } from "./src/pieces";
 import { configFor, specFor, type Config } from "./src/modes";
 import { renk, type RenkState } from "./src/original/renk";
-import type { CardAction, Drawing } from "./src/original/shared";
+import type { CardAction } from "./src/original/shared";
 import { RuleError as PluginError } from "./src/original/plugin";
 import {
   cizgiGame,
@@ -15,26 +17,13 @@ import {
   advanceCizgiScore,
   cizgiScoreDuration,
 } from "./src/original/drawing/score";
-// A Family sketch is a validated template token. Only this adapter constructs marks.
-function sketch(n: number): Drawing {
-  return {
-    strokes: [
-      { tool: "pencil", color: "#000000", size: 1, points: [[n / 10000, 0]] },
-    ],
-  };
-}
-function token(d?: Drawing) {
-  const mark = d?.strokes[0];
-  return mark && "points" in mark ? Math.round(mark.points[0][0] * 10000) : -1;
-}
-import { RuleError, shuffled as mix } from "./src/original/core";
+import { RuleError } from "./src/original/core";
 import { okey, type OkeyState } from "./src/original/okey";
 import { physical, numberOf } from "./src/original/numbers";
 import * as party from "./src/original/goygoy";
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 const random = (n: number) => Math.floor(Math.random() * n);
-const shuffled = (a: number[]) => mix(a, random);
 
 const valid = (n: number, len: number) =>
   Number.isInteger(n) && n >= 0 && n < len;
@@ -57,16 +46,7 @@ export class Match {
   drawing?: ActiveCizgiState;
   get chains() {
     return this.drawing?.rule === "cizgi-1"
-      ? this.drawing.chains.map((c) =>
-          this.players.map((_, k) => {
-            const e = c.entries[k];
-            return !e || e.fallback
-              ? -1
-              : e.kind === "text"
-                ? Number(e.text)
-                : token(e.drawing);
-          }),
-        )
+      ? this.drawing.chains.map((c) => c.entries)
       : [];
   }
   started = Date.now();
@@ -209,7 +189,7 @@ export class Match {
       b.scores = this.players.map((p) => s.scores[p]);
       b.turn = Number(s.drawer);
       b.roundNumber = s.round;
-      if (s.winner) this.end([Number(s.winner)]);
+      if (s.winners) this.end(s.winners.map(Number));
       else if (changed) this.clock(cizgiScoreDuration(s));
     } else if (s.step === s.players.length) this.end([]);
     else if (changed) this.clock(cizgiDuration(s));
@@ -244,12 +224,21 @@ export class Match {
       }
     } else if (this.drawing?.rule === "cizgi-2") {
       v.scoring = cizgiGame.project(this.drawing, String(i), b.step).scoreGame;
-      v.prompt = token(this.drawing.drawing);
+      v.art = this.drawing.drawing;
+      v.draftVersion = this.drawing.drafts?.[String(i)]?.revision;
     } else if (this.drawing) {
-      if (this.finished) v.stories = this.chains;
-      else if (b.step)
-        v.prompt =
-          this.chains[assignedChain(this.drawing, String(i))][b.step - 1];
+      const state = this.drawing;
+      const draft = state.drafts?.[String(i)];
+      if (draft?.action.type === "cizgi.drawing") {
+        v.art = draft.action.drawing;
+        v.draftVersion = draft.revision;
+      }
+      if (this.finished) {
+        v.chains = state.chains;
+        v.cheers = state.reactions;
+      } else if (b.step)
+        v.previousEntry =
+          state.chains[assignedChain(state, String(i))].entries[b.step - 1];
     }
     return v;
   }
@@ -282,10 +271,91 @@ export class Match {
         : advanceCizgiScore(s, this.players, this.rng),
     );
   }
+  private studioMove(i: number, m: Move) {
+    const s = this.drawing!,
+      id = String(i),
+      step = s.step;
+    const drawing =
+      s.rule === "cizgi-1"
+        ? step % 2 === 1
+        : s.phase === "draw" && s.drawer === id;
+    if (this.b.done[i]) return false;
+    try {
+      if (m.kind === "ink" || m.kind === "painting") {
+        if (!drawing) return false;
+        const result = drawingSchema.safeParse(m.drawing);
+        if (!result.success) return false;
+        const action = {
+          type: "cizgi.drawing" as const,
+          step,
+          drawing: result.data,
+        };
+        if (m.kind === "ink") {
+          if (
+            !Number.isSafeInteger(m.seq) ||
+            m.seq! <= (s.drafts?.[id]?.revision ?? 0)
+          )
+            return false;
+          const drafts = { ...s.drafts, [id]: { revision: m.seq!, action } };
+          this.syncDrawing(
+            s.rule === "cizgi-1"
+              ? { ...s, drafts }
+              : { ...s, drafts, drawing: result.data },
+          );
+        } else {
+          if (!result.data.strokes.length) return false;
+          this.syncDrawing(cizgiGame.apply(s, id, action, this.rng));
+        }
+        return true;
+      }
+      const text = cleanText(m.text);
+      if (
+        !text ||
+        text.length > 120 ||
+        /https?:|www\.|@|(?:\d[ .-]*){7}/iu.test(text)
+      )
+        return false;
+      if (m.kind === "sentence" && s.rule === "cizgi-1")
+        this.syncDrawing(
+          cizgiGame.apply(s, id, { type: "cizgi.text", step, text }, this.rng),
+        );
+      else if (m.kind === "guess" && s.rule === "cizgi-2")
+        this.syncDrawing(
+          cizgiGame.apply(s, id, { type: "cizgi.guess", step, text }, this.rng),
+        );
+      else return false;
+      return true;
+    } catch (e) {
+      if (e instanceof PluginError) return false;
+      throw e;
+    }
+  }
   act(i: number, m: Move) {
     const b = this.b,
       h = this.hands[i];
-    if (!m || this.finished || !h || m.step !== b.step) return false;
+    if (!m || !h || m.step !== b.step) return false;
+    if (this.finished) {
+      const s = this.drawing;
+      if (
+        s?.rule !== "cizgi-1" ||
+        m.kind !== "cheer" ||
+        !valid(m.n!, s.players.length) ||
+        !valid(m.color!, 3)
+      )
+        return false;
+      this.drawing = cizgiGame.apply(
+        s,
+        String(i),
+        {
+          type: "cizgi.react",
+          chain: m.n!,
+          reaction: (["😂", "❤️", "👏"] as const)[m.color!],
+        },
+        this.rng,
+      );
+      return true;
+    }
+    if (this.drawing && m.kind !== "pick") return this.studioMove(i, m);
     const { kind, n = -1 } = m;
     if (this.game >= 2) {
       if (b.done[i] || kind !== "pick" || !Number.isInteger(n)) return false;
@@ -322,11 +392,10 @@ export class Match {
       } else {
         const s = this.drawing!,
           step = b.step;
-        const draw = s.rule === "cizgi-1" ? step % 2 === 1 : s.phase === "draw";
         if (
-          draw
-            ? !valid(n, subjects.length * 256 * inks.length) || !(n % 256)
-            : !valid(n, subjects.length)
+          s.rule !== "cizgi-2" ||
+          s.phase !== "choose" ||
+          (n !== 0 && n !== 1)
         )
           return false;
         try {
@@ -334,13 +403,7 @@ export class Match {
             cizgiGame.apply(
               s,
               String(i),
-              draw
-                ? { type: "cizgi.drawing", step, drawing: sketch(n) }
-                : s.rule === "cizgi-1"
-                  ? { type: "cizgi.text", step, text: String(n) }
-                  : s.phase === "choose"
-                    ? { type: "cizgi.choose", step, choice: n as 0 | 1 }
-                    : { type: "cizgi.guess", step, text: subjects[n] },
+              { type: "cizgi.choose", step, choice: n },
               this.rng,
             ),
           );
@@ -364,7 +427,18 @@ export class Match {
       )
         return false;
       try {
-        this.syncCards(renk.apply(this.cards, String(i), a, this.rng));
+        const old = this.cards;
+        if (a.type === "play" && a.declare && old.hands[i].length !== 2)
+          return false;
+        const next = renk.apply(old, String(i), a, this.rng);
+        this.syncCards(next);
+        b.cardEvent = {
+          actor: i,
+          declared: a.type === "declare" || (a.type === "play" && !!a.declare),
+          draws: next.hands.map((h, k) =>
+            Math.max(0, h.length - old.hands[k].length),
+          ),
+        };
       } catch (e) {
         if (e instanceof PluginError) return false;
         throw e;
@@ -452,14 +526,39 @@ export class Match {
       );
       return true;
     }
-    const v = this.view(i);
-    let n = -1;
-    n =
-      b.step === 0
-        ? shuffled(range(subjects.length))[0]
-        : b.step % 2 === 1
-          ? Math.max(0, v.prompt) * 256 + 255
-          : Math.max(0, Math.floor(v.prompt / 256) % subjects.length);
-    return this.act(i, { ...m, kind: "pick", n });
+    if (b.step % 2) {
+      const x = 0.25 + this.rng(20) / 100;
+      return this.act(i, {
+        ...m,
+        kind: "painting",
+        drawing: {
+          strokes: [
+            {
+              tool: "circle",
+              from: [x, 0.2],
+              to: [x + 0.32, 0.712],
+              size: 6,
+              color: "#3454db",
+              fill: false,
+            },
+            {
+              tool: "pencil",
+              points: [
+                [x + 0.08, 0.48],
+                [x + 0.16, 0.62],
+                [x + 0.24, 0.48],
+              ],
+              size: 7,
+              color: "#3454db",
+            },
+          ],
+        },
+      });
+    }
+    return this.act(i, {
+      ...m,
+      kind: "sentence",
+      text: b.step ? "Gülen bir yüz" : subjects[this.rng(subjects.length)],
+    });
   }
 }

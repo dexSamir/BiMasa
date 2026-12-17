@@ -170,7 +170,11 @@ test("registry bounds, full size modes and bot completion", () => {
       assert(m.finished, mode.id + count);
       if (mode.game === 2) assert.equal(m.jokes!.history.length, 7);
       if (mode.game === 3)
-        assert(m.chains.every((c) => c.length === count && !c.includes(-1)));
+        assert(
+          m.chains.every(
+            (c) => c.length === count && c.every((entry) => !entry.fallback),
+          ),
+        );
     }
   }
 });
@@ -186,15 +190,28 @@ test("human score game choices, private answer, drawing, scoring and rotation", 
     assert(!m.view(a).scoring!.choices);
     assert(pick(d, 0));
     assert(!m.view(a).scoring!.answer);
-    assert(pick(d, n * 256 + 255));
-    assert(!pick(a, (n + 1) % 6));
-    assert(pick(a, n));
+    assert(
+      m.act(d, {
+        kind: "painting",
+        step: m.b.step,
+        revision: 0,
+        drawing: {
+          strokes: [
+            { tool: "pencil", color: "#123456", size: 6, points: [[0, 0]] },
+          ],
+        },
+      }),
+    );
+    const guess = (i: number, text: string) =>
+      m.act(i, { kind: "guess", text, step: m.b.step, revision: 0 });
+    assert(!guess(a, subjects[(n + 1) % subjects.length]));
+    assert(guess(a, subjects[n]));
     if (m.finished) break;
-    assert(pick(b, n));
+    assert(guess(b, subjects[n]));
     if (m.finished) break;
     assert.equal(m.b.duration, 5000);
     m.advance();
-    assert.equal(m.b.turn, a);
+    if (!m.finished) assert.equal(m.b.turn, a);
   }
   assert(m.finished);
   assert(Math.max(...m.b.scores) >= 50);

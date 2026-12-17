@@ -453,7 +453,7 @@ export function lobbyCanStart(room: Pick<RoomView, 'game' | 'mode' | 'capacity' 
 }
 
 /** Private, normalized drawing data. No media URLs or external assets. */
-export type DrawingStroke = {color:string; size:number; tool:'pencil'|'eraser'; points:Array<[number,number]>};
+export type DrawingStroke = {color:string; size:number; tool:'pencil'|'eraser'|'brush'|'bucket'; points:Array<[number,number]>};
 export type ShapeTool='line'|'square'|'rectangle'|'circle'|'ellipse'|'triangle';
 export type DrawingShape={tool:ShapeTool;color:string;size:number;from:[number,number];to:[number,number];fill:boolean};
 export type DrawingMark=DrawingStroke|DrawingShape;

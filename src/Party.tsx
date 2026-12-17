@@ -1,105 +1,12 @@
-import { Undo2, Redo2, Trash2 } from "lucide-react";
+import { Studio, Contribution } from "./Studio";
+import { socket } from "./connection";
+import { library } from "./original/content";
 import { sound } from "./audio";
 import { useState, useEffect } from "react";
 import { m } from "framer-motion";
-import { inks, jokes, subjects, prompts } from "./pieces";
+import { jokes, prompts } from "./pieces";
 
 import type { Props } from "./Arena";
-const paths = [
-  [
-    "M45 49L49 12 80 36",
-    "M80 36L111 12 115 49",
-    "M115 49Q145 112 80 113T45 49",
-    "M61 60v4m38 -4v4",
-    "M73 76Q80 89 87 76Z",
-    "M77 83q-9 13-17 2",
-    "M83 83q9 13 17 2",
-    "M48 71L17 67M48 80L17 87M112 71L143 67M112 80L143 87",
-  ],
-  [
-    "M16 64Q65 1 118 59",
-    "M16 64Q65 123 118 65",
-    "M118 59L146 28V94L118 65",
-    "M48 53v5",
-    "M24 73q18 5 18-5",
-    "M62 33L82 12 96 39",
-    "M64 39Q83 62 64 89",
-    "M23 30a6 6 0 1 0 .1 0",
-  ],
-  [
-    "M29 56L80 10 131 56Z",
-    "M40 57V108H120V57",
-    "M70 108V75H91V108",
-    "M83 90h1",
-    "M48 67h14v14H48Z",
-    "M98 67h14v14H98Z",
-    "M98 26V13H111V37",
-    "M18 108H144",
-  ],
-  [
-    "M80 28a35 35 0 1 0 .1 0",
-    "M80 6V19M80 106V119",
-    "M24 63H35M124 63H138",
-    "M40 23L49 32M111 94L120 103",
-    "M40 103L49 94M111 32L120 23",
-    "M67 54v4",
-    "M93 54v4",
-    "M65 73Q80 89 95 73",
-  ],
-  [
-    "M17 81H143L120 101H40Z",
-    "M78 80V9",
-    "M77 10L28 71H77",
-    "M86 24L129 71H86Z",
-    "M13 109q20 12 40 0t40 0t40 0",
-    "M78 11h23L78 20",
-    "M56 89v2M79 89v2M102 89v2",
-    "M25 22a9 9 0 1 0 .1 0",
-  ],
-  [
-    "M80 30a13 13 0 1 0 .1 0",
-    "M69 34Q42 1 80 8Q117 1 91 34",
-    "M69 34Q31 11 38 44Q30 79 69 54",
-    "M91 34Q129 11 122 44Q130 79 91 54",
-    "M69 54Q49 85 80 75Q111 85 91 54",
-    "M80 76V115",
-    "M80 108Q44 112 40 84Q66 79 80 108",
-    "M80 107Q116 112 120 84Q94 79 80 107",
-  ],
-];
-function Sketch({ code, edit }: { code: number; edit?: (k: number) => void }) {
-  if (code < 0) return <p>Çizim gelmedi.</p>;
-  return (
-    <svg
-      className="sketch"
-      viewBox="0 0 160 124"
-      role="img"
-      aria-label="Zincir çizimi"
-    >
-      {paths[Math.floor(code / 256) % subjects.length].map((d, k) => (
-        <g key={k} onClick={() => edit?.(k)}>
-          <path
-            d={d}
-            stroke={
-              code & (1 << k)
-                ? inks[Math.floor(code / (256 * subjects.length))][0]
-                : edit
-                  ? "#a2aaca"
-                  : "transparent"
-            }
-            strokeWidth="4"
-            fill="none"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          {edit && (
-            <path d={d} fill="none" stroke="transparent" strokeWidth="12" />
-          )}
-        </g>
-      ))}
-    </svg>
-  );
-}
 function Timer({ end }: { end: number }) {
   const [now, set] = useState(Date.now());
   useEffect(() => {
@@ -108,131 +15,6 @@ function Timer({ end }: { end: number }) {
   }, []);
   return (
     <b className="timer">{Math.max(0, Math.ceil((end - now) / 1000))} sn</b>
-  );
-}
-function Drawing({
-  prompt,
-  storage,
-  submit,
-}: {
-  storage: string;
-  prompt: number;
-  submit: (n: number) => void;
-}) {
-  const [steps, record] = useState(() => {
-      try {
-        const value = Number(sessionStorage.getItem(storage));
-        if (
-          Number.isInteger(value) &&
-          value > 0 &&
-          value < subjects.length * 256 * inks.length
-        )
-          return [value];
-      } catch {}
-      return [Math.max(0, prompt) * 256];
-    }),
-    [cursor, jump] = useState(0);
-  const code = steps[cursor],
-    ink = Math.floor(code / (256 * subjects.length)),
-    subject = Math.floor(code / 256) % subjects.length,
-    mask = code % 256;
-  useEffect(() => {
-    try {
-      sessionStorage.setItem(storage, String(code));
-    } catch {}
-  }, [code, storage]);
-  function change(n: number) {
-    if (n === code) return;
-    record([...steps.slice(0, cursor + 1), n]);
-    jump(cursor + 1);
-  }
-  const toggle = (k: number) => change(code ^ (1 << k));
-  return (
-    <>
-      <div className="drawPrompt">
-        <h2>Çiz · {subjects[prompt] ?? "Serbest seçim"}</h2>
-        <select
-          aria-label="Çizim şablonu"
-          value={subject}
-          onChange={(e) => {
-            sound("tool");
-            change((ink * subjects.length + Number(e.target.value)) * 256);
-          }}
-        >
-          {subjects.map((s, k) => (
-            <option value={k} key={s}>
-              {s}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="inkPad" role="group" aria-label="Çizgi rengi">
-        {inks.map(([color, label], k) => (
-          <button
-            key={color}
-            aria-label={label}
-            data-sound="tool"
-            aria-pressed={ink === k}
-            style={{ backgroundColor: color }}
-            onClick={() => change((k * subjects.length + subject) * 256 + mask)}
-          >
-            {ink === k ? "✓" : ""}
-          </button>
-        ))}
-      </div>
-      <Sketch code={code} edit={toggle} />
-      <div className="tools">
-        <div role="group" aria-label="Çizgiler" className="strokes">
-          {paths[subject].map((_, k) => (
-            <button
-              key={k}
-              aria-pressed={!!(mask & (1 << k))}
-              onClick={() => toggle(k)}
-            >
-              {k + 1}
-            </button>
-          ))}
-        </div>
-        <div className="edits">
-          <button
-            data-sound="tool"
-            aria-label="Geri al"
-            disabled={!cursor}
-            onClick={() => jump(cursor - 1)}
-          >
-            <Undo2 />
-          </button>
-          <button
-            data-sound="tool"
-            aria-label="Yinele"
-            disabled={cursor === steps.length - 1}
-            onClick={() => jump(cursor + 1)}
-          >
-            <Redo2 />
-          </button>
-          <button
-            aria-label="Temizle"
-            disabled={!mask}
-            onClick={() => {
-              if (confirm("Çizim temizlensin mi?"))
-                change((ink * subjects.length + subject) * 256);
-            }}
-          >
-            <Trash2 />
-          </button>
-        </div>
-      </div>
-      <div className="drawFooter">
-        <small>Çizgileri dokunarak veya numarayla seç.</small>
-        <button
-          className="primary"
-          disabled={!mask}
-          onClick={() => submit(code)}
-        >
-          Çizimi gönder
-        </button>
-      </div>
-    </>
   );
 }
 import { Check, Maximize2 } from "lucide-react";
@@ -397,6 +179,7 @@ function Reactions({ r, i, names, move, seats }: Props) {
           >
             <Reaction n={preview} />
             <p>{jokes[preview]}</p>
+            <small>{library[preview].category} · BiMasa</small>
             <button onClick={() => dialog.current?.close()}>Kapat</button>
           </dialog>
           <ul className="memes" tabIndex={0} aria-label="Tepki kartları">
@@ -457,51 +240,8 @@ export default function Party(props: Props) {
     return () => clearInterval(timer);
   }, [auto, step, story, overview, r.winner]);
 
-  if (b.scoring) {
-    const s = b.scoring;
-    return (
-      <div className="party scored" key={b.step}>
-        <h2>
-          {names[+s.drawer]} · {b.roundNumber}. tur · Hedef {s.target}
-        </h2>
-        {!r.winner && seats}
-        {!r.winner && <Timer end={b.deadline} />}
-        <div className="flex">{s.choices?.map((word, k) => (
-          <button key={word} onClick={() => submit(k)}>
-            {word}
-          </button>
-        ))}
-        </div>
-        {s.phase === "draw" && s.answer && (
-          <Drawing
-            storage={r.id + ":" + r.round + ":" + b.step}
-            prompt={subjects.indexOf(s.answer)}
-            submit={submit}
-          />
-        )}
-        {b.prompt >= 0 && <Sketch code={b.prompt} />}
-        <div className="flex">{s.phase === "guess" &&
-          !b.done[i] &&
-          subjects.map((word, k) => (
-            <button key={word} onClick={() => submit(k)}>
-              {word}
-            </button>
-          ))}
-        </div>
-        {s.phase === "recap" || r.winner ? (
-          <p>Cevap · {s.answer}</p>
-        ) : (
-          b.done[i] && (
-            <p>
-              {s.phase === "guess"
-                ? "Tahminler bekleniyor…"
-                : "Çizer bekleniyor…"}
-            </p>
-          )
-        )}
-      </div>
-    );
-  }
+  if (r.game === 3 && (!r.winner || b.scoring))
+    return <Studio key={b.step} {...props} />;
   if (r.winner && r.game === 3) {
     return (
       <>
@@ -528,14 +268,41 @@ export default function Party(props: Props) {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.18 }}
         >
-          {b.stories[story].map(
+          <div className="flex">
+            {["😂", "❤️", "👏"].map((icon, index) => (
+              <button
+                key={icon}
+                aria-pressed={b.cheers?.[story]?.[i] === icon}
+                onClick={() => move("cheer", story, index)}
+              >
+                {icon}{" "}
+                {
+                  Object.values(b.cheers?.[story] ?? {}).filter(
+                    (x) => x === icon,
+                  ).length
+                }
+              </button>
+            ))}
+          </div>
+          {b.chains![story].entries.map(
             (value, k) =>
               (overview || step === k) && (
                 <m.div key={k} initial={{ y: 6 }} animate={{ y: 0 }}>
-                  {k % 2 === 1 && <Sketch code={value} />}
+                  <Contribution
+                    entry={value}
+                    report={() =>
+                      socket.emit(
+                        "action",
+                        "artReport",
+                        r.id,
+                        r.round,
+                        value.player,
+                      )
+                    }
+                  />
                   <b>
                     {k + 1} · {names[(story + k) % names.length]} ·{" "}
-                    {k % 2 ? "Çizen" : (subjects[value] ?? "Tahmin yok")}
+                    {k % 2 ? "Çizen" : "Yazan"}
                   </b>
                 </m.div>
               ),
@@ -605,50 +372,13 @@ export default function Party(props: Props) {
     );
   return (
     <m.div className="party" key={b.step} initial={{ y: 5 }} animate={{ y: 0 }}>
-      {r.game === 2 ? (
-        <Reactions {...props} />
-      ) : (
-        <>
-          <div className="title">
-            <b>
-              Adım {b.step + 1} / {names.length} ·{" "}
-              {b.done.filter(Boolean).length} kişi hazır
-            </b>
-            <Timer end={b.deadline} />
-          </div>
-          {seats}
-          {b.done[i] ? (
-            <m.p initial={{ y: 8 }} animate={{ y: 0 }} aria-live="polite">
-              Kaydedildi. Diğer oyuncular bekleniyor…
-            </m.p>
-          ) : phase === 1 ? (
-            <Drawing
-              storage={
-                "drawing:" + r.id + ":" + r.round + ":" + i + ":" + b.step
-              }
-              prompt={b.prompt}
-              submit={submit}
-            />
-          ) : (
-            <>
-              <h2>{phase ? "Çizimi tahmin et" : "Bir konu seç"}</h2>
-              {phase === 2 && <Sketch code={b.prompt} />}
-              <div className="flex">
-                {subjects.map((s, k) => (
-                  <button key={k} onClick={() => submit(k)}>
-                    {s}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-        </>
-      )}
+      <Reactions {...props} />
     </m.div>
   );
 }
 function Reaction({ n }: { n: number }) {
   const mood = n % 5;
+  const stamp = library[n].stamp;
   return (
     <svg
       className="reaction"
@@ -687,6 +417,18 @@ function Reaction({ n }: { n: number }) {
           <path d="M29 43q9 10 18 -1" />
         )}
         {mood === 4 && <path d="M53 4q-12 17 0 17T53 4Z" fill="#65ceff" />}
+        {stamp && (
+          <text
+            x="58"
+            y="22"
+            fontSize="22"
+            textAnchor="middle"
+            stroke="none"
+            fill="#18233c"
+          >
+            {stamp}
+          </text>
+        )}
         {n % 3 === 1 && (
           <path d="M20 13L17 2l11 5 8-6 7 6 11-5-2 11Z" fill="#ffc644" />
         )}

@@ -3,7 +3,9 @@ import { createHash } from "node:crypto";
 import { okey } from "../src/original/okey";
 import { renk } from "../src/original/renk";
 import { cizgi, advanceCizgi } from "../src/original/drawing";
-import { goygoy, goygoyBot } from "../src/original/goygoy";
+import { createGoygoy, goygoyBot } from "../src/original/goygoy";
+// Freeze the historic 106-card deck for the reference trace.
+const goygoy=createGoygoy(()=>Array.from({length:106},(_,i)=>String(i)));
 const config = {
   players: ["a", "b", "c", "d"],
   teams: false,

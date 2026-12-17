@@ -30,7 +30,8 @@ export type CizgiScoreState = {
   drafts?:Record<string,CizgiDraft>;
   correct:string[];
   scores:Record<string,number>;
-  winner?:string;
+  winners?:string[];
+  skipped?:number;
   last?:CizgiScoreView['last'];
 };
 
@@ -48,12 +49,17 @@ function start(config:GameConfig, random:Random):CizgiScoreState {
 
 function nextDrawer(state:CizgiScoreState, available:string[], random:Random, reason:NonNullable<CizgiScoreView['last']>['reason']):CizgiScoreState {
   const index = state.players.indexOf(state.drawer);
+  const skipped=reason==="guessesClosed"?0:(state.skipped??0)+1;
+  const best=Math.max(...Object.values(state.scores));
+  if(skipped>=state.players.length || ((state.round%state.players.length===0)&&best>=state.target)){
+    return {...state,step:state.step+1,phase:"finished",winners:best===0?[]:state.players.filter(p=>state.scores[p]===best),last:{reason,drawer:state.drawer,correct:state.correct.length}};
+  }
   const rotation = [...state.players.slice(index+1), ...state.players.slice(0,index+1)];
   const drawer = rotation.find(id=>available.includes(id)) ?? rotation[0];
   // Refill without dealing either of the immediately preceding choices.
   const order = state.remaining.length ? state.remaining : shuffled(deck.filter(id=>!state.choices.includes(id)), random);
   return {
-    ...state, step:state.step+1, round:state.round+1, drawer, phase:'choose', choices:[order[0],order[1]],
+    ...state, skipped,step:state.step+1, round:state.round+1, drawer, phase:'choose', choices:[order[0],order[1]],
     remaining:order.slice(2), picked:undefined, drawing:undefined, drawingStep:undefined, drafts:undefined, correct:[],
     last:{drawer:state.drawer, reason, correct:state.correct.length},
   };
@@ -85,7 +91,8 @@ export function advanceCizgiScore(state:CizgiScoreState, available:string[], ran
 
 export function cizgiScoreDuration(state:CizgiScoreState) {
   if (state.phase==='recap') return 5_000;
-  const base = state.phase==='choose' ? 18_000 : state.phase==='draw' ? 75_000 : 50_000;
+  if(state.phase==='choose') return 10_000;
+  const base=state.phase==='draw'?75_000:15_000;
   return Math.round(base*(state.pace==='relaxed'?1.4:state.pace==='quick'?.7:1));
 }
 
@@ -93,7 +100,7 @@ function legal(state:CizgiScoreState, player:string) {
   if (player===state.drawer) {
     if (state.phase==='choose') return ['cizgi.choose'];
     if (state.phase==='draw') return ['cizgi.drawing'];
-  } else if (state.phase==='guess' && !state.correct.includes(player)) return ['cizgi.guess'];
+  } else if ((state.phase==='guess'||(state.phase==='draw'&&state.drawing?.strokes.length)) && !state.correct.includes(player)) return ['cizgi.guess'];
   return [];
 }
 
@@ -112,10 +119,7 @@ function apply(state:CizgiScoreState, player:string, action:GameAction):CizgiSco
   const scores = {...state.scores, [player]:state.scores[player]+guessRewards[state.correct.length],
     [state.drawer]:state.scores[state.drawer]+drawerReward};
   const correct = [...state.correct, player];
-  // The guesser's reward is applied first if both players cross the line on the same guess.
-  const winner = scores[player]>=state.target ? player : scores[state.drawer]>=state.target ? state.drawer : undefined;
-  const next = {...state, scores, correct};
-  if (winner) return {...next, step:state.step+1, phase:'finished', winner};
+  const next={...state,scores,correct};
   return correct.length===state.players.length-1 ? recap(next) : next;
 }
 
@@ -129,7 +133,7 @@ function project(state:CizgiScoreState, player:string, version:number):CizgiView
     kind:'cizgi', rule:state.rule, version, phase, step:state.step, phases:state.players.length,
     roster:[...state.players], submitted:[...state.correct], submittedByYou:state.correct.includes(player),
     hand:[], turn:state.drawer, counts:{}, stock:0, round:state.round, scores:{...state.scores}, roundResult:null,
-    result:state.winner ? {winners:[state.winner], scores:{...state.scores}, reason:'finish'} : null,
+    result:state.winners ? {winners:state.winners, scores:{...state.scores}, reason:state.winners.length?'finish':'draw'} : null,
     legal:legal(state,player), consent:[], readiness:[], reactions:{},
     ...(isDrawer && state.drafts?.[player] && {draft:structuredClone(state.drafts[player])}),
     ...(showingDrawing && state.drawingStep!==undefined && {

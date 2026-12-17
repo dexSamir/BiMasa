@@ -56,18 +56,36 @@ test("vote anonymity, one vote and no self voting", () => {
   m.advance();
   assert.equal(m.b.scores[1], 1);
 });
+const art = {
+  strokes: [
+    {
+      tool: "pencil" as const,
+      color: "#1632ac",
+      size: 5,
+      points: [
+        [0.1, 0.4],
+        [0.6, 0.5],
+      ] as [number, number][],
+    },
+  ],
+};
 test("rotating private stories and expiry", () => {
   const m = new Match(3);
-  for (let i = 0; i < 3; i++) m.act(i, { ...move, n: i });
-  assert.equal(m.view(1).prompt, 0);
-  assert(!m.act(1, { ...move, step: 1, n: 256 }));
-  assert(!m.act(1, { ...move, step: 1, n: 99999 }));
-  assert(m.act(1, { ...move, step: 1, n: 7 }));
+  for (let i = 0; i < 3; i++)
+    assert(m.act(i, { ...move, kind: "sentence", text: "Ev " + i }));
+  assert.equal(m.view(1).previousEntry?.player, "0");
+  assert(!m.act(1, { ...move, step: 1, n: 7 }));
+  assert(m.act(1, { ...move, step: 1, kind: "painting", drawing: art }));
   m.advance();
-  assert.equal(m.view(2).prompt, 7);
-  assert.deepEqual(m.view(2).stories, []);
+  assert.deepEqual(m.view(2).previousEntry, {
+    kind: "drawing",
+    drawing: art,
+    step: 1,
+    player: "1",
+  });
+  assert.equal(m.view(2).chains, undefined);
   m.advance();
-  assert.deepEqual(m.view(1).stories[0], [0, 7, -1]);
+  assert(m.view(1).chains![0].entries[2].fallback);
 });
 for (let g = 0; g < 4; g++)
   test(games[g].name + " complete simulation", () => {
@@ -230,17 +248,24 @@ test("Okey claim and finish validation are authoritative", () => {
   }
   assert(!m.act(1, { ...move, kind: "discard", n: m.hands[1][0] }));
 });
-test("only approved drawing colors and outlines survive the chain", () => {
+test("private drafts, stale updates, safety and expiry", () => {
   const m = new Match(3);
-  for (let i = 0; i < 3; i++) m.act(i, { ...move, n: i });
-  assert(!m.act(1, { ...move, step: 1, n: 6 * 6 * 256 + 1 }));
-  assert(m.act(1, { ...move, step: 1, n: 6 * 256 + 255 }));
+  assert(!m.act(0, { ...move, kind: "sentence", text: "https://example.com" }));
+  for (let i = 0; i < 3; i++) assert(m.auto(i));
+  const ink = { ...move, step: 1, kind: "ink", drawing: art, seq: 1 };
+  assert(
+    !m.act(0, {
+      ...ink,
+      drawing: { strokes: Array(121).fill(art.strokes[0]) },
+    }),
+  );
+  assert(m.act(0, ink));
+  assert(!m.act(0, ink));
+  assert.deepEqual(m.view(0).art, art);
+  assert(!m.view(1).art);
   m.advance();
-  assert.equal(m.view(2).prompt, 6 * 256 + 255);
-  assert(m.auto(2));
-  assert.equal(m.chains[0][2], 0);
+  assert.equal(m.view(1).previousEntry?.automatic, true);
 });
-
 import { cleanText, limit } from "./src/messages";
 test("single-line Unicode messages reject invalid or invisible content", () => {
   assert.equal(cleanText("  salam ✨  "), "salam ✨");
@@ -311,4 +336,102 @@ test("Okey public movement journal rejects stale moves and conceals draws", () =
     assert.equal(m.view((i + 1) % 4).tops[i], discard.n);
   }
   assert.equal(m.b.movements!.length, 8);
+});
+
+import { normalizeAnswer } from "./src/original/drawing/normalize";
+import { defaults } from "./src/modes";
+import { library } from "./src/original/content";
+test("pictured hand: black 2, false 3, black 4; blue 9 finishes", () => {
+  for (const circular of [true, false])
+    for (const middle of [104, 105, 41]) {
+      const m = new Match(1, { ...defaults(1), circular });
+      const state = m.tiles!;
+      state.indicator = indicator(40);
+      state.hands["0"] = [
+        92,
+        middle,
+        42,
+        23,
+        10,
+        36,
+        49,
+        45,
+        46,
+        47,
+        6,
+        7,
+        8,
+        9,
+        34,
+      ].map(physical);
+      m.syncTiles(state);
+      assert(!m.act(0, { ...move, kind: "finish", n: 92 }));
+      assert.equal(m.b.revision, 0);
+      assert(m.act(0, { ...move, kind: "finish", n: 34 }));
+      assert.equal(m.view(2).okey?.winningHand?.discard.id, "34");
+      assert.equal(
+        m.view(2).okey?.winningHand?.groups.flatMap((g) => g.tiles).length,
+        14,
+      );
+    }
+});
+test("Turkish guess normalization stays exact", () => {
+  for (const [a, b] of [
+    ["ağaç", "AGAC"],
+    ["şemsiye", "SEMSIYE"],
+    ["gözlük", "gozlük"],
+    ["GÖZLÜK", "gozluk"],
+    ["IŞIK", "isik"],
+    ["çiçek", "cicek"],
+    ["  Deniz   Feneri ", "deniz feneri"],
+  ])
+    assert.equal(normalizeAnswer(a), normalizeAnswer(b));
+  assert.notEqual(normalizeAnswer("çiçek"), "cice");
+});
+test("AFK rotation, bounded game and ten-second choices", () => {
+  const m = new Match(3, defaults(3, "score"));
+  for (let i = 0; i < 3; i++) {
+    assert.equal(m.b.duration, 10000);
+    assert.equal(m.b.turn, i);
+    m.advance();
+  }
+  assert(m.finished);
+  assert.deepEqual(m.b.winners, []);
+});
+test("live ink is restricted, answer private, no repeat points, tied cycle", () => {
+  const m = new Match(3, defaults(3, "score"));
+  assert.equal(m.view(0).scoring!.target, 100);
+  for (let i = 0; i < 3; i++) {
+    const act = (id: number, kind: string) =>
+      m.act(id, {
+        ...move,
+        kind,
+        step: m.b.step,
+        n: 0,
+        drawing: art,
+        seq: 1,
+        text: m.view(i).scoring!.answer,
+      });
+    assert.equal(m.b.turn, i);
+    assert(act(i, "pick"));
+    const a = (i + 1) % 3,
+      c = (i + 2) % 3;
+    assert(!act(a, "ink"));
+    assert(act(i, "ink"));
+    assert.deepEqual(m.view(a).art, art);
+    assert(!m.view(a).scoring!.answer);
+    if (i === 0 && m.drawing?.rule === "cizgi-2")
+      m.drawing.scores = { "0": 99, "1": 99, "2": 99 };
+    assert(act(a, "guess"));
+    assert(!act(a, "guess"));
+    assert(act(c, "guess"));
+    assert(!m.finished);
+    m.advance();
+  }
+  assert(m.finished);
+  assert.deepEqual(m.b.winners, [0, 1, 2]);
+});
+test("approved unique project-native reactions", () => {
+  assert.equal(new Set(library.map((x) => x.caption)).size, 130);
+  assert(library.every((x) => x.approved && x.source === "BiMasa Family"));
 });

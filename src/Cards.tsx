@@ -121,6 +121,7 @@ export default function Cards({ r, names, i, seats }: Props) {
       set(false);
     }
   }
+  useCardMotion(r, i);
   if (r.winner)
     return <p>{names.map((n, k) => n + " · " + b.scores[k]).join(" / ")}</p>;
   return (
@@ -138,7 +139,15 @@ export default function Cards({ r, names, i, seats }: Props) {
         action={action}
         busy={busy}
         seats={seats}
-        effect={null}
+        effect={
+          b.cardEvent?.declared
+            ? names[b.cardEvent.actor] + " · UNO!"
+            : b.last === "play" && board.top.kind !== "number"
+              ? names[b.cardEvent?.actor ?? 0] +
+                " · " +
+                t(board.top.kind === "skip" ? "skipTurn" : board.top.kind)
+              : null
+        }
         reconnecting={false}
       />
     </div>
@@ -574,9 +583,23 @@ export function RenkBoard({
               {t("declarationNotice")}
             </p>
           )}
+          {turn && board.hand.length === 2 && (
+            <small role="status">
+              {declared === board.version
+                ? "Kartını oynayınca UNO ilan edilecek"
+                : "Tek karta düşmeden UNO! düğmesine bas."}
+            </small>
+          )}
+          {board.legal.includes("declare") && (
+            <strong role="alert">Tek kartın kaldı. Yakalanmadan UNO de!</strong>
+          )}
+          {board.hand.length === 1 && board.vulnerable !== player && (
+            <small>Tek kart · İlan penceresi kapalı</small>
+          )}
           <div className="play-controls uno-controls flex">
             {turn && board.hand.length === 2 && (
               <button
+                className="primary"
                 aria-pressed={declared === board.version}
                 onClick={() =>
                   setDeclare(declared === board.version ? -1 : board.version)
@@ -760,4 +783,97 @@ export function RenkBoard({
       )}
     </DndContext>
   );
+}
+
+// Public card face travels only after the server has accepted a play.
+// A stock transfer uses anonymous backs, including penalties and challenges.
+function useCardMotion(r: Props["r"], me: number) {
+  const b = r.board,
+    seen = useRef({ id: socket.id, revision: b.revision });
+  const reduced = useReducedMotion();
+  useLayoutEffect(() => {
+    const old = seen.current;
+    seen.current = { id: socket.id, revision: b.revision };
+    const event = b.cardEvent;
+    if (
+      old.id !== socket.id ||
+      old.revision + 1 !== b.revision ||
+      !event ||
+      reduced ||
+      b.between ||
+      r.winner
+    )
+      return;
+    const table = document.querySelector(".uno-game");
+    if (!table) return;
+    const seat = (k: number) =>
+      table.querySelector<HTMLElement>(
+        '[data-seat="' +
+          ((k - me + r.players.length) % r.players.length) +
+          '"]',
+      );
+    const stock = table.querySelector<HTMLElement>(".stock-card"),
+      top = table.querySelector<HTMLElement>("[data-discard-id]");
+    const animations: Animation[] = [],
+      backs: HTMLElement[] = [];
+    function fly(
+      from: HTMLElement,
+      to: HTMLElement,
+      node: HTMLElement,
+      delay: number,
+    ) {
+      const f = from.getBoundingClientRect(),
+        d = to.getBoundingClientRect();
+      const x = f.left + f.width / 2 - d.left - d.width / 2,
+        y = f.top + f.height / 2 - d.top - d.height / 2;
+      const flight = node.animate(
+        [
+          {
+            transform:
+              "translate(" + x + "px," + y + "px) rotate(-12deg) scale(.65)",
+          },
+          { transform: "translate(0,0) rotate(0) scale(1)" },
+        ],
+        {
+          duration: 285,
+          delay,
+          fill: "backwards",
+          easing: "cubic-bezier(.2,.7,.3,1)",
+        },
+      );
+      animations.push(flight);
+    }
+    const origin = seat(event.actor);
+    if (b.last === "play" && event.actor !== me && origin && top)
+      fly(origin, top, top, 0);
+    event.draws.forEach((count, k) => {
+      const target = seat(k);
+      if (!stock || !target || !count) return;
+      const rect = target.getBoundingClientRect();
+      for (let j = 0; j < count; j++) {
+        const back = document.createElement("span");
+        back.className = "uno-back transit";
+        back.setAttribute("aria-hidden", "true");
+        Object.assign(back.style, {
+          position: "fixed",
+          width: "42px",
+          height: "62px",
+          borderRadius: "7px",
+          border: "3px solid #fff",
+          pointerEvents: "none",
+          zIndex: 90,
+          left: rect.left + rect.width / 2 - 21 + "px",
+          top: rect.top + rect.height / 2 - 31 + "px",
+        });
+        table.closest(".game")!.append(back);
+        backs.push(back);
+        fly(stock, target, back, (b.last === "play" ? 210 : 0) + j * 48);
+        animations.at(-1)!.onfinish = () => back.remove();
+      }
+    });
+    return () => {
+      animations.forEach((a) => a.cancel());
+      backs.forEach((n) => n.remove());
+    };
+  }, [b.revision, reduced, me]);
 }

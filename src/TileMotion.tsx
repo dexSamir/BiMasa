@@ -21,10 +21,10 @@ export function TileMotion({ board, me }: { board: Board; me: number }) {
     const game = anchor.current!.closest(".game")!;
     const points = new Map<string, Point>();
     for (const el of game.querySelectorAll<HTMLElement>(
-      "[data-seat],[data-drop],[data-source=draw],[data-tile]",
+      "[data-finish],[data-seat],[data-drop],[data-source=draw],[data-tile]",
     )) {
       const rect = el.getBoundingClientRect();
-      const key = ["seat", "drop", "source", "tile"].find(
+      const key = ["finish","seat", "drop", "source", "tile"].find(
         (k) => el.dataset[k] !== undefined,
       )!;
       points.set(key + el.dataset[key], {
@@ -55,7 +55,7 @@ export function TileMotion({ board, me }: { board: Board; me: number }) {
             : spot("tile" + event.tile);
       const player = own ?? seat;
       const pile =
-        event.kind === "draw"
+        event.kind==="finish" ? spot("finish") : event.kind === "draw"
           ? spot("sourcedraw")
           : spot("drop" + (sending ? k : (k + 3) % 4));
       if (player && pile)

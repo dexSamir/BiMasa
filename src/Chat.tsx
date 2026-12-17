@@ -339,6 +339,7 @@ export default function Chat({ v, peer }: { v: View; peer?: Person }) {
   }
   function react(msg: Message, e: string) {
     if (busy) return;
+    hoverOn("");
     void transmit({
       react: msg.id,
       icon: msg.reactions[me] === e ? undefined : e,
@@ -364,7 +365,89 @@ export default function Chat({ v, peer }: { v: View; peer?: Person }) {
         reply: reply || undefined,
       });
   }
+  const [hover, hoverOn] = useState("");
+  const popupRef = useRef<HTMLDivElement>(null);
+  const anchorId = panel === "react" ? active : panel ? "" : hover;
+  useLayoutEffect(() => {
+    const box = popupRef.current,
+      list = history.current;
+    const bubble = list?.querySelector<HTMLElement>(
+      '[data-mid="' + anchorId + '"] .bubble',
+    );
+    if (!anchorId || !box || !list || !bubble) return;
+    const dismiss = () => {
+      hoverOn("");
+      if (panel === "react") {
+        select("");
+        show("");
+      }
+    };
+    const outside = (e: PointerEvent) => {
+      if (
+        !box.contains(e.target as Node) &&
+        !bubble.parentElement?.contains(e.target as Node)
+      )
+        dismiss();
+    };
+    const esc = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        dismiss();
+      }
+    };
+    box.showPopover();
+    const vv = visualViewport;
+    const fit = () => {
+      const b = bubble.getBoundingClientRect(),
+        h = list.getBoundingClientRect();
+      const top = Math.max(h.top, vv?.offsetTop ?? 0),
+        bottom = Math.min(
+          h.bottom,
+          (vv?.offsetTop ?? 0) + (vv?.height ?? innerHeight),
+        );
+      if (b.bottom < top || b.top > bottom) {
+        dismiss();
+        return;
+      }
+      const left = Math.max(h.left, vv?.offsetLeft ?? 0) + 3,
+        right =
+          Math.min(h.right, (vv?.offsetLeft ?? 0) + (vv?.width ?? innerWidth)) -
+          3;
+      box.style.maxWidth = Math.max(1, right - left) + "px";
+      box.style.maxHeight = Math.max(1, bottom - top) + "px";
+      const w = box.offsetWidth,
+        y = box.offsetHeight;
+      box.style.left =
+        Math.max(left, Math.min(right - w, b.left + (b.width - w) / 2)) + "px";
+      box.style.top =
+        Math.max(
+          top,
+          Math.min(bottom - y, b.top - y >= top ? b.top - y : b.bottom),
+        ) + "px";
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(bubble);
+    ro.observe(list);
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", esc, true);
+    window.addEventListener("scroll", fit, true);
+    window.addEventListener("resize", fit);
+    vv?.addEventListener("resize", fit);
+    vv?.addEventListener("scroll", fit);
+    return () => {
+      ro.disconnect();
+      box.hidePopover();
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("keydown", esc, true);
+      window.removeEventListener("scroll", fit, true);
+      window.removeEventListener("resize", fit);
+      vv?.removeEventListener("resize", fit);
+      vv?.removeEventListener("scroll", fit);
+    };
+  }, [anchorId, panel, hidden, last?.id]);
   function menu(id: string) {
+    hoverOn("");
     select(id);
     show("react");
   }
@@ -485,6 +568,10 @@ export default function Chat({ v, peer }: { v: View; peer?: Person }) {
                   )}
                   <m.div
                     data-mid={msg.id}
+                    onPointerEnter={(e) => {
+                      if (e.pointerType === "mouse" && !panel) hoverOn(msg.id);
+                    }}
+                    onPointerLeave={() => hoverOn("")}
                     className={
                       "lineMsg " +
                       (mine ? "own " : "") +
@@ -590,13 +677,36 @@ export default function Chat({ v, peer }: { v: View; peer?: Person }) {
                       >
                         <Smile size={16} />
                       </button>
-                      <div className="hoverEmoji">
-                        {emoji.slice(0, 6).map((e) => (
-                          <button key={e} onClick={() => react(msg, e)}>
-                            {e}
-                          </button>
-                        ))}
-                      </div>
+                      {anchorId === msg.id && (
+                        <div
+                          popover="manual"
+                          ref={popupRef}
+                          className="reactionBar"
+                        >
+                          {emoji.slice(0, 6).map((e) => (
+                            <button key={e} onClick={() => react(msg, e)}>
+                              {e}
+                            </button>
+                          ))}
+                          {panel === "react" && (
+                            <>
+                              <button onClick={() => respond(msg.id)}>
+                                Yanıtla
+                              </button>
+                              <button onClick={() => show("more")}>
+                                Diğer
+                              </button>
+                              {Object.entries(msg.reactions).map(
+                                ([id, icon]) => (
+                                  <small key={id}>
+                                    {name(id)} {icon}
+                                  </small>
+                                ),
+                              )}
+                            </>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </m.div>
                 </div>
@@ -610,7 +720,7 @@ export default function Chat({ v, peer }: { v: View; peer?: Person }) {
             </button>
           )}
           <div className="dock">
-            {panel && (
+            {panel && panel !== "react" && (
               <div className={"pop " + panel + "Panel"}>
                 <div className="popTop">
                   {
@@ -698,33 +808,6 @@ export default function Chat({ v, peer }: { v: View; peer?: Person }) {
                     ))}
                   </div>
                 )}
-                {panel === "react" &&
-                  (current ? (
-                    <>
-                      <div className="icons">
-                        {emoji.slice(0, 6).map((e) => (
-                          <button
-                            key={e}
-                            aria-pressed={current.reactions[me] === e}
-                            onClick={() => react(current, e)}
-                          >
-                            {e}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="tabs">
-                        <button onClick={() => respond(active)}>Yanıtla</button>
-                        <button onClick={() => show("more")}>Diğer</button>
-                      </div>
-                      {Object.entries(current.reactions).map(([id, e]) => (
-                        <small key={id}>
-                          {name(id)} {e}
-                        </small>
-                      ))}
-                    </>
-                  ) : (
-                    <p>Mesaj artık yok</p>
-                  ))}
                 {(panel === "emoji" || panel === "more") && (
                   <EmojiPicker
                     guest={me}

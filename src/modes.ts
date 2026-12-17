@@ -92,10 +92,10 @@ export const modes: Spec[] = [
     max: 10,
     teams: false,
     bots: false,
-    seconds: [18, 75, 50, 5],
+    seconds: [10, 75, 15, 5],
     lengths: ["quick"],
     scoring:
-      "Sadece gerçek oyuncular. Doğru tahmin 12–2 puan, çizene 3 puan. Hedefe ilk ulaşan kazanır.",
+      "Sadece gerçek oyuncular. 10 sn içinde seç. Tahmin sırasına göre 12–2 puan, çizene her bilen için +3. Hedefe ulaşılan tur tamamlanır. En yüksek puan kazanır.",
   },
 ];
 export function defaults(game: number, id?: string): Config {

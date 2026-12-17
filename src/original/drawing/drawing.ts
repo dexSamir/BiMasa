@@ -6,10 +6,11 @@ export const shapeTools=['line','square','rectangle','circle','ellipse','triangl
 const style={color:z.string().regex(/^#[0-9a-f]{6}$/i),size:z.number().finite().min(1).max(32)};
 const point=z.tuple([coordinate,coordinate]);
 const markSchema=z.union([
- z.strictObject({...style,tool:z.enum(['pencil','eraser']),points:z.array(point).min(1).max(drawingLimits.pointsPerStroke)}),
+ z.strictObject({...style,tool:z.enum(['pencil','eraser','brush','bucket']),points:z.array(point).min(1).max(drawingLimits.pointsPerStroke)}),
  z.strictObject({...style,tool:z.enum(shapeTools),from:point,to:point,fill:z.boolean()}),
 ]);
 export const drawingSchema=z.strictObject({strokes:z.array(markSchema).max(drawingLimits.strokes)})
+ .refine(d=>d.strokes.filter(m=>m.tool==='bucket').length<=8)
  .refine(d=>drawingPointCount(d.strokes)<=drawingLimits.totalPoints)
  .refine(d=>new TextEncoder().encode(JSON.stringify(d)).byteLength<=drawingLimits.bytes);
 export function drawingPointCount(marks:DrawingMark[]):number{return marks.reduce((n,m)=>n+('points' in m?m.points.length:0),0)}

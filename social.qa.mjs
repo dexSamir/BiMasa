@@ -17,7 +17,7 @@ async function boot() {
 }
 let server = await boot();
 const browser = await chromium.launch();
-const url = "http://127.0.0.1:4291";
+const url = "http://127.0.0.1:4292";
 const pages = [];
 const click = (p, name) =>
   p
@@ -246,6 +246,28 @@ try {
         if (!board || board.step !== step || board.revision !== revision)
           continue;
         const move = { kind: "pick", n: step % 2 ? 255 : 0, step, revision };
+        if (g === "Çizgi Zinciri")
+          Object.assign(
+            move,
+            step % 2
+              ? {
+                  kind: "painting",
+                  drawing: {
+                    strokes: [
+                      {
+                        tool: "pencil",
+                        points: [
+                          [0, 0],
+                          [1, 1],
+                        ],
+                        color: "#112233",
+                        size: 7,
+                      },
+                    ],
+                  },
+                }
+              : { kind: "sentence", text: "Bir uçurtma" },
+          );
         if (g === "UNO") {
           const u = board.uno;
           const card = u.hand.find(

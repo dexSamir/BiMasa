@@ -9,7 +9,7 @@ export const games = [
     name: "Okey",
     count: 4,
     time: "5–15 dk",
-    rule: "14 taşı aynı renkte ardışık veya farklı renklerde eşit sayılı en az üçlü gruplara ayır. Yedi çift de geçerli. Göstergeyi izleyen taş joker, sahte okey onun sabit değeri. Bir taş çek, birini at. İlk oyuncu doğrudan atar. Kazanmak için son taşı seçip Eli bitir düğmesine bas.",
+    rule: "14 taşı aynı renkte ardışık veya farklı renklerde eşit sayılı en az üçlü gruplara ayır. Yedi çift de geçerli. Göstergeyi izleyen taş joker, sahte okey onun sabit değeri. Bir taş çek, birini at. İlk oyuncu doğrudan atar. Kazanmak için son taşı bayrağa sürükle veya seçip Eli bitir düğmesine bas.",
   },
   {
     name: "Goygoy",
@@ -21,7 +21,7 @@ export const games = [
     name: "Çizgi Zinciri",
     count: 3,
     time: "1–3 dk",
-    rule: "Bir konu seç. Yanındaki oyuncunun konusunu çizgilerle anlat. Sonraki çizimi tahmin et. Zincirde tüm hikâyeleri birlikte izle. Puanlı oyunda doğru tahminlerle hedefe ulaş.",
+    rule: "Kısa bir cümle yaz. Başka bir oyuncunun fikrini çiz. Sonraki çizimi tahmin et. Zincirde tüm hikâyeleri birlikte izle. Puanlı oyunda doğru tahminlerle hedefe ulaş.",
   },
 ];
 export const phrases = [
@@ -103,7 +103,13 @@ export type Board = {
   done: boolean[];
   choices: number[];
   prompt: number;
-  stories: number[][];
+
+  previousEntry?: import("./original/shared").CizgiEntry;
+  art?: import("./original/shared").Drawing;
+  draftVersion?: number;
+  chains?: import("./original/shared").CizgiChain[];
+  cheers?: Record<number, Record<string, string>>;
+  cardEvent?: { actor: number; draws: number[]; declared: boolean };
   votes: number[];
   winners: number[];
   revision: number;
@@ -125,13 +131,16 @@ export const blank = (): Board => ({
   done: [],
   choices: [],
   prompt: -1,
-  stories: [],
+
   votes: [],
   winners: [],
   revision: 0,
   last: "",
 });
 export type Move = {
+  text?: string;
+  drawing?: import("./original/shared").Drawing;
+  seq?: number;
   kind: string;
   card?: import("./original/shared").CardAction;
   n?: number;
@@ -174,6 +183,7 @@ export type View = Social & {
   spaces?: import("./living").Summary[];
   live?: import("./living").Living;
   protocol?: number;
+  onlineCount?: number;
   me: Person;
   people: Person[];
   sent: string[];

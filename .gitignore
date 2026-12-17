@@ -1,6 +1,7 @@
 .family*.json*
 dist*/
 node_modules/
+.serena/
 test-results/
 .DS_Store
 .env*

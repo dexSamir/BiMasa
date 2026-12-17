@@ -1,7 +1,7 @@
 import { io } from "socket.io-client";
 import assert from "node:assert/strict";
 import { setTimeout as pause } from "node:timers/promises";
-const origin = "http://127.0.0.1:4287";
+const origin = "http://127.0.0.1:4292";
 async function client() {
   const s = io(origin, {
     transports: ["websocket"],
