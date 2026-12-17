@@ -2,7 +2,6 @@ import { defineConfig } from "vite";
 export default defineConfig({
   envDir: false,
   build: {
-    outDir: "dist31",
     assetsInlineLimit: 0,
     rollupOptions: {
       onwarn(warn, log) {

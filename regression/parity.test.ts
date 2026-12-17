@@ -1,22 +1,9 @@
-import { it, expect, vi } from "vitest";
-import { okey as rootTiles } from "../../packages/game-okey/src/index";
+import { it, expect } from "vitest";
+import { createHash } from "node:crypto";
 import { okey } from "../src/original/okey";
-import { renk as rootCards } from "../../packages/game-renk/src/index";
 import { renk } from "../src/original/renk";
-import {
-  cizgi as rootChain,
-  advanceCizgi as rootAdvance,
-} from "../../packages/game-cizgi/src/index";
 import { cizgi, advanceCizgi } from "../src/original/drawing";
-import {
-  goygoy as rootParty,
-  goygoyBot as rootBot,
-} from "../../packages/game-goygoy/src/index";
 import { goygoy, goygoyBot } from "../src/original/goygoy";
-vi.mock(
-  "../../packages/game-goygoy/src/content",
-  () => import("../src/original/content"),
-);
 const config = {
   players: ["a", "b", "c", "d"],
   teams: false,
@@ -29,66 +16,79 @@ function seed() {
     return Math.floor((n / 2 ** 32) * max);
   };
 }
-it("same opening deck, dealer, scores and legal moves", () => {
-  const a = rootCards.start(config, seed()),
-    b = renk.start(config, seed());
-  expect(b).toEqual(a);
-  expect(renk.project(b, b.players[b.turn], 0).playable).toEqual(
-    rootCards.project(a, a.players[a.turn], 0).playable,
+// Fingerprint deterministic traces verified against BiMasa 4546158.
+// The four checks run without access to the production checkout.
+
+function trace() {
+  const hash = createHash("sha256");
+  return {
+    add(value: unknown) {
+      hash.update(JSON.stringify(value) + "\n");
+    },
+    finish() {
+      return hash.digest("hex");
+    },
+  };
+}
+it("opening deck, dealer, scores and legal moves", () => {
+  const s = renk.start(config, seed()),
+    t = trace();
+  t.add(s);
+  t.add(renk.project(s, s.players[s.turn], 0).playable);
+  expect(t.finish()).toMatchInlineSnapshot(
+    `"07aeb66373f12cb57aa1361840655e2505bb386b381d4dda624ecf04112e4b67"`,
   );
 });
 it("Okey deal, invalid action, turns, bot decisions, timeout and score", () => {
-  const a = seed(),
-    b = seed();
-  let s = rootTiles.start(config, a),
-    t = okey.start(config, b);
-  expect(s).toEqual(t);
-  for (const [engine, state] of [
-    [rootTiles, s],
-    [okey, t],
-  ] as const)
-    expect(() => engine.apply(state, "absent", { type: "draw" })).toThrow();
+  const t = trace();
+  let s = okey.start(config, seed());
+  t.add(s);
+  expect(() => okey.apply(s, "absent", { type: "draw" })).toThrow();
   for (let k = 0; k < 300 && !s.result; k++) {
     const id = s.config.players[s.turn];
-    const x = k % 3 === 0 ? rootTiles.timeout(s) : rootTiles.bot(s);
-    const y = k % 3 === 0 ? okey.timeout(t) : okey.bot(t);
-    expect(x).toEqual(y);
-    s = rootTiles.apply(s, id, x!);
-    t = okey.apply(t, id, y!);
-    expect(okey.project(t, id, k)).toEqual(rootTiles.project(s, id, k));
+    const x = k % 3 === 0 ? okey.timeout(s) : okey.bot(s);
+    t.add(x);
+    s = okey.apply(s, id, x!);
+    t.add(okey.project(s, id, k));
   }
   expect(s.result).toBeTruthy();
-  expect(t).toEqual(s);
+  t.add(s);
+  expect(t.finish()).toMatchInlineSnapshot(
+    `"d4fe4471aef16dea9e95d7d7abe841de4f19f976e51252f361910e7b70b65bb8"`,
+  );
 });
-it("identical curated deck, submissions, voting, round transitions and winners", () => {
-  const a = seed(),
-    b = seed();
-  let s = rootParty.start(config, a),
-    t = goygoy.start(config, b);
+it("curated deck, submissions, voting, round transitions and winners", () => {
+  const t = trace(),
+    random = seed();
+  let s = goygoy.start(config, random);
   for (let k = 0; k < 60 && !s.result; k++) {
-    const p = config.players[k % 4];
-    const x = rootBot(s, p),
-      y = goygoyBot(t, p);
-    expect(x).toEqual(y);
+    const p = config.players[k % 4],
+      x = goygoyBot(s, p);
+    t.add(x);
     if (!x) continue;
-    s = rootParty.apply(s, p, x, a);
-    t = goygoy.apply(t, p, y!, b);
-    expect(t).toEqual(s);
+    s = goygoy.apply(s, p, x, random);
+    t.add(s);
   }
   expect(s.result).toBeTruthy();
+  expect(t.finish()).toMatchInlineSnapshot(
+    `"5d146a2c023f8d3b77023db5774390358ad1ff37c893b7fda0dddde67ef2c11a"`,
+  );
 });
 it("chain rotation, timeout fallback and reveal projections", () => {
-  let s = rootChain.start(config, seed()),
-    t = cizgi.start(config, seed());
+  const t = trace();
+  let s = cizgi.start(config, seed());
   for (let i = 0; i < 4; i++) {
-    if (!i) {
-      const action = { type: "cizgi.text" as const, text: "1", step: 0 };
-      s = rootChain.apply(s, "a", action, seed());
-      t = cizgi.apply(t, "a", action, seed());
-    }
-    s = rootAdvance(s);
-    t = advanceCizgi(t);
-    for (const id of config.players)
-      expect(cizgi.project(t, id, i)).toEqual(rootChain.project(s, id, i));
+    if (!i)
+      s = cizgi.apply(
+        s,
+        "a",
+        { type: "cizgi.text", text: "1", step: 0 },
+        seed(),
+      );
+    s = advanceCizgi(s);
+    for (const id of config.players) t.add(cizgi.project(s, id, i));
   }
+  expect(t.finish()).toMatchInlineSnapshot(
+    `"f26e7e894f3b9dd3a294dfbfd1d850ddf67c914752a0693c3de84bf7aad1bbef"`,
+  );
 });

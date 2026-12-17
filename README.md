@@ -1,6 +1,6 @@
 # BiMasa Family 3.1
 
-From this directory, use Node 22.14+ and npm. Run `npm ci`, then `npm run dev`. Open http://127.0.0.1:4292 exactly. The command builds dist31 once and serves it on loopback. Rebuild after frontend changes and restart after server changes.
+From this directory, use Node 22.14+ and npm. Run `npm ci`, then `npm run dev`. Open http://127.0.0.1:4292 exactly. The command builds dist once and serves it on loopback. Rebuild after frontend changes and restart after server changes.
 
 Open **Etkinlikler** and choose UNO (2 seats or 2×2 teams), Okey (4), Goygoy (3) or Çizgi Zinciri (3). Pick **Botla pratik** and **Hazırım** for solo play. For local multiplayer, open independent tabs and choose the same game and **Hızlı eşleş**. Each player confirms readiness. Enable **Keşifte görünürlük** under **Arkadaşlar** to receive requests. Friends can invite each other to private rooms.
 
@@ -12,7 +12,7 @@ UNO is the catalog label for BiMasa's independent card game with single-hand and
 
 Type a single line of up to 240 Unicode code points. Press Enter or Send. The arrow in the input opens approved phrases. Emoji, palette and personal pattern settings are available in all three composers. The server enforces a 600 ms message interval and a 250 ms reaction interval. A touch swipe replies. Long press opens message actions. The last 80 room messages and 80 friend messages per guest are held in memory. Reaction and reply references are checked against the conversation. Personal chat styles are stored per guest on this device.
 
-For the additional original Okey engine and rack comparison suites, run `../node_modules/.bin/vitest run regression` in this directory if the parent checkout's test dependencies are installed. Runtime, build, npm test and npm run qa only use Family dependencies.
+Run all commands from the BiMasa root. The full test suite includes the engine and rack comparisons.
 
 Run `node regression/audio.mjs` for offline Chromium checks of the restored sound envelopes. Set `KEEP_SHOTS=1` for a full QA rerun that keeps existing evidence except the updated route views.
 
@@ -36,4 +36,4 @@ OKEY_MOTION=1 npm run qa
 node social.qa.mjs
 ```
 
-The motion check uses deterministic QA deals for a bot win and a seven-pair replay. The social cycle uses five separate Chromium contexts. The optional Vitest parity test needs the original game packages in the parent checkout. Production and the commands above use only local dependencies.
+The motion check uses deterministic QA deals for a bot win and a seven-pair replay. The social cycle uses five separate Chromium contexts. Vitest compares seeded traces to fingerprints recorded from the original engines at 4546158. Production and the commands above use only local dependencies.

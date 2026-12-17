@@ -45,7 +45,7 @@ const app = createServer(async (req, res) => {
     ".woff2": "font/woff2",
   };
   try {
-    const file = await readFile("dist31" + path);
+    const file = await readFile("dist" + path);
     res
       .writeHead(200, {
         "Content-Type": types[extname(path)],

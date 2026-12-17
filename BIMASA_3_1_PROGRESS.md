@@ -14,3 +14,6 @@ Növbəti konkret yoxlama real kiçik ekranlı telefonda klaviatura açıq olark
 - QA, əlavə sınaqlar və 5 sessiyalı sosial dövr keçdi. Bot qələbəsi, 15 hadisə, 4 qrup, 375px, təkrar giriş, söhbət və insanın yeddi cütlə qələbəsi keçdi. Mobil düymə xalı örtürdü, düzəldildi. Playwright MCP font CSP xətası tapdı. Şrifti ayrıca fayla çıxarıram.
 - Son təmiz quraşdırma, build, 39 + 46 və OKEY_MOTION keçdi. Playwright MCP ilə real klikdən sonra 14 daş qaldı, konsol təmizdir. esbuild bütün src fayllarını giriş nöqtələrindən tapdı. Şəxsi məlumat və build Git-də deyil.
 - Müstəqil lokal Git codex/family. Ana repo toxunulmazdır. Family GitHub remote təsdiqlənməyib, push gözləyir. 4292-də mövcud bağlantı bitdikdən sonra serverin yenidən başladılması lazımdır. Məhsul araşdırması ayrıca sənəddədir.
+
+## Müstəqil kökə keçid
+İstifadəçi ayrıca lokal Git və 4292 restartını təsdiqlədi. Production qovluğu və tarixi yerində qalır. Family/BiMasa yeni kökdür. Standart dist istifadə olunur. Vitest yerli asılılıqdır, dörd müqayisə testi 4546158 mühərriklərinin təsdiqlənmiş çıxışları ilə ayrılıqda işləyir. 39+46 keçdi. Növbə yeni kökdə npm ci, build, test, QA, snapshot yoxlaması və 4292.

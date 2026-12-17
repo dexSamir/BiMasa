@@ -6,7 +6,7 @@
     "dev": "npm run build && npm start",
     "start": "tsx server.ts",
     "build": "tsc --noEmit && vite build",
-    "test": "node --import tsx --test rules.check.ts migration.check.ts",
+    "test": "node --import tsx --test rules.check.ts migration.check.ts && vitest run regression",
     "qa": "node qa.mjs"
   },
   "dependencies": {
@@ -29,6 +29,7 @@
     "prettier": "^3.10.3",
     "tsx": "4.23.15",
     "typescript": "5.9.3",
-    "vite": "6.4.6"
+    "vite": "6.4.6",
+    "vitest": "5.1.2"
   }
 }
