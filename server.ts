@@ -3,7 +3,7 @@ import { cleanText, limit, emoji, type Payload } from "./src/messages";
 import { createServer } from "node:http";
 import { topics, puzzleIndex, type Living } from "./src/living";
 import { existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
 import { Server, type Socket } from "socket.io";
@@ -23,8 +23,28 @@ import {
 import { configFor, specFor, type Config } from "./src/modes";
 import { Match } from "./engine";
 import { indicator, physical } from "./src/original/numbers";
-const port = 4292;
-const host = "127.0.0.1:" + port;
+const staging = process.env.BIMASA_STAGING === "1";
+const port = staging ? Number(process.env.PORT ?? 10000) : 4292;
+const host = staging ? process.env.RENDER_EXTERNAL_HOSTNAME : "127.0.0.1:4292";
+const password = process.env.BIMASA_TEST_PASSWORD;
+if (
+  staging &&
+  (!host ||
+    !/^[a-z0-9-]+\.onrender\.com$/.test(host) ||
+    !password ||
+    !/^[!-~]{24,128}$/.test(password) ||
+    process.env.FAMILY_QA === "1" ||
+    !Number.isInteger(port) ||
+    port < 1 ||
+    port > 65535)
+) {
+  throw Error("Invalid staging hostname, password, QA mode or port");
+}
+const origin = (staging ? "https://" : "http://") + host;
+const socketCookie = "__Host-bimasa-test=" + randomUUID();
+const expected = createHash("sha256")
+  .update("Basic " + Buffer.from("tester:" + password).toString("base64"))
+  .digest();
 const app = createServer(async (req, res) => {
   const path = req.url === "/" ? "/index.html" : req.url || "";
   if (
@@ -33,6 +53,26 @@ const app = createServer(async (req, res) => {
   ) {
     res.writeHead(404).end();
     return;
+  }
+  if (staging) {
+    const supplied = createHash("sha256")
+      .update(req.headers.authorization ?? "")
+      .digest();
+    if (!timingSafeEqual(supplied, expected)) {
+      res
+        .writeHead(401, {
+          "WWW-Authenticate": 'Basic realm="BiMasa test"',
+          "Cache-Control": "no-store",
+        })
+        .end();
+      return;
+    }
+    if (path === "/index.html") {
+      res.setHeader(
+        "Set-Cookie",
+        socketCookie + "; Path=/; Secure; HttpOnly; SameSite=Strict",
+      );
+    }
   }
   const types: Record<string, string> = {
     ".js": "text/javascript",
@@ -46,12 +86,14 @@ const app = createServer(async (req, res) => {
       .writeHead(200, {
         "Content-Type": types[extname(path)],
         "Content-Security-Policy":
-          "default-src 'self'; connect-src 'self' ws://" +
+          "default-src 'self'; connect-src 'self' " +
+          (staging ? "wss://" : "ws://") +
           host +
           "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
-        "Cache-Control": path.startsWith("/assets/")
-          ? "max-age=31536000, immutable"
-          : "no-store",
+        "Cache-Control":
+          !staging && path.startsWith("/assets/")
+            ? "max-age=31536000, immutable"
+            : "no-store",
       })
       .end(file);
   } catch {
@@ -60,11 +102,15 @@ const app = createServer(async (req, res) => {
 });
 const io = new Server(app, {
   serveClient: false,
+  ...(staging ? { transports: ["websocket" as const] } : {}),
   maxHttpBufferSize: 52_000,
   allowRequest: (req, cb) =>
     cb(
       null,
-      req.headers.host === host && req.headers.origin === "http://" + host,
+      req.headers.host === host &&
+        req.headers.origin === origin &&
+        (!staging ||
+          !!req.headers.cookie?.split(/;\s*/).includes(socketCookie)),
     ),
 });
 type Player = {
@@ -155,7 +201,11 @@ type Space = {
 const spaces = new Map<string, Space>();
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 const qa = process.env.FAMILY_QA === "1";
-const file = qa ? process.env.BM_TEST_FILE : ".family31.json";
+const file = staging
+  ? ".family-render.json"
+  : qa
+    ? process.env.BM_TEST_FILE
+    : ".family31.json";
 if (file && existsSync(file)) {
   const state = JSON.parse(readFileSync(file, "utf8"));
   if (state.version !== 3) throw Error("Family storage version");
@@ -1215,4 +1265,4 @@ io.on("connection", (socket) => {
     }, 60000).unref();
   });
 });
-app.listen(port, "127.0.0.1", () => console.log("http://" + host));
+app.listen(port, staging ? "0.0.0.0" : "127.0.0.1", () => console.log(origin));

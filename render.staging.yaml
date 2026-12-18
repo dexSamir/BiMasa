@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: bimasa-staging
+    runtime: node
+    repo: https://github.com/dexSamir/BiMasa
+    branch: master
+    plan: free
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: BIMASA_STAGING
+        value: "1"
+      - key: BIMASA_TEST_PASSWORD
+        sync: false
