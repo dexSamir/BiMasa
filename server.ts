@@ -23,12 +23,14 @@ import {
 import { configFor, specFor, type Config } from "./src/modes";
 import { Match } from "./engine";
 import { indicator, physical } from "./src/original/numbers";
-const staging = process.env.BIMASA_STAGING === "1";
-const port = staging ? Number(process.env.PORT ?? 10000) : 4292;
-const host = staging ? process.env.RENDER_EXTERNAL_HOSTNAME : "127.0.0.1:4292";
+const production = process.env.NODE_ENV === "production";
+const port = production ? Number(process.env.PORT ?? 10000) : 4292;
+const host = production
+  ? process.env.RENDER_EXTERNAL_HOSTNAME
+  : "127.0.0.1:4292";
 const password = process.env.BIMASA_TEST_PASSWORD;
 if (
-  staging &&
+  production &&
   (!host ||
     !/^[a-z0-9-]+\.onrender\.com$/.test(host) ||
     !password ||
@@ -38,9 +40,9 @@ if (
     port < 1 ||
     port > 65535)
 ) {
-  throw Error("Invalid staging hostname, password, QA mode or port");
+  throw Error("Invalid Render hostname, password, QA mode or port");
 }
-const origin = (staging ? "https://" : "http://") + host;
+const origin = (production ? "https://" : "http://") + host;
 const socketCookie = "__Host-bimasa-test=" + randomUUID();
 const expected = createHash("sha256")
   .update("Basic " + Buffer.from("tester:" + password).toString("base64"))
@@ -54,7 +56,7 @@ const app = createServer(async (req, res) => {
     res.writeHead(404).end();
     return;
   }
-  if (staging) {
+  if (production) {
     const supplied = createHash("sha256")
       .update(req.headers.authorization ?? "")
       .digest();
@@ -87,11 +89,11 @@ const app = createServer(async (req, res) => {
         "Content-Type": types[extname(path)],
         "Content-Security-Policy":
           "default-src 'self'; connect-src 'self' " +
-          (staging ? "wss://" : "ws://") +
+          (production ? "wss://" : "ws://") +
           host +
           "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
         "Cache-Control":
-          !staging && path.startsWith("/assets/")
+          !production && path.startsWith("/assets/")
             ? "max-age=31536000, immutable"
             : "no-store",
       })
@@ -102,14 +104,14 @@ const app = createServer(async (req, res) => {
 });
 const io = new Server(app, {
   serveClient: false,
-  ...(staging ? { transports: ["websocket" as const] } : {}),
+  ...(production ? { transports: ["websocket" as const] } : {}),
   maxHttpBufferSize: 52_000,
   allowRequest: (req, cb) =>
     cb(
       null,
       req.headers.host === host &&
         req.headers.origin === origin &&
-        (!staging ||
+        (!production ||
           !!req.headers.cookie?.split(/;\s*/).includes(socketCookie)),
     ),
 });
@@ -201,7 +203,7 @@ type Space = {
 const spaces = new Map<string, Space>();
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 const qa = process.env.FAMILY_QA === "1";
-const file = staging
+const file = production
   ? ".family-render.json"
   : qa
     ? process.env.BM_TEST_FILE
@@ -1265,4 +1267,6 @@ io.on("connection", (socket) => {
     }, 60000).unref();
   });
 });
-app.listen(port, staging ? "0.0.0.0" : "127.0.0.1", () => console.log(origin));
+app.listen(port, production ? "0.0.0.0" : "127.0.0.1", () =>
+  console.log(origin),
+);
