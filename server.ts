@@ -44,9 +44,28 @@ if (
 }
 const origin = (production ? "https://" : "http://") + host;
 const socketCookie = "__Host-bimasa-test=" + randomUUID();
+const loginCookie = "__Host-bimasa-login=" + randomUUID();
+const cookieFlags = "; Path=/; Secure; HttpOnly; SameSite=Strict";
+const validCredentials = (value: string) =>
+  timingSafeEqual(createHash("sha256").update(value).digest(), expected);
 const expected = createHash("sha256")
   .update("Basic " + Buffer.from("tester:" + password).toString("base64"))
   .digest();
+function loginPage(res: import("node:http").ServerResponse, failed = false) {
+  res.writeHead(failed ? 401 : 200, {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-store",
+    "Content-Security-Policy":
+      "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  }).end(`<!doctype html><html lang="tr"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BiMasa · Giriş</title><main><h1>BiMasa</h1>
+${failed ? '<p role="alert">Kullanıcı adı veya parola hatalı. Tekrar deneyin.</p>' : ""}
+<form method="post" action="/login">
+<p><label>Kullanıcı adı <input name="username" autocomplete="username" required></label></p>
+<p><label>Parola <input name="password" type="password" autocomplete="current-password" required></label></p>
+<button>Giriş yap</button></form></main></html>`);
+}
 const app = createServer(async (req, res) => {
   if (production && req.url === "/api/ready" && (req.method === "GET" || req.method === "HEAD")) {
     res.writeHead(existsSync("dist/index.html") ? 200 : 503, {
@@ -55,6 +74,39 @@ const app = createServer(async (req, res) => {
     return;
   }
   const path = req.url === "/" ? "/index.html" : req.url || "";
+  if (production && req.headers.host === host && path === "/login" && req.method === "POST") {
+    if (req.headers.origin !== origin ||
+        req.headers["content-type"] !== "application/x-www-form-urlencoded") {
+      res.writeHead(403).end();
+      return;
+    }
+    let body = "";
+    try {
+      for await (const chunk of req) {
+        if (body.length + chunk.length > 1024) {
+          res.writeHead(413).end();
+          return;
+        }
+        body += chunk;
+      }
+    } catch {
+      res.writeHead(400).end();
+      return;
+    }
+    const fields = new URLSearchParams(body);
+    const credentials = fields.get("username") + ":" + fields.get("password");
+    if (fields.get("username") !== "tester" ||
+        !validCredentials("Basic " + Buffer.from(credentials).toString("base64"))) {
+      loginPage(res, true);
+      return;
+    }
+    res.writeHead(303, {
+      Location: "/",
+      "Cache-Control": "no-store",
+      "Set-Cookie": loginCookie + cookieFlags,
+    }).end();
+    return;
+  }
   if (
     req.headers.host !== host ||
     !/^\/(theme\.js|index\.html|assets\/[\w.-]+)$/.test(path)
@@ -63,10 +115,13 @@ const app = createServer(async (req, res) => {
     return;
   }
   if (production) {
-    const supplied = createHash("sha256")
-      .update(req.headers.authorization ?? "")
-      .digest();
-    if (!timingSafeEqual(supplied, expected)) {
+    if (!req.headers.cookie?.split(/;\s*/).includes(loginCookie) &&
+        !validCredentials(req.headers.authorization ?? "")) {
+      if (path === "/index.html" && req.method === "GET" &&
+          req.headers.accept?.includes("text/html")) {
+        loginPage(res, !!req.headers.authorization);
+        return;
+      }
       res
         .writeHead(401, {
           "WWW-Authenticate": 'Basic realm="BiMasa test"',
@@ -78,7 +133,7 @@ const app = createServer(async (req, res) => {
     if (path === "/index.html") {
       res.setHeader(
         "Set-Cookie",
-        socketCookie + "; Path=/; Secure; HttpOnly; SameSite=Strict",
+        socketCookie + cookieFlags,
       );
     }
   }
