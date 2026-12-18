@@ -23,7 +23,7 @@ import {
 import { configFor, specFor, type Config } from "./src/modes";
 import { Match } from "./engine";
 import { indicator, physical } from "./src/original/numbers";
-const production = process.env.NODE_ENV === "production";
+const production = process.env.NODE_ENV === "production" || process.env.RENDER === "true";
 const port = production ? Number(process.env.PORT ?? 10000) : 4292;
 const host = production
   ? process.env.RENDER_EXTERNAL_HOSTNAME
@@ -48,6 +48,12 @@ const expected = createHash("sha256")
   .update("Basic " + Buffer.from("tester:" + password).toString("base64"))
   .digest();
 const app = createServer(async (req, res) => {
+  if (production && req.url === "/api/ready" && (req.method === "GET" || req.method === "HEAD")) {
+    res.writeHead(existsSync("dist/index.html") ? 200 : 503, {
+      "Cache-Control": "no-store",
+    }).end();
+    return;
+  }
   const path = req.url === "/" ? "/index.html" : req.url || "";
   if (
     req.headers.host !== host ||
