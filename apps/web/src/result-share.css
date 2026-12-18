@@ -1,4 +1,0 @@
-.dialog.result-share-dialog { width: min(100% - 2 * var(--gutter), 590px); }
-.result-share-preview { display: block; width: 100%; height: auto; border-radius: 12px; background: var(--panel); }
-.result-share-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.result-share-link { min-height: 44px; border: 1px solid var(--field-border); border-radius: 8px; padding-inline: 8px; }

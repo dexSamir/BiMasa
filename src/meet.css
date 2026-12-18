@@ -1,0 +1,146 @@
+.meetHome {
+  max-width: 1020px;
+  margin: auto;
+}
+.welcome,
+.palLine,
+.meeting,
+.meetActions,
+.faces {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.welcome {
+  justify-content: space-between;
+  overflow: hidden;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.welcome h1 {
+  font-size: clamp(26px, 3.2vw, 40px);
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+  margin: 7px 0 16px;
+}
+.welcome > svg {
+  width: 28%;
+  align-self: flex-end;
+}
+.meetGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(312px, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+.meetList,
+.meetPals {
+  padding: 6px 0;
+}
+.meetList .title,
+.meetPals .title {
+  margin: 0 0 10px;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.meetGrid h2,
+.meetList h2 {
+  font-size: 20px;
+}
+.meetList p,
+.meetPals p {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--muted);
+  max-width: 43ch;
+}
+.meetPals {
+  padding-left: 26px;
+  border-left: 1px solid var(--line);
+}
+.meeting,
+.palLine {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.meeting > div:nth-child(2) {
+  flex: 1;
+  min-width: 130px;
+  overflow-wrap: anywhere;
+}
+.meetActions,
+.palLine > button:last-child:not(:first-child) {
+  margin-left: auto;
+}
+.meeting button,
+.palLine button {
+  font-size: 14px;
+  padding: 8px 12px;
+}
+.faces {
+  gap: 0;
+  padding-left: 8px;
+}
+.faces svg {
+  margin-left: -8px;
+  border-radius: 50%;
+  outline: 2px solid var(--page);
+}
+.palLine .plain {
+  padding-left: 0;
+  text-align: left;
+  color: var(--ink);
+}
+.meetPals > small {
+  margin-bottom: 14px;
+}
+.seed {
+  padding: 24px 26px;
+  border-radius: 22px;
+  background: var(--sky);
+  margin: 0 0 20px;
+}
+.meetList + .seed {
+  margin-top: 20px;
+}
+.seed h2 {
+  font-size: clamp(22px, 2.3vw, 29px);
+  line-height: 1.24;
+  letter-spacing: -0.04em;
+  margin: 10px 0 22px;
+  max-width: 27ch;
+}
+.seed .flex {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.seed small {
+  color: var(--blue);
+  font-weight: 800;
+}
+@media (max-width: 780px) {
+  .meetGrid {
+    display: block;
+  }
+  .meetPals {
+    padding: 18px 0;
+    border: 0;
+  }
+  .welcome > svg {
+    width: 32%;
+  }
+  .welcome h1 em {
+    display: block;
+  }
+  .seed {
+    padding: 18px;
+  }
+  .seed button {
+    font-size: 14px;
+    padding: 9px;
+  }
+  .meeting .faces svg:not(:first-child) {
+    display: none;
+  }
+}

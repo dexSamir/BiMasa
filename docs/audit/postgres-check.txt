@@ -1,3 +1,0 @@
-2026-11-28 local disposable loopback cluster, PostgreSQL 17 binaries.
-Created fixture API roles separately, applied both Supabase migrations with ON_ERROR_STOP, executed private_runtime_snapshot.sql through ROLLBACK, then ran private-runtime.test.ts as a login member of bimasa_runtime. SQL checks passed; Vitest 1/1 passed. The server was shut down.
-The first run used the machine's default PostgreSQL 14 binaries and failed on security_invoker, as expected outside the documented PostgreSQL >=15 support floor. No hosted database was used.

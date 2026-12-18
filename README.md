@@ -1,65 +1,39 @@
-# BiMasa
+# BiMasa Family 3.1
 
-**Oyun bahane, sohbet şahane.** BiMasa is a Turkish-first social game table for Goygoy, Kelime Savaşı, Renk and classic Turkish Okey. Play with friends or choose a clearly labeled practice table, then keep chatting or play another hand together.
+From this directory, use Node 22.14+ and npm. Run `npm ci`, then `npm run dev`. Open http://127.0.0.1:4292 exactly. The command builds dist once and serves it on loopback. Rebuild after frontend changes and restart after server changes.
 
-## Run locally
+Open **Etkinlikler** and choose UNO (2 seats or 2×2 teams), Okey (4), Goygoy (3) or Çizgi Zinciri (3). Pick **Botla pratik** and **Hazırım** for solo play. For local multiplayer, open independent browser profiles and choose the same game and **Hızlı eşleş**. Each player confirms readiness. Enable **Keşifte görünürlük** under **Arkadaşlar** to receive requests. Friends can invite each other to private rooms.
 
-Requires Node.js 22.13 or later and npm.
+The header theme menu follows the system or stores an explicit light or dark preference. Favorites are local to this browser origin. Open Masa oluştur, create a private table and invite friends from Üyeler. Masalarım restores membership. Local guest profiles, hashed session keys, friendships, recent scores, membership, curated memories and meeting times persist in .family31.json. Messages, reports, proposals and active matches stay in memory. The snapshot expires on load after seven inactive days. To reset the closed pilot, stop the server and remove only that snapshot. Tabs share the guest key via local storage on this origin. Use separate browser profiles on shared devices. Clearing site data can remove guest access. Reports block the selected participant and remain local. This app is for local development only. Do not expose it to a public network.
+
+Run `npm test` for rule checks. Run `npm run build` then `npm run qa` for isolated Playwright checks on port 4292. If needed, install Chromium with `npx playwright install chromium`. Screenshots are written to test-results/screenshots.
+
+UNO is the catalog label for BiMasa's independent card game with single-hand and 500-point modes. It uses original art and nonstandard rules and has no official affiliation. In standalone game rooms, the host can fill vacant seats with named bots. Practice disables chat during play. The lounge and normal tables respect communication preferences. Sound settings are in Profile → Ayarlar, with quick mute in the arena.
+
+Type a single line of up to 240 Unicode code points. Press Enter or Send. The arrow in the input opens approved phrases. Emoji, palette and personal pattern settings are available in all three composers. The server enforces a 600 ms message interval and a 250 ms reaction interval. A touch swipe replies. Long press opens message actions. The last 80 room messages and 80 friend messages per guest are held in memory. Reaction and reply references are checked against the conversation. Personal chat styles are stored per guest on this device.
+
+Run all commands from the BiMasa root. The full test suite includes the engine and rack comparisons.
+
+Run `node regression/audio.mjs` for offline Chromium checks of the restored sound envelopes. Set `KEEP_SHOTS=1` for a full QA rerun that keeps existing evidence except the updated route views.
+
+Run node social.qa.mjs after building for the five-session social cycle on 4292 with temporary local storage.
+
+### 3.1 social entry
+Choose **Başka soru** to rotate the opening question, **Bu konuyla masa kur** for a group, or **Davet et** beside a mutual friend for a two-person conversation. Both participants must opt into any match. Duo tables offer UNO Düello. Select a group table for the full activity list. Unsent table drafts stay in the current page when switching between a game and chat.
+
+### Okey
+Drag the left discard or the stock to an empty slot or into a row. Drag a tile to the lower right to discard. A pointer click alone never draws. With the keyboard, press Enter or Space on the stock or left pile, select a tile and activate the right pile. Escape cancels a drag. Arrow keys reposition tiles. The Istaka menu contains sorting, undo, zoom, edit mode and discard history. Select a tile and use Bitiş to attempt a finish.
+
+## Verification
+
+Run STUDIO=1 npm run qa for a full multiplayer scoring game, and INTERACTION=1 npm run qa for presence and card motion. Stop the dev server before QA. Run these sequentially after building on the same port 4292. The QA processes use temporary loopback listeners and do not read the active pilot snapshot.
 
 ```sh
-npm ci
-npm run dev
-```
-
-Open [http://localhost:5173](http://localhost:5173). The authoritative server runs on port 3001. Try **Antrenman yap** for a bot table or use independent browser profiles to meet at a private room. For a local guest, an HttpOnly signed cookie ties the browser to its identity. The local server stores the signing key and snapshots in the ignored `.bimasa` directory. Clearing browser data removes access to an unlinked identity.
-
-```sh
-npm run lint
-npm run typecheck
 npm test
-npm run test:browser
-npm run build
-npm start
+npm run qa
+EXTRA31=1 npm run qa
+OKEY_MOTION=1 npm run qa
+node social.qa.mjs
 ```
 
-Install the matching headless Chromium browser with `npx playwright install chromium` if required. See the Playwright configuration for local server startup.
-
-## Project guides
-
-- [Product research](docs/product-research.md) and [UI design system](design-system/bimasa/MASTER.md)
-- [Game rules and variants](docs/game-rules.md) and [architecture](docs/architecture.md)
-- [Database and roles](docs/database.md), [deployment](docs/deployment.md) and [.env configuration](.env.example)
-- [Public deployment on Render Free and Supabase Free](docs/v2.1/RENDER_FREE_DEPLOYMENT.md)
-- [Implementation plan](docs/IMPLEMENTATION_PLAN.md) and [current progress and limits](docs/PROGRESS.md)
-- [Product update: features, verification and deployment requirements](docs/PRODUCT_UPDATE.md)
-
-## Safe source archives
-
-Run `npm run archive:source -- /tmp/bimasa-source.tar.gz` to snapshot current source,
-including uncommitted source changes. The destination must not already exist.
-Only approved source paths are included; runtime state, secrets, dependencies,
-reports, logs and caches are excluded even if tracked. Symbolic links are rejected.
-The archive is verified automatically. Verify a received archive with
-`npm run archive:verify -- /tmp/bimasa-source.tar.gz` and check guide links with
-`npm run check:docs`. Inspect source changes for embedded credentials before sharing.
-
-### Goygoy meme decks
-
-New matches use the mixed deck. The server also supports selecting the global or
-Türkiye pool through the Goygoy engine's `goygoyDeck` configuration. A match needs
-`players × (7 + rounds − 1)` unique cards, so use the mixed pool for larger matches.
-
-The active collection contains 500 images (300 Türkiye / 200 global) in
-`packages/game-goygoy/review/replacement-meme-manifest.json`. Keep established
-IDs stable because saved matches refer to them. The previous manifests and
-files remain available only for saved matches. Situation cards are unchanged.
-Store WebP files under `packages/game-goygoy/review/memes/{turkey,global}/`;
-the existing authenticated image endpoint serves them to all signed-in players.
-Only assets with documented permissions use public file storage. Permission
-status does not restrict gameplay eligibility. Preserve source and copyright
-metadata; an unverified source is not a license. Run `npm run validate:goygoy`
-and the focused content tests after imports. Preview the actual collection in
-`packages/game-goygoy/review/index.html`.
-
-The source listings identify the templates and do not grant reuse rights.
-Review image rights before public distribution.
+The motion check uses deterministic QA deals for a bot win and a seven-pair replay. The social cycle uses five separate Chromium contexts. Vitest compares seeded traces to fingerprints recorded from the original engines at 4546158. Production and the commands above use only local dependencies.

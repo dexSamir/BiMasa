@@ -1,0 +1,370 @@
+import { direct } from "./regression/direct31.mjs";
+import { chromium } from "playwright";
+import { AxeBuilder } from "@axe-core/playwright";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import assert from "node:assert/strict";
+const file = mkdtempSync(tmpdir() + "/family-") + "/state.json";
+async function boot() {
+  const server = spawn(process.execPath, ["--import", "tsx", "server.ts"], {
+    env: { ...process.env, FAMILY_QA: "1", BM_TEST_FILE: file },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  await once(server.stdout, "data");
+  return server;
+}
+let server = await boot();
+const browser = await chromium.launch();
+const url = "http://127.0.0.1:4292";
+const pages = [];
+const click = (p, name) =>
+  p
+    .getByRole("button", { name, exact: typeof name === "string" })
+    .first()
+    .click();
+const emit = (p, ...args) =>
+  p.evaluate((args) => window.ws.send("42" + JSON.stringify(args)), args);
+const wait = (p, fn) => p.waitForFunction(fn);
+const snap = async (p, name) => {
+  await p.waitForTimeout(230);
+  assert(
+    await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    name + " overflow",
+  );
+  const theme = await p.locator("html").getAttribute("data-theme");
+  await p.screenshot({
+    path:
+      "test-results/screenshots/" +
+      p.viewportSize().width +
+      "-" +
+      theme +
+      "-" +
+      name +
+      ".png",
+    fullPage: true,
+  });
+  console.log(name, p.viewportSize().width);
+};
+try {
+  for (const width of [1440, 390, 430, 1024, 360]) {
+    const ctx = await browser.newContext({
+      viewport: { width, height: 900 },
+      hasTouch: width < 500,
+      colorScheme: width < 500 ? "dark" : "light",
+      reducedMotion: "reduce",
+    });
+    const p = await ctx.newPage();
+    p.setDefaultTimeout(6000);
+    pages.push(p);
+    p.on("pageerror", console.error);
+    await p.addInitScript(() => {
+      window.WebSocket = class extends WebSocket {
+        constructor(...args) {
+          super(...args);
+          window.ws = this;
+          this.addEventListener("message", ({ data }) => {
+            if (data.startsWith('42["view",'))
+              window.v = JSON.parse(data.slice(2))[1];
+          });
+        }
+      };
+    });
+    await p.goto(url);
+    await wait(p, () => window.v);
+  }
+  const [a, b, c, d, e] = pages;
+  const id = (p) => p.evaluate(() => v.me.id);
+  const host = await id(a);
+  for (const p of [b, c, d]) {
+    await emit(p, "action", "hidden");
+    const target = await id(p);
+    await a.waitForFunction((t) => v.people.some((q) => q.id === t), target);
+    await emit(a, "action", "request", target);
+    await wait(p, () => v.requests.length);
+    await emit(p, "action", "accept", host);
+    await wait(p, () => v.friends.length);
+  }
+  await snap(a, "friends-home");
+  await click(a, "Başka soru");
+  await a.locator(".palLine").first().getByText("Davet et").click();
+  await wait(a, () => v.live?.pending.length);
+  const guest = await a.evaluate(() => v.live.pending[0]);
+  const invited = (await Promise.all([b, c, d].map(id))).indexOf(guest);
+  const peer = [b, c, d][invited];
+  await snap(peer, "invitation");
+  await click(peer, "Katıl");
+  await wait(peer, () => v.live?.members.length === 2);
+  assert.equal(await peer.evaluate(() => v.live.topic.index), 1);
+  await click(peer, /Konuşan bir orman/);
+  await snap(peer, "pair");
+  await click(peer, "Seçimini anlat");
+  assert(
+    (await peer.getByLabel("Mesaj yaz").inputValue()).startsWith(
+      "Konuşan bir orman",
+    ),
+  );
+  assert.equal(await a.evaluate(() => v.live.messages.length), 0);
+  await peer.getByLabel("Mesaj yaz").fill("Ormanda hangi ağaç konuşurdu?");
+  await click(peer, "Gönder");
+  await a.getByText("Ormanda hangi ağaç konuşurdu?").waitFor();
+  await click(a, "Masalarıma dön");
+  await click(peer, "Masalarıma dön");
+  await click(a, "Buluş");
+  await wait(a, () => v.live?.topic.counts[1] === 1);
+  await emit(a, "living", "delete", await a.evaluate(() => v.live.id));
+  await wait(a, () => !v.live);
+  await click(a, "Bu konuyla masa kur");
+  await wait(a, () => v.live?.topic);
+  await snap(a, "first-topic");
+  await emit(a, "living", "delete", await a.evaluate(() => v.live.id));
+  await wait(a, () => !v.live);
+  await click(a, "Masa oluştur");
+  await a.getByPlaceholder("Cuma sohbeti").fill("Hayal Atölyesi");
+  await snap(a, "create");
+  await click(a, "Özel masa kur");
+  await click(a, "Arkadaş davet et");
+  const sid = await a.evaluate(() => v.live.id);
+  await emit(e, "living", "enter", sid);
+  await e.locator(".toast").waitFor();
+  assert(!(await e.evaluate(() => v.live)));
+  await snap(e, "denied");
+  await emit(e, "living", "create", "Süre deneyi");
+  await wait(e, () => v.live);
+  const timerId = await e.evaluate(() => v.live.id);
+  await emit(e, "living", "suggest", timerId, 0);
+  await wait(e, () => v.live.proposal);
+  await click(e, "Hazırım");
+
+  for (const p of [b, c, d]) {
+    const name = await p.evaluate(() => v.me.name);
+    await click(a, name + " · Davet et");
+    await click(p, "Katıl");
+    await wait(p, () => v.live);
+  }
+  await click(a, /Üyeler/);
+  await a.getByLabel("Mesaj yaz").fill("Bugün ne keşfedelim?");
+  await a.getByLabel("Mesaj yaz").press("Enter");
+  await b.getByText("Bugün ne keşfedelim?").first().waitFor();
+  for (const width of [360, 390, 430, 768, 1024, 1920, 1440]) {
+    await a.setViewportSize({ width, height: 900 });
+    for (const theme of ["dark", "light"]) {
+      await a.locator(".theme select").selectOption(theme);
+      await snap(a, "conversation");
+    }
+  }
+  await click(a, "Konu aç");
+  await click(a, /Hangi dünyayı/);
+  await click(b, /Uzak bir gezegen/);
+  await click(a, "Kaydet");
+  await snap(a, "topics");
+  await click(b, /Hafıza/);
+  await snap(b, "memory");
+  await click(b, /Hafıza/);
+  await click(a, "Kapat");
+  await click(c, "Konu aç");
+  await click(c, /Üç İz/);
+  await click(a, "İpucu aç");
+  await wait(b, () => v.live.topic.puzzle.clues.length === 2);
+  await snap(a, "uc-iz");
+  await snap(b, "uc-iz");
+  const puzzle = await b.evaluate(() => v.live.topic.puzzle);
+  assert(!("answer" in puzzle));
+  for (const [n, option] of puzzle.options.entries()) {
+    await click(b, option);
+    await a.waitForFunction(
+      (n) =>
+        v.live.topic.puzzle.solved || v.live.topic.puzzle.misses.includes(n),
+      n,
+    );
+    if (await a.evaluate(() => v.live.topic.puzzle.solved)) break;
+  }
+  await a.getByText(/Buldunuz/).waitFor();
+  await snap(a, "uc-iz-result");
+  await click(a, "Kapat");
+
+  for (const p of [a, b])
+    console.log(
+      "axe",
+      (await new AxeBuilder({ page: p }).analyze()).violations.map((x) => [
+        x.id,
+        x.nodes[0].target,
+      ]),
+    );
+  for (const [g, n] of [
+    ["Çizgi Zinciri", 3],
+    ["UNO", 2],
+    ["Goygoy", 3],
+    ["Okey", 4],
+  ]) {
+    const proposer =
+      g === "Okey" ? d : g === "Goygoy" ? c : g === "UNO" ? b : a;
+    await a.getByLabel("Mesaj yaz").fill("Yarım kalan fikir");
+    await click(proposer, "Oyun öner");
+    await click(proposer, g);
+    await snap(proposer, "picker");
+    await click(proposer, /Öneriyi paylaş/);
+    await wait(a, () => v.live.proposal);
+    await snap(a, "proposal-" + g);
+    if (n < 4) await click(d, "Şimdi değil");
+    await click(a, "Hazırım");
+    await snap(b, "ready-" + g);
+    for (const p of pages.slice(1, n)) await click(p, "Hazırım");
+    await wait(a, () => v.room);
+    await a.locator(".playArea").waitFor();
+    await snap(a, "living-" + g);
+    assert.equal(
+      await a.getByLabel("Mesaj yaz").inputValue(),
+      "Yarım kalan fikir",
+    );
+    await snap(b, "living-" + g);
+    if (n < 4) {
+      assert(!(await d.evaluate(() => v.room)));
+      await d.locator("summary").filter({ hasText: "Tribün" }).click();
+      await snap(d, "spectator");
+    }
+    if (g === "UNO") {
+      await b.reload();
+      await wait(b, () => window.v?.room);
+      await click(b, /Sohbeti aç/);
+      await click(b, "Sohbeti kapat");
+    }
+    if (g === "Okey") await direct(pages, snap);
+    if (g === "Okey" || g === "Goygoy") await emit(a, "action", "leave");
+    else {
+      for (let j = 0; j < 400; j++) {
+        const r = await a.evaluate(() => v.room);
+        if (!r || r.winner) break;
+        const { turn, step, revision } = r.board;
+        const p = pages[g === "UNO" ? turn : r.board.done.indexOf(false)];
+        if (!p) {
+          await a.waitForTimeout(40);
+          continue;
+        }
+        const board = await p.evaluate(() => v.room?.board);
+        if (!board || board.step !== step || board.revision !== revision)
+          continue;
+        const move = { kind: "pick", n: step % 2 ? 255 : 0, step, revision };
+        if (g === "Çizgi Zinciri")
+          Object.assign(
+            move,
+            step % 2
+              ? {
+                  kind: "painting",
+                  drawing: {
+                    strokes: [
+                      {
+                        tool: "pencil",
+                        points: [
+                          [0, 0],
+                          [1, 1],
+                        ],
+                        color: "#112233",
+                        size: 7,
+                      },
+                    ],
+                  },
+                }
+              : { kind: "sentence", text: "Bir uçurtma" },
+          );
+        if (g === "UNO") {
+          const u = board.uno;
+          const card = u.hand.find(
+            (x) =>
+              u.playable.includes(x.id) &&
+              !(
+                x.kind === "wild4" &&
+                u.hand.some((y) => y.color && y.color === u.color)
+              ),
+          );
+          const type = u.legal.find((t) =>
+            ["accept", "chooseColor", "pass", "draw"].includes(t),
+          );
+          Object.assign(move, {
+            kind: "card",
+            card: card
+              ? {
+                  type: "play",
+                  id: card.id,
+                  ...(!card.color ? { color: "blue" } : {}),
+                  declare: u.hand.length === 2,
+                }
+              : { type, ...(type === "chooseColor" ? { color: "blue" } : {}) },
+          });
+        }
+        await emit(p, "action", "move", move, r.id, r.round);
+        await a.waitForFunction(
+          (b) => !v.room || JSON.stringify(v.room.board) !== b,
+          JSON.stringify(r.board),
+        );
+      }
+      await wait(a, () => v.room?.winner);
+      await snap(a, "result-" + g);
+    }
+    await a.waitForFunction(() => !v.room, null, { timeout: 16000 });
+    assert.equal(await a.evaluate(() => v.live.id), sid);
+    assert.equal(
+      await b.evaluate(() => v.live.messages[0].text),
+      "Bugün ne keşfedelim?",
+    );
+    await b.locator(".living .bubble").first().waitFor();
+    await a.locator(".living .bubble").first().waitFor();
+    assert.equal(
+      await a.getByLabel("Mesaj yaz").inputValue(),
+      "Yarım kalan fikir",
+    );
+    await a.getByLabel("Mesaj yaz").fill("");
+    await snap(a, "return-" + g);
+    await snap(b, "return-" + g);
+  }
+  await e.waitForFunction(() => !v.live.proposal, null, { timeout: 96000 });
+  assert(!(await e.evaluate(() => v.room)));
+  console.log("unfilled proposal expired without starting");
+  await click(a, "Masalarıma dön");
+  await snap(a, "saved");
+  server.kill();
+  await once(server, "exit");
+  server = await boot();
+  await a.reload();
+  await wait(a, () => window.v?.spaces.length);
+  await click(a, "Masaya dön");
+  await wait(a, () => v.live);
+  assert.deepEqual(
+    await a.evaluate(() => [
+      v.live.id,
+      v.live.members.length,
+      v.live.memory.length,
+      v.live.messages.length,
+    ]),
+    [sid, 4, 1, 0],
+  );
+  console.log("restart passed");
+  await emit(a, "living", "suggest", sid, 0);
+  await wait(a, () => v.live.proposal);
+  const token = await a.evaluate(() => v.live.proposal.id);
+  await emit(a, "living", "suggest", sid, 1);
+  await emit(a, "living", "yes", sid, token);
+  await emit(a, "living", "yes", sid, token);
+  await wait(a, () => v.live.proposal.ready === 1);
+  await emit(a, "living", "cancel", sid, token);
+  await wait(a, () => !v.live.proposal);
+  await emit(a, "living", "yes", sid, token);
+  await emit(a, "living", "suggest", sid, 0);
+  await a.waitForTimeout(300);
+  assert(!(await a.evaluate(() => v.live.proposal || v.room)));
+  const other = await a.evaluate(() => v.live.members[1]);
+  await emit(a, "action", "block", other);
+  await wait(a, () => v.live.members.length === 3);
+  await b.reload();
+  await wait(b, () => window.v);
+  assert(!(await b.evaluate(() => v.spaces.length)));
+  await emit(a, "living", "delete", sid);
+  await wait(a, () => !v.live && !v.spaces.length);
+  console.log(
+    "conflict, duplicate, stale, throttle, block and deletion passed",
+  );
+} finally {
+  await browser.close();
+  server.kill();
+}

@@ -1,4 +1,0 @@
-Method: Chrome DevTools MCP performance trace, page 1, cold reload, ignore cache, 1x CPU, no network throttle, local built app at http://127.0.0.1:43280/ on 2026-11-28.
-Navigation metrics from DevTools: LCP 1122ms, CLS 0.00.
-LCP breakdown: TTFB 25ms, load delay 135ms, load duration 62ms, render delay 901ms (rounding explains sum).
-CrUX unavailable for loopback; no field results, INP or soak measurements.
