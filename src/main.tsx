@@ -747,13 +747,13 @@ function App() {
                 ],
               ] as const
             )
-              .filter(([mode]) => mode !== "bot" || specFor(config).bots)
+              .filter(([mode]) => config.linkOnly?mode==="private":mode !== "bot" || (specFor(config).bots&&config.allowBots!==false))
               .map(([mode, title, desc, Icon]) => (
                 <button className="mode" key={mode} onClick={() => start(mode)}>
                   <Icon />
                   <span>
-                    {title}
-                    <small>{desc}</small>
+                    {config.linkOnly?"Özel masa kur":title}
+                    <small>{config.linkOnly?"Sadece bağlantıyla katıl":desc}</small>
                   </span>
                   <ChevronRight />
                 </button>

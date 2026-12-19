@@ -40,7 +40,8 @@ export default function Arena({
   const r = v.room!,
     { game: g, players, ready, winner, board: b } = r,
     a = { ...games[g], count: r.config?.count ?? games[g].count },
-    bots = !r.config || specFor(r.config).bots,
+    bots =
+      !r.config || (specFor(r.config).bots && r.config.allowBots !== false),
     me = v.me.id,
     i = players.indexOf(me);
   const person = (id: string) => v.people.find((p) => p.id === id);
@@ -252,7 +253,7 @@ export default function Arena({
                       Boş yerleri botla doldur
                     </button>
                   )}
-                  {bots && players.length === 1 && (
+                  {bots && !r.config?.linkOnly && players.length === 1 && (
                     <button onClick={() => send("start", g, "bot", r.config)}>
                       Botla pratik yap
                     </button>
@@ -361,11 +362,11 @@ export default function Arena({
           {waiting && (
             <section className="panel">
               <h2>
-                {r.mode === "quick" || r.host !== me
+                {r.mode === "quick" || r.config?.linkOnly || r.host !== me
                   ? "Oyun ipucu"
                   : "Arkadaş davet et"}
               </h2>
-              {r.mode === "quick" || r.host !== me ? (
+              {r.mode === "quick" || r.config?.linkOnly || r.host !== me ? (
                 <p>
                   {
                     [
@@ -373,7 +374,7 @@ export default function Arena({
                       "Serileri renk, takımları sayı ile sırala.",
                       "Rol kartını yalnız sen görebilirsin.",
                       "Çizimlerini parça parça oluştur.",
-                      "Altı bölgeyi gez, pasaportunu tamamla ve 360 kredi al.",
+                      "Altı ülkeyi gez, pasaportunu tamamla ve $360 al.",
                     ][g]
                   }
                 </p>

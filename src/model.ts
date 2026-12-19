@@ -26,8 +26,8 @@ export const games = [
   {
     name: "Atlas",
     count: 2,
-    time: "10–45 dk",
-    rule: "Zar at, ülke satın al ve kira topla. Aynı renkte üç ülkeyi edinip sırayla ev kur. Dördüncü bina oteldir. Bir durağa dokunarak yönet. İpotekli mülk kira getirmez. Kendi havalimanların arasında ücretsiz uç. Altı bölgeyi gezerek 360 kredi kazan. Terminalden geçiş 210 kredi. Gümrükten çift atarak, iki denemeyle veya ücretle çık. Son kalan ya da son turda en varlıklı olan kazanır.",
+    time:"Sınırsız",
+rule:"Şehir satın al, kira topla ve aynı ülkedeki üç şehri edinerek ev kur. Dördüncü bina oteldir. Mülklerini yönetmek için bir kareye dokun. Havalimanların arasında uç. Altı ülkeyi gezerek $360 kazan. Başlangıçtan geçiş $210. Hapisten çift atarak, iki denemeyle, kartla veya $60 ödeyerek çık. Artan kira açıksa 12. turdan sonra kiralar kademeli artar. Son kalan kazanır.",
   },
 ];
 export const phrases = [

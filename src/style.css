@@ -1197,3 +1197,14 @@ input {
 .cards .caption {padding:12px;flex-wrap:wrap}
 .cards .caption i {display:none}
 }
+.atlasSetup {text-align:left; margin-bottom:18px}
+.atlasSetup h2 {font-size:18px;margin:18px 0 12px}
+.atlasOptions{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:12px;margin-bottom:10px}
+.atlasOptions label,.atlasToggle {font-size:14px;font-weight:750}
+.atlasOptions select{display:block;width:100%;color:inherit;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:6px}
+.atlasToggle{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;padding:8px 0}
+.atlasSetup small{font-size:12px;font-weight:500}
+.atlasToggle input{appearance:none;flex:none;width:42px;height:25px;border-radius:16px;background:#727c96;padding:3px;cursor:pointer}
+.atlasToggle input:checked{background:#365ef1}
+.atlasToggle input:before{display:block;content:"";width:19px;height:19px;border-radius:50%;background:white}
+.atlasToggle input:checked:before{transform:translateX(17px)}

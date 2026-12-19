@@ -608,7 +608,7 @@ function available(r: Room, id: string, token?: unknown) {
     !r.players.includes(id) &&
     connected(r) &&
     r.players.every((x) => allowed(id, x)) &&
-    (r.mode === "open" || invites.get(r)?.has(id) || (typeof token === "string" && inviteTokens.get(r) === token))
+    (r.mode === "open" || (!r.config?.linkOnly && invites.get(r)?.has(id)) || (typeof token === "string" && inviteTokens.get(r) === token))
   );
 }
 function publicStats(history: Social["history"]) {
@@ -762,7 +762,7 @@ function update(r: Room, m: Match) {
                 .length + " hikâye"
             : r.game === 1
               ? scores[i] + " puan · " + m.b.roundNumber + " el"
-              : m.atlas ? scores[i] + " kredi · " + m.b.roundNumber + " tur" : m.mafia ? m.mafia.day + " tur" : scores[i] + " puan",
+              : m.atlas ? "$" + scores[i] : m.mafia ? m.mafia.day + " tur" : scores[i] + " puan",
         result:
           r.config?.id === "chain"
             ? "Tamamlandı"
@@ -1064,14 +1064,14 @@ io.on("connection", (socket) => {
       (!r || r.players.length === 1)
     ) {
       const config = configFor(x, z);
-      if (!config || (y === "bot" && !specFor(config).bots)) return fail();
+      if (!config || (config.linkOnly && y!=="private") || (y === "bot" && (!specFor(config).bots||config.allowBots===false))) return fail();
       leave(p);
       start(p, x, y, config);
     } else if (
       cmd === "fill" &&
       r &&
       r.config &&
-      specFor(r.config).bots &&
+      specFor(r.config).bots && r.config.allowBots!==false &&
       r.host === id &&
       !full(r) &&
       r.id === x &&
@@ -1137,7 +1137,7 @@ io.on("connection", (socket) => {
         r &&
         !full(r) &&
         r.host === id &&
-        ["private", "open"].includes(r.mode) &&
+        ["private", "open"].includes(r.mode) && !r.config?.linkOnly &&
         d.friends.includes(x) &&
         q.info.online
       ) {

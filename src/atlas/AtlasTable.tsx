@@ -13,16 +13,19 @@ import {
   X,
   Plane,
 } from "lucide-react";
+import { Avatar } from "../art";
 import { socket } from "../connection";
 import type { Props } from "../Arena";
 import type { AtlasAction } from "./game";
 import {
   type Deal,
   type AtlasView,
-  route,
+  boardFor,
+  money,
+  coastGroups,
   colors,
   bands,
-  groups,
+  groups as classicGroups,
   rent,
   loan,
   release,
@@ -128,6 +131,7 @@ function Offer({
   names: string[];
   send: Send;
 }) {
+  const route = boardFor(v);
   const options = v.players.flatMap((p, j) =>
     !p.out && j !== v.turn ? [j] : [],
   );
@@ -170,12 +174,12 @@ function Offer({
                     })
                   }
                 />{" "}
-                {route[k].icon} {route[k].name} · {route[k].price}
+                {route[k].icon} {route[k].name} · {money(route[k].price)}
               </label>
             ))}
             {!lots.length && <small>Takasa uygun mülk yok.</small>}
             <label>
-              Kredi (en çok {v.players[j].cash}){" "}
+              Tutar (en çok {money(v.players[j].cash)}){" "}
               <input
                 type="number"
                 min={0}
@@ -210,25 +214,52 @@ function Offer({
   );
 }
 const position = (k: number) =>
-  k < 8 ? [0, 8 - k] : k < 16 ? [k - 8, 0] : k < 24 ? [8, k - 16] : [32 - k, 8];
-const describe = (ks: number[], cash: number) =>
-  [...ks.map((k) => route[k].name), cash ? cash + " kredi" : ""]
-    .filter(Boolean)
-    .join(", ") || "—";
+  k < 8 ? [k, 0] : k < 16 ? [8, k - 8] : k < 24 ? [24 - k, 8] : [0, 32 - k];
 const info: Record<string, string> = {
-  start: "Her geçişte 210 kredi.",
-  rest: "Festivalden 90 kredi kazan.",
-  inspection: "Doğrudan gümrüğe git.",
-  customs:
-    "Denetimden geldiysen çift at, iki atış bekle veya kart ya da 60 kredi ile çık.",
-  post: "Sürpriz bir yolculuk, geçiş kartı, gelir veya masraf.",
-  energy: "Kira zar toplamının 5 katı. İki santralde 12 katı.",
+  start: "Her geçişte $210.",
+  inspection: "Doğrudan hapse git.",
+  customs: "Çift at, iki atış bekle veya kart ya da $60 ile çık.",
+  post: "Sürpriz bir yolculuk, geçiş kartı, gelir veya ceza.",
+  energy: "Kira zar toplamının 5 katı. İki şirkette 12 katı.",
   airport:
-    "1, 2 veya 3 havalimanı için kira 42, 98 veya 195 kredi. Kendi havalimanların arasında turda bir kez uçabilirsin.",
+    "Havalimanı sayısına göre kira $42, $98, $195 veya $320. Kendi havalimanların arasında turda bir kez uçabilirsin.",
 };
-export default function AtlasTable({ r, i, names }: Props) {
+type Entry = AtlasView["log"][number];
+const clock = new Intl.DateTimeFormat("tr-TR", {
+  hour: "2-digit",
+  minute: "2-digit",
+});
+function Journal({
+  entries,
+  names,
+  show,
+}: {
+  entries: Entry[];
+  names: string[];
+  show: (entry: Entry) => void;
+}) {
+  return (
+    <div className="atlasJournal" aria-label="Oyun geçmişi">
+      {!entries.length && <div>Oyun başladı · Altı ülkeyi gez, $360 kazan</div>}
+      {entries.map((x, j) => (
+        <div key={x.at + "-" + j}>
+          <time>{clock.format(x.at)}</time>
+          <b style={{ color: colors[x.seat] }}>{names[x.seat]}</b>
+          {x.deal ? (
+            <button onClick={() => show(x)}>{x.text}</button>
+          ) : (
+            <span>{x.text}</span>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+export default function AtlasTable({ r, i, names, avatars }: Props) {
   const b = r.board,
     v = b.atlas!,
+    route = boardFor(v),
+    groups = v.rules.board === "coast" ? coastGroups : classicGroups,
     p = v.players[i],
     mine = v.actor === i,
     phase = v.phase,
@@ -236,8 +267,12 @@ export default function AtlasTable({ r, i, names }: Props) {
     place = route[current.at],
     q = v.auction,
     d = v.offer;
+  const describe = (ks: number[], cash: number) =>
+    [...ks.map((k) => route[k].name), cash ? money(cash) : ""]
+      .filter(Boolean)
+      .join(", ") || "—";
   const [panel, open] = useState<
-    number | "trade" | "history" | "assets" | null
+    number | "trade" | "history" | "assets" | Entry | null
   >(null);
   const reduce = useReducedMotion(),
     first = useRef(v.rollId);
@@ -246,8 +281,8 @@ export default function AtlasTable({ r, i, names }: Props) {
   }, [v.rollId]);
   const close = () => open(null);
   useEffect(() => {
-    close();
-  }, [v.turn, phase, v.actor]);
+    open((prev) => (prev === "trade" || mine ? null : prev));
+  }, [v.turn, phase, v.actor, mine]);
   const send: Send = (atlas) => {
     if (!socket.connected) return;
     socket.emit(
@@ -266,7 +301,7 @@ export default function AtlasTable({ r, i, names }: Props) {
     s = route[k],
     l = v.lots[k];
   const state = {
-    roll: "Zar at",
+    roll: v.rules.board === "coast" ? "Sahil" : "Klasik",
     buy: "Satın alma",
     manage: "Mülk yönetimi",
     debt: "Borç",
@@ -277,20 +312,23 @@ export default function AtlasTable({ r, i, names }: Props) {
   return (
     <div className="atlas" data-phase={phase}>
       <div className="atlasTop">
-        Tur {v.round} / {v.limit} <span>·</span> {state}
+        {state} {v.rules.vacation && <small>Tatil · {money(v.pot)}</small>}
       </div>
       <div className="atlasPlayers">
-        {v.players.map((x, j) => (
-          <div
-            key={j}
-            data-active={(v.actor === j && phase !== "end") || undefined}
-            style={{ "--pawn": colors[j] } as CSSProperties}
-          >
-            <b>{j === i ? "Sen" : names[j]}</b>
-            <span>{x.out ? "İflas" : x.cash + " kr"}</span>
-            <small>{worth(v, j)} toplam</small>
-          </div>
-        ))}
+        {v.order.map((j) => {
+          const x = v.players[j];
+          return (
+            <div
+              key={j}
+              data-active={(v.actor === j && phase !== "end") || undefined}
+              style={{ "--pawn": colors[j] } as CSSProperties}
+            >
+              <Avatar n={avatars?.[j]} size={34} />
+              <b>{j === i ? "Sen" : names[j]}</b>
+              <span>{x.out ? "Elendi" : money(x.cash)}</span>
+            </div>
+          );
+        })}
       </div>
       <div className="atlasMap">
         {route.map((a, j) => {
@@ -304,15 +342,19 @@ export default function AtlasTable({ r, i, names }: Props) {
               style={
                 {
                   gridArea: row + 1 + " / " + (col + 1),
-                  "--band": bands[a.group] ?? "transparent",
                   "--owner": owner,
                 } as CSSProperties
               }
               aria-label={a.name + (owner ? " · " + names[h.owner] : "")}
-              data-here={current.at === j || undefined}
+              data-kind={a.kind}
               data-owned={!!owner || undefined}
               onClick={() => open(j)}
             >
+              {a.kind === "land" && !owner && (
+                <i className="atlasFlag" aria-hidden>
+                  {a.icon}
+                </i>
+              )}
               <span>{a.icon}</span>
               <b>{a.name}</b>
               <small>
@@ -322,7 +364,11 @@ export default function AtlasTable({ r, i, names }: Props) {
                     ? "Otel"
                     : h.level
                       ? h.level + " ev"
-                      : a.price || ""}
+                      : a.price
+                        ? money(a.price)
+                        : a.kind === "rest" && v.rules.vacation
+                          ? money(v.pot)
+                          : ""}
               </small>
             </button>
           );
@@ -336,14 +382,14 @@ export default function AtlasTable({ r, i, names }: Props) {
                 key={j}
                 initial={false}
                 animate={{
-                  left: ((col + 0.18 + (j % 3) * 0.28) * 100) / 9 + "%",
+                  left: ((col + 0.15 + (j % 4) * 0.23) * 100) / 9 + "%",
                   top:
-                    ((row + 0.17 + Math.floor(j / 3) * 0.31) * 100) / 9 + "%",
+                    ((row + 0.16 + Math.floor(j / 4) * 0.29) * 100) / 9 + "%",
                 }}
                 transition={{ duration: reduce ? 0 : 0.45 }}
                 style={{ background: colors[j] }}
               >
-                {j + 1}
+                <Avatar n={avatars?.[j]} size={22} />
               </m.span>
             )
           );
@@ -387,13 +433,13 @@ export default function AtlasTable({ r, i, names }: Props) {
           )}
           <strong>
             {q
-              ? "İhale · " + place.name + " · " + q.price
+              ? "İhale · " + place.name + " · " + money(q.price)
               : phase === "trade"
                 ? "Takas teklifi"
                 : place.icon +
                   " " +
                   place.name +
-                  (phase === "buy" ? " · " + place.price + " kr" : "")}
+                  (phase === "buy" ? " · " + money(place.price) : "")}
           </strong>
           {d ? (
             <div className="atlasDeal">
@@ -406,13 +452,11 @@ export default function AtlasTable({ r, i, names }: Props) {
             <div className="atlasNews">
               {q
                 ? q.leader < 0
-                  ? "İlk teklif 10 kredi"
+                  ? "İlk teklif $10"
                   : "Lider · " + names[q.leader]
                 : current.held && phase === "roll"
-                  ? "Gümrük · " + current.held + " deneme"
-                  : v.log[0]
-                    ? names[v.log[0].seat] + " · " + v.log[0].text
-                    : "Altı bölgeyi gez, 360 kredi kazan"}
+                  ? "Hapis · " + current.held + " deneme"
+                  : null}
             </div>
           )}
           {mine && (
@@ -424,7 +468,7 @@ export default function AtlasTable({ r, i, names }: Props) {
                       disabled={!p.passes && p.cash < 60}
                       onClick={() => send({ type: "release" })}
                     >
-                      {p.passes ? "Kart kullan" : "Çık · 60"}
+                      {p.passes ? "Kart kullan" : "Çık · $60"}
                     </button>
                   )}
                   <button
@@ -462,7 +506,7 @@ export default function AtlasTable({ r, i, names }: Props) {
               {phase === "debt" && (
                 <>
                   <button onClick={() => open("assets")}>
-                    Borcu kapat · {-p.cash}
+                    Borcu kapat · {money(-p.cash)}
                   </button>
                   <button
                     onClick={() => {
@@ -484,7 +528,7 @@ export default function AtlasTable({ r, i, names }: Props) {
                       className="atlasPrimary"
                       onClick={() => send({ type: "bid", amount })}
                     >
-                      {amount} kr
+                      {money(amount)}
                     </button>
                   ))}
                 </>
@@ -504,6 +548,7 @@ export default function AtlasTable({ r, i, names }: Props) {
               )}
             </div>
           )}
+          <Journal entries={v.log.slice(0, 5)} names={names} show={open} />
         </div>
       </div>
       <div className="atlasTools">
@@ -522,6 +567,21 @@ export default function AtlasTable({ r, i, names }: Props) {
         </button>
       </div>
       <div className="atlasPassport">
+        {mine && (phase === "roll" || phase === "manage") && (
+          <button
+            className="atlasQuit"
+            onClick={() => {
+              if (
+                confirm(
+                  "Mülklerin bankaya dönecek. Oyundan çekilmek istiyor musun?",
+                )
+              )
+                send({ type: "bankrupt" });
+            }}
+          >
+            Çekil
+          </button>
+        )}
         <Plane size={16} /> Pasaport {p.stamps.length}/6{" "}
         {groups.map((g, j) => (
           <span
@@ -534,39 +594,44 @@ export default function AtlasTable({ r, i, names }: Props) {
       {panel !== null && (
         <Sheet
           title={
-            panel === "history"
-              ? "Seyir günlüğü"
-              : panel === "trade"
-                ? "Takas öner"
-                : panel === "assets"
-                  ? "Mülklerim"
-                  : s.icon + " " + s.name
+            typeof panel === "object"
+              ? "Takas ayrıntıları"
+              : panel === "history"
+                ? "Oyun geçmişi"
+                : panel === "trade"
+                  ? "Takas öner"
+                  : panel === "assets"
+                    ? "Mülklerim"
+                    : s.icon + " " + s.name
           }
           close={close}
         >
-          {panel === "trade" ? (
+          {typeof panel === "object" && panel.deal ? (
+            <>
+              <div>
+                {names[panel.from!]} verdi ·{" "}
+                {describe(panel.deal.give, panel.deal.pay)}
+              </div>
+              <div>
+                {names[panel.deal.to]} verdi ·{" "}
+                {describe(panel.deal.take, panel.deal.ask)}
+              </div>
+              <button onClick={() => open("history")}>Geçmişe dön</button>
+            </>
+          ) : panel === "trade" ? (
             <Offer v={v} names={names} send={send} />
           ) : panel === "history" ? (
-            v.log.length ? (
-              v.log.map((x, j) => (
-                <div key={j}>
-                  <b style={{ color: colors[x.seat] }}>{names[x.seat]}</b> ·{" "}
-                  {x.text}
-                </div>
-              ))
-            ) : (
-              "Henüz hareket yok."
-            )
+            <Journal entries={v.log} names={names} show={open} />
           ) : panel === "assets" ? (
             <>
               <strong>
-                {p.cash} kredi · {worth(v, i)} toplam servet
+                {money(p.cash)} · {money(worth(v, i))} toplam servet
               </strong>
               {properties.length
                 ? properties.map((j) => (
                     <button key={j} onClick={() => open(j)}>
                       {route[j].icon} {route[j].name} ·{" "}
-                      {v.lots[j].pledged ? "İpotek" : route[j].price}
+                      {v.lots[j].pledged ? "İpotek" : money(route[j].price)}
                     </button>
                   ))
                 : "Henüz mülkün yok."}
@@ -574,33 +639,31 @@ export default function AtlasTable({ r, i, names }: Props) {
                 Pasaport ·{" "}
                 {p.stamps.map((j) => groups[j]).join(", ") || "Henüz damga yok"}
               </div>
-              <div>Gümrük kartı · {p.passes}</div>
+              <div>Hapisten çıkış kartı · {p.passes}</div>
             </>
           ) : (
             <>
               <div>
                 {s.kind === "land"
                   ? groups[s.group] +
-                    " · Üç ülkeyi topla ve eşit şekilde geliştir. Bina bedeli " +
-                    buildPrice(k) +
+                    " · Üç şehri topla ve geliştir. Bina bedeli " +
+                    money(buildPrice(v, k)) +
                     "."
-                  : s.kind === "tax"
-                    ? k === 19
-                      ? "125 kredi vergi."
-                      : "40 kredi ve bina başına 18 kredi."
+                  : s.kind === "rest"
+                    ? v.rules.vacation
+                      ? "Tatil kasası · " + money(v.pot)
+                      : "Dinlenme molası. Tatil kasası kapalı."
                     : info[s.kind]}
               </div>
               {s.price > 0 && (
                 <>
-                  <div>Değer · {s.price} kr</div>
+                  <div>Değer · {money(s.price)}</div>
                   <div>
                     {l.owner === -1
                       ? "Sahipsiz"
                       : names[l.owner] +
                         " · " +
-                        (l.pledged
-                          ? "İpotekli"
-                          : "Kira " + rent(v, k) + " kr") +
+                        (l.pledged ? "İpotekli" : "Kira " + money(rent(v, k))) +
                         (l.level === 4
                           ? " · Otel"
                           : l.level
@@ -611,28 +674,29 @@ export default function AtlasTable({ r, i, names }: Props) {
                     <>
                       {phase !== "buy" && canBuild(v, k) && (
                         <button
-                          disabled={p.cash < buildPrice(k)}
+                          disabled={p.cash < buildPrice(v, k)}
                           onClick={() => send({ type: "build", k })}
                         >
-                          {l.level === 3 ? "Otel" : "Ev"} kur · {buildPrice(k)}
+                          {l.level === 3 ? "Otel" : "Ev"} kur ·{" "}
+                          {money(buildPrice(v, k))}
                         </button>
                       )}
                       {canSell(v, k) && (
                         <button onClick={() => send({ type: "sell", k })}>
-                          Bina sat · +{buildPrice(k) / 2}
+                          Bina sat · +{money(buildPrice(v, k) / 2)}
                         </button>
                       )}
-                      {tradable(v, i, k) && (
+                      {v.rules.mortgage && tradable(v, i, k) && (
                         <button onClick={() => send({ type: "mortgage", k })}>
-                          İpotek et · +{loan(k)}
+                          İpotek et · +{money(loan(v, k))}
                         </button>
                       )}
                       {phase !== "buy" && l.pledged && (
                         <button
-                          disabled={p.cash < release(k)}
+                          disabled={p.cash < release(v, k)}
                           onClick={() => send({ type: "redeem", k })}
                         >
-                          İpoteği kaldır · {release(k)}
+                          İpoteği kaldır · {money(release(v, k))}
                         </button>
                       )}
                       {flights(v).includes(k) && (

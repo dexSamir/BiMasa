@@ -1,8 +1,21 @@
 export type Length = "quick" | "standard" | "extended";
-export type Config = {
+export const atlasDefaults = {
+  auctions: true,
+  bonusRolls: true,
+  mortgage: true,
+  evenBuild: true,
+  vacation: false,
+  doubleRent: true,
+  risingRent: true,
+  prisonRent: false,
+  shuffle: false,
+  allowBots: true,
+  linkOnly: false,
+};
+export type Config = Partial<typeof atlasDefaults> & {
+  board?: "classic" | "coast";
   capital?: number;
-  auctions?: boolean;
-  bonusRolls?: boolean;
+
   circular?: boolean;
   id: string;
   count: number;
@@ -107,20 +120,22 @@ export const modes: Spec[] = [
     title: "Dünya turu",
     adapter: "atlas",
     min: 2,
-    max: 6,
+    max: 8,
     teams: false,
     bots: true,
     seconds: [25, 45, 75],
-    lengths: ["quick", "standard", "extended"],
+    lengths: ["quick"],
     scoring:
-      "Son kalan ya da tur sonunda toplam serveti en yüksek oyuncu kazanır.",
+      "Tur sınırı yok. İflas etmeden veya çekilmeden masada kalan son oyuncu kazanır.",
   },
 ];
 export function defaults(game: number, id?: string): Config {
   const spec = modes.find((m) => m.game === game && (!id || m.id === id))!;
   return {
     id: spec.id,
-    ...(game === 4 ? { capital: 1800, auctions: true, bonusRolls: true } : {}),
+    ...(game === 4
+      ? { capital: 1500, board: "classic" as const, ...atlasDefaults }
+      : {}),
     count: spec.id === "classic" ? 4 : game === 2 ? 5 : spec.min,
     length: "quick",
     pace: "normal",
@@ -138,17 +153,26 @@ export function configFor(game: number, input: unknown): Config | undefined {
     pace,
     target,
     circular,
-    capital = 1800,
-    auctions = true,
-    bonusRolls = true,
+    capital = 1500,
+    board = "classic",
   } = input as Config;
+  const settings = { ...atlasDefaults };
+  if (game === 4) {
+    for (const key of Object.keys(settings) as (keyof typeof settings)[]) {
+      const flag = (input as Config)[key];
+      if (flag === undefined) continue;
+      if (typeof flag !== "boolean") return;
+      settings[key] = flag;
+    }
+    if (
+      ![500, 1000, 1500, 2000, 2500, 3000].includes(capital) ||
+      !["classic", "coast"].includes(board)
+    )
+      return;
+  }
   const m = modes.find((s) => s.id === id && s.game === game);
   if (
     !m ||
-    (game === 4 &&
-      (![1200, 1800, 2400].includes(capital) ||
-        typeof auctions !== "boolean" ||
-        typeof bonusRolls !== "boolean")) ||
     !Number.isInteger(count) ||
     count < m.min ||
     count > m.max ||
@@ -159,7 +183,7 @@ export function configFor(game: number, input: unknown): Config | undefined {
     return;
   return {
     id,
-    ...(game === 4 ? { capital, auctions, bonusRolls } : {}),
+    ...(game === 4 ? { capital, board, ...settings } : {}),
     count,
     length,
     ...(game === 1 && circular === true ? { circular: true } : {}),
@@ -175,8 +199,7 @@ export function playerRange(game: number) {
 }
 export const specFor = (c: Config) => modes.find((m) => m.id === c.id)!;
 export function lengthLabel(g: number, l: Length) {
-  if (g === 4)
-    return { quick: "12 tur", standard: "24 tur", extended: "40 tur" }[l];
+  if (g === 4) return "Son oyuncuya kadar";
   return g === 2
     ? "Gece ve gündüz"
     : l === "quick"
@@ -189,8 +212,8 @@ export function label(c: Config) {
   const s = specFor(c);
   if (s.game === 4)
     return [
-      lengthLabel(4, c.length),
-      c.capital + " kredi",
+      c.board === "coast" ? "Sahil" : "Klasik",
+      "$" + c.capital,
       { normal: "Normal", quick: "Hızlı", relaxed: "Rahat" }[c.pace],
       c.auctions ? "İhaleli" : "İhalesiz",
       c.bonusRolls ? "Çift zar bonusu" : "Tek atış",

@@ -1,10 +1,19 @@
+import type { Config } from "../modes";
 export const groups = [
-  "Kafkasya",
-  "Akdeniz",
-  "Kuzey",
-  "Pasifik",
-  "Amerika",
-  "Uzak Doğu",
+  "Brezilya",
+  "Türkiye",
+  "İtalya",
+  "Çin",
+  "Fransa",
+  "İngiltere",
+];
+export const coastGroups = [
+  "Azerbaycan",
+  "İspanya",
+  "Avustralya",
+  "ABD",
+  "Türkiye",
+  "Japonya",
 ];
 export const bands = [
   "#2dd4bf",
@@ -23,6 +32,8 @@ export const colors = [
   "#ffcf60",
   "#e79bff",
   "#b1ed74",
+  "#ff94bf",
+  "#a893ff",
 ];
 export type Kind =
   | "land"
@@ -32,8 +43,7 @@ export type Kind =
   | "post"
   | "customs"
   | "rest"
-  | "inspection"
-  | "tax";
+  | "inspection";
 export type Stop = {
   name: string;
   icon: string;
@@ -50,43 +60,81 @@ function stop(kind: Exclude<Kind, "land">, name: string, icon: string): Stop {
     name,
     icon,
     group: kind === "airport" ? 6 : kind === "energy" ? 7 : -1,
-    price: kind === "airport" ? 260 : kind === "energy" ? 175 : 0,
+    price: kind === "airport" ? 200 : kind === "energy" ? 150 : 0,
   };
 }
-export const route: Stop[] = [
-  stop("start", "Terminal", "🧭"),
-  land(0, "Azerbaycan", "🇦🇿", 110),
-  land(0, "Gürcistan", "🇬🇪", 120),
-  stop("post", "Posta", "✉️"),
-  land(0, "Ermenistan", "🇦🇲", 130),
-  stop("airport", "Bakü", "✈️"),
-  land(1, "Türkiye", "🇹🇷", 145),
-  land(1, "Yunanistan", "🇬🇷", 155),
-  stop("customs", "Gümrük", "🛂"),
-  land(1, "İtalya", "🇮🇹", 165),
-  stop("energy", "Rüzgâr", "💨"),
-  land(2, "Norveç", "🇳🇴", 185),
-  land(2, "İsveç", "🇸🇪", 195),
-  stop("post", "Posta", "✉️"),
-  land(2, "Finlandiya", "🇫🇮", 205),
-  stop("airport", "Oslo", "✈️"),
-  stop("rest", "Festival", "🎪"),
-  land(3, "Endonezya", "🇮🇩", 225),
-  land(3, "Avustralya", "🇦🇺", 235),
-  stop("tax", "Vergi", "🏛️"),
-  land(3, "Yeni Zelanda", "🇳🇿", 245),
-  land(4, "Brezilya", "🇧🇷", 265),
-  stop("energy", "Güneş", "☀️"),
-  land(4, "Meksika", "🇲🇽", 275),
-  stop("inspection", "Denetim", "🚧"),
-  land(4, "Kanada", "🇨🇦", 285),
-  stop("airport", "Toronto", "✈️"),
-  land(5, "Japonya", "🇯🇵", 315),
-  stop("post", "Posta", "✉️"),
-  land(5, "Güney Kore", "🇰🇷", 330),
-  stop("tax", "Bakım", "🛠️"),
-  land(5, "Çin", "🇨🇳", 345),
-];
+function makeMap(coast: boolean) {
+  const cities = coast
+    ? [
+        ["🇦🇿", "Bakü", "Sumgayıt", "Lenkeran"],
+        ["🇪🇸", "Malaga", "Valensiya", "Barselona"],
+        ["🇦🇺", "Perth", "Brisbane", "Sidney"],
+        ["🇺🇸", "Seattle", "Miami", "Boston"],
+        ["🇹🇷", "İzmir", "Antalya", "Bodrum"],
+        ["🇯🇵", "Kobe", "Osaka", "Yokohama"],
+      ]
+    : [
+        ["🇧🇷", "Salvador", "Recife", "Rio"],
+        ["🇹🇷", "Ankara", "İzmir", "İstanbul"],
+        ["🇮🇹", "Napoli", "Roma", "Milano"],
+        ["🇨🇳", "Şanghay", "Pekin", "Guangzhou"],
+        ["🇫🇷", "Lyon", "Nice", "Paris"],
+        ["🇬🇧", "Bristol", "Manchester", "Londra"],
+      ];
+  const ports = coast
+    ? ["GYD", "SYD", "MIA", "KIX"]
+    : ["IST", "FCO", "CDG", "JFK"];
+  const airport = (n: number) =>
+    stop("airport", ports[n] + " Havalimanı", "✈️");
+  const city = (g: number, n: number) =>
+    land(
+      g,
+      cities[g][n + 1],
+      cities[g][0],
+      [60, 100, 140, 210, 240, 280][g] + 10 * n,
+    );
+  const surprise = () => stop("post", "Sürpriz", "❓");
+  return [
+    stop("start", "Başlangıç", "🏁"),
+    city(0, 0),
+    city(0, 1),
+    coast ? surprise() : city(0, 2),
+    airport(0),
+    city(1, 0),
+    city(1, 1),
+    city(1, 2),
+    stop("customs", "Hapis", "🔒"),
+    city(2, 0),
+    stop("energy", "Su Şirketi", "💧"),
+    city(2, 1),
+    airport(1),
+    coast ? city(0, 2) : surprise(),
+    city(2, 2),
+    surprise(),
+    stop("rest", "Tatil", "🏝️"),
+    city(3, 0),
+    city(3, 1),
+    city(3, 2),
+    airport(2),
+    city(4, 0),
+    city(4, 1),
+    city(4, 2),
+    stop("inspection", "Hapse git", "🚔"),
+    city(5, 0),
+    surprise(),
+    city(5, 1),
+    airport(3),
+    city(5, 2),
+    stop("energy", "Enerji Şirketi", "⚡"),
+    surprise(),
+  ];
+}
+export const route = makeMap(false),
+  coastal = makeMap(true);
+export const boardFor = (v: AtlasView) =>
+  v.rules.board === "coast" ? coastal : route;
+export const money = (amount: number) =>
+  (amount < 0 ? "−" : "") + "$" + Math.abs(amount);
 export type Holding = { owner: number; level: number; pledged: boolean };
 export type Traveler = {
   cash: number;
@@ -115,38 +163,52 @@ export type AtlasView = {
   turn: number;
   actor: number;
   round: number;
-  limit: number;
+  rules: Config;
+  order: number[];
+  pot: number;
   phase: "roll" | "buy" | "manage" | "debt" | "auction" | "trade" | "end";
   dice: number[];
   rollId: number;
   roller: number;
   doubles: number;
   bonus: boolean;
-  log: { seat: number; text: string }[];
+  log: { seat: number; text: string; at: number; deal?: Deal; from?: number }[];
   offer?: Deal;
   auction?: Auction;
   traded: boolean;
   flew: boolean;
   creditor: number;
 };
-export const members = (k: number) =>
-  route.flatMap((s, j) => (s.group === route[k].group ? [j] : []));
-export const buildPrice = (k: number) => 60 + 20 * route[k].group;
-export const loan = (k: number) => Math.floor(route[k].price / 2);
-export const release = (k: number) => Math.ceil(loan(k) * 1.12);
+export const members = (v: AtlasView, k: number) =>
+  boardFor(v).flatMap((s, j) => (s.group === boardFor(v)[k].group ? [j] : []));
+export const buildPrice = (v: AtlasView, k: number) =>
+  60 + 20 * boardFor(v)[k].group;
+export const loan = (v: AtlasView, k: number) =>
+  Math.floor(boardFor(v)[k].price / 2);
+export const release = (v: AtlasView, k: number) =>
+  Math.ceil(loan(v, k) * 1.12);
 export function rent(v: AtlasView, k: number) {
-  const s = route[k],
+  const s = boardFor(v)[k],
     lot = v.lots[k];
-  if (lot.pledged || lot.owner < 0) return 0;
-  const owned = members(k).filter(
+  if (
+    lot.pledged ||
+    lot.owner < 0 ||
+    (!v.rules.prisonRent && v.players[lot.owner].held)
+  )
+    return 0;
+  const owned = members(v, k).filter(
     (j) => v.lots[j].owner === lot.owner && !v.lots[j].pledged,
   ).length;
-  if (s.kind === "airport") return [0, 42, 98, 195][owned];
-  if (s.kind === "energy")
-    return (v.dice[0] + v.dice[1]) * (owned === 2 ? 12 : 5);
-  return Math.round(
-    s.price * [owned === 3 ? 0.28 : 0.13, 0.44, 0.82, 1.28, 1.95][lot.level],
-  );
+  const base =
+    s.kind === "airport"
+      ? [0, 42, 98, 195, 320][owned]
+      : s.kind === "energy"
+        ? (v.dice[0] + v.dice[1]) * (owned === 2 ? 12 : 5)
+        : Math.round(s.price * [0.13, 0.44, 0.82, 1.28, 1.95][lot.level]) *
+          (owned === 3 && v.rules.doubleRent && !lot.level ? 2 : 1);
+  return v.rules.risingRent
+    ? Math.round(base * (1 + Math.max(0, v.round - 12) * 0.18))
+    : base;
 }
 export function worth(v: AtlasView, i: number) {
   return v.players[i].out
@@ -155,9 +217,9 @@ export function worth(v: AtlasView, i: number) {
         (sum, l, k) =>
           sum +
           (l.owner === i
-            ? route[k].price +
-              l.level * buildPrice(k) -
-              (l.pledged ? release(k) : 0)
+            ? boardFor(v)[k].price +
+              l.level * buildPrice(v, k) -
+              (l.pledged ? release(v, k) : 0)
             : 0),
         v.players[i].cash,
       );
@@ -166,20 +228,20 @@ export function tradable(v: AtlasView, i: number, k: number) {
   return (
     v.lots[k]?.owner === i &&
     !v.lots[k].pledged &&
-    members(k).every((j) => v.lots[j].level === 0)
+    members(v, k).every((j) => v.lots[j].level === 0)
   );
 }
 export function canBuild(v: AtlasView, k: number) {
   const l = v.lots[k];
   return (
-    route[k].kind === "land" &&
+    boardFor(v)[k].kind === "land" &&
     l.owner === v.turn &&
     l.level < 4 &&
-    members(k).every(
+    members(v, k).every(
       (j) =>
         v.lots[j].owner === l.owner &&
         !v.lots[j].pledged &&
-        v.lots[j].level >= l.level,
+        (!v.rules.evenBuild || v.lots[j].level >= l.level),
     )
   );
 }
@@ -188,17 +250,17 @@ export function canSell(v: AtlasView, k: number) {
   return (
     l.owner === v.turn &&
     l.level > 0 &&
-    members(k).every((j) => v.lots[j].level <= l.level)
+    members(v, k).every((j) => !v.rules.evenBuild || v.lots[j].level <= l.level)
   );
 }
 export function flights(v: AtlasView) {
   const p = v.players[v.turn];
   return v.phase === "manage" &&
     !v.flew &&
-    route[p.at].kind === "airport" &&
+    boardFor(v)[p.at].kind === "airport" &&
     v.lots[p.at].owner === v.turn &&
     !v.lots[p.at].pledged
-    ? members(p.at).filter(
+    ? members(v, p.at).filter(
         (k) => k !== p.at && v.lots[k].owner === v.turn && !v.lots[k].pledged,
       )
     : [];

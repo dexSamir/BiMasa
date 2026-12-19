@@ -17,11 +17,15 @@ async function start(p, g, count, mode) {
   await click(p, "Etkinlikler");
   await p.locator(".cover").nth(g).click();
   if (count) await p.getByLabel(/Oyuncu sayısı/).selectOption(String(count));
+  if (count === 8)
+    await p
+      .locator(".atlasSetup")
+      .screenshot({ path: "test-results/atlas-settings.png" });
   await p.locator(".mode").nth(mode).click();
 }
 try {
   const p = await page(1400);
-  await start(p, 4, 6, 1);
+  await start(p, 4, 8, 1);
   await click(p, "Hazırım");
   await p.locator(".atlasMap").waitFor();
   assert.equal(await p.locator(".atlasStop").count(), 32);
@@ -36,20 +40,52 @@ try {
       String(width),
     );
   }
-  await click(p, "Bakü");
+  await click(p, "IST Havalimanı");
   await p.getByRole("dialog").waitFor();
   await click(p, "Kapat");
   await click(p, "Zar at");
   await p.locator(".tumble").first().waitFor();
-  if ((await p.locator(".atlas").getAttribute("data-phase")) === "buy")
+  if ((await p.locator(".atlas").getAttribute("data-phase")) === "buy") {
     await click(p, "Satın al");
-  await click(p, "Takas");
-  await p.getByText("Teklif gönder").waitFor();
-  await click(p, "Kapat");
-  if (await p.getByText("Tekrar atışa geç").count())
-    await click(p, "Tekrar atışa geç");
-  else await click(p, "Sırayı bitir");
-  await p.locator(".atlas[data-phase=roll]").waitFor();
+    await p.locator(".atlasStop[data-owned]").waitFor();
+    await click(p, "Takas");
+    await p.locator(".atlasGroup input[type=checkbox]").first().check();
+    await p.locator(".atlasGroup input[type=number]").last().fill("30");
+    await click(p, "Teklif gönder");
+    await p.locator(".atlasJournal button").first().click();
+    await p.getByRole("dialog", { name: "Takas ayrıntıları" }).waitFor();
+    assert.match(await p.locator(".atlasSheet").innerText(), /\$30/);
+    await click(p, "Kapat");
+    await p.setViewportSize({ width: 1440, height: 1100 });
+    await p.waitForTimeout(700);
+    await p.screenshot({ path: "test-results/atlas-trade.png" });
+  }
+  await p.close();
+  const host = await page(1200);
+  await click(host, "Etkinlikler");
+  await host.locator(".cover").nth(4).click();
+  await host.getByLabel(/Başlangıç parası/).selectOption("3000");
+  await host.getByLabel(/Harita/).selectOption("coast");
+  await host.getByRole("switch", { name: /Özel oda/ }).check();
+  await host.getByRole("switch", { name: /Botlara izin/ }).uncheck();
+  assert.equal(await host.locator(".mode").count(), 1);
+  await host.locator(".mode").click();
+  await host.locator(".invitePanel summary").click();
+  const link = await host.getByLabel("Davet bağlantısı").inputValue();
+  assert.equal(await host.getByText("Boş yerleri botla doldur").count(), 0);
+  const guest = await page(390);
+  await guest.goto(link);
+  await click(guest, "Davete katıl");
+  await click(host, "Hazırım");
+  await click(guest, "Hazırım");
+  await guest.locator(".atlasMap").waitFor();
+  assert.equal(
+    await guest.locator(".atlasPlayers span").first().innerText(),
+    "$3000",
+  );
+  assert.equal(await guest.locator('.atlasStop[aria-label="Bakü"]').count(), 1);
+  await host.close();
+  await guest.close();
   const a = await page(),
     b = await page(390);
   for (const q of [a, b]) await start(q, 4, 2, 0);

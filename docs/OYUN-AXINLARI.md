@@ -1,6 +1,6 @@
 # BiMasa oyun axınları
 
-Graphify ilə `src/`, `server.ts`, `engine.ts` və `okey.ts` üzrə qurulan qrafda 685 düyün və 1797 əlaqə var. Qraf funksiya və komponent asılılıqlarını göstərir. CSS mövqelərini, Socket.IO hadisələrini və dinamik oyun seçimini ayrıca mənbə kodunda yoxladım.
+Graphify ilə `src/`, `server.ts`, `engine.ts` və `okey.ts` üzrə qurulan qrafda 694 düyün və 1834 əlaqə var. Qraf funksiya və komponent asılılıqlarını göstərir. CSS mövqelərini, Socket.IO hadisələrini və dinamik oyun seçimini ayrıca mənbə kodunda yoxladım.
 
 | Sahə | Axın və nəticə |
 | --- | --- |
@@ -29,11 +29,13 @@ Masa sahibi **Paylaş** menyusundan linki kopyalaya və ya WhatsApp seçə bilə
 
 ## Atlas
 
-`ModePicker` → `configFor` → `Match` → `Atlas` yolunda server iştirakçı sayı, başlanğıc krediti, tur limiti, sürət, hərrac və qoşa zər seçimini yoxlayır. `AtlasTable` gedişi otaq, oyun, addım və reviziya ilə göndərir. `Atlas.act` yalnız hazırda qərar verməli olan iştirakçını qəbul edir. Hərrac və ticarət zamanı həmin iştirakçı ilə növbə sahibi fərqli ola bilər.
+`ModePicker` → `configFor` → `Match` → `Atlas` yolunda server 2–8 iştirakçı, $500–$3000 başlanğıc pulu, xəritə və qayda seçimlərini yoxlayır. `available` özəl link rejimində otaq nişanını yoxlayır. Botlar söndürülübsə, server həm botla məşqi, həm də boş yerlərin botlarla doldurulmasını rədd edir.
 
-`Match.syncAtlas` xalları, növbəni və qərar müddətini yeniləyir. `Atlas.view` ticarətin şərtlərini yalnız tərəflərə göstərir. `rollId` zər animasiyasını yeni atışla bağlayır. Oyunçunun mövqeyi və zərlərin nəticəsi serverdən gəlir. Altı bölgənin hamısından möhür toplayan oyunçu 360 kredit alır. 12, 24 və ya 40 turdan sonra sərvəti ən yüksək olanlar qalib gəlir. Tək oyunçu qalsa, oyun daha tez bitir.
+`AtlasTable` gedişi otaq, oyun, addım və reviziya ilə göndərir. `Atlas.act` yalnız hazırda qərar verməli olan iştirakçının gedişini qəbul edir. Hərrac və ticarət zamanı həmin iştirakçı ilə növbə sahibi fərqli ola bilər. `Atlas.view` aktiv təklifin şərtlərini yalnız tərəflərə göstərir. Razılaşma təsdiqlənəndə `Journal` iştirakçıları, məbləği və mülkləri masadakı hər kəsə göstərir. Mərkəzdə son beş hadisə, jurnalda son 160 hadisə saxlanır.
 
-`ATLAS=1 npm run qa` beş ekran enini, botlu masanı, iki brauzerdə zərlərin uyğunluğunu və yenidən qoşulmanı yoxlayır. `regression/atlas.test.ts` hərrac, borc, əmlak, məxfi təkliflər, uçuş və bot oyunlarını sınaqdan keçirir.
+`Match.syncAtlas` sərvəti, növbəni və qərar müddətini yeniləyir. `rollId` zər animasiyasını yeni atışla bağlayır. Hər iki xəritədə 4, 12, 20 və 28-ci xanalarda hava limanları var. Tətil kassası aktiv olduqda bankın aldığı ödənişlər kassaya yığılır və tətilə düşən iştirakçıya verilir. Artan kirayə aktivdirsə, 12-ci turdan sonrakı hər tur üçün əsas kirayə məbləğinin 18%-i əlavə olunur. Tur limiti yoxdur. Sonuncu iştirakçı qalib gəlir.
+
+`ATLAS=1 npm run qa` beş ekran enini, səkkiz nəfərlik botlu masanı, özəl otağa linklə girişi, iki brauzerdə zərlərin uyğunluğunu və yenidən qoşulmanı yoxlayır. İlk zər alına bilən xanaya düşdükdə botla ticarət edib nəticəni jurnaldan açır. `regression/atlas.test.ts` qaydaları və botların oyunu başa vurmasını yoxlayır.
 
 ## Sınaqlar
 

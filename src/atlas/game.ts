@@ -4,11 +4,12 @@ import {
   type AtlasView,
   type Deal,
   route,
+  boardFor,
+  money as dollars,
   groups,
   minimum,
   buildPrice,
   rent,
-  worth,
   loan,
   release,
   canBuild,
@@ -42,7 +43,7 @@ const action = z.union([
   z.object({
     type: z.literal("offer"),
     deal: z.object({
-      to: z.int().min(0).max(5),
+      to: z.int().min(0).max(7),
       give: list,
       take: list,
       pay: money,
@@ -60,9 +61,15 @@ export class Atlas {
     private config: Config,
     private rng: (n: number) => number,
   ) {
+    const order = Array.from({ length: config.count }, (_, i) => i);
+    if (config.shuffle)
+      for (let k = order.length - 1; k > 0; k--) {
+        const j = rng(k + 1);
+        [order[j], order[k]] = [order[k], order[j]];
+      }
     this.v = {
       players: Array.from({ length: config.count }, () => ({
-        cash: config.capital ?? 1800,
+        cash: config.capital ?? 1500,
         at: 0,
         out: false,
         held: 0,
@@ -70,10 +77,12 @@ export class Atlas {
         stamps: [],
       })),
       lots: route.map(empty),
-      turn: 0,
-      actor: 0,
+      turn: order[0],
+      actor: order[0],
       round: 1,
-      limit: { quick: 12, standard: 24, extended: 40 }[config.length],
+      rules: config,
+      order,
+      pot: 0,
       phase: "roll",
       dice: [1, 1],
       rollId: 0,
@@ -93,9 +102,15 @@ export class Atlas {
       offer: i === v.turn || i === v.actor ? v.offer : undefined,
     });
   }
-  private note(text: string, seat = this.v.turn) {
-    this.v.log.unshift({ seat, text });
-    this.v.log.length = Math.min(this.v.log.length, 30);
+  private note(text: string, seat = this.v.turn, deal?: Deal) {
+    this.v.log.unshift({
+      seat,
+      text,
+      at: Date.now(),
+      deal,
+      from: deal ? this.v.turn : undefined,
+    });
+    this.v.log.length = Math.min(this.v.log.length, 160);
   }
   private next() {
     const v = this.v;
@@ -107,19 +122,22 @@ export class Atlas {
     v.doubles = 0;
     v.bonus = v.traded = v.flew = false;
     const alive = v.players.flatMap((p, i) => (p.out ? [] : [i]));
-    let i = v.turn;
-    do {
-      i = (i + 1) % v.players.length;
-    } while (v.players[i].out);
-    if (alive.length === 1 || (i <= v.turn && v.round >= v.limit)) {
-      const best = Math.max(...alive.map((j) => worth(v, j)));
-      this.winners = alive.filter((j) => worth(v, j) === best);
+    if (alive.length === 1) {
+      this.winners = alive;
       v.phase = "end";
       return;
     }
-    if (i <= v.turn) v.round++;
+    let index = v.order.indexOf(v.turn);
+    do {
+      index = (index + 1) % v.order.length;
+      if (index === 0) v.round++;
+    } while (v.players[v.order[index]].out);
+    const i = v.order[index];
     v.turn = v.actor = i;
     v.phase = "roll";
+  }
+  private bank(amount: number) {
+    if (this.config.vacation) this.v.pot += amount;
   }
   private settle() {
     const v = this.v;
@@ -128,6 +146,7 @@ export class Atlas {
       return;
     }
     if (v.creditor >= 0) v.players[v.creditor].cash += this.due;
+    else this.bank(this.due);
     this.due = 0;
     v.creditor = -1;
     v.phase = "manage";
@@ -138,7 +157,7 @@ export class Atlas {
     p.at = 8;
     p.held = 2;
     v.bonus = false;
-    this.note("Gümrükte bekliyor");
+    this.note("Hapse girdi");
     v.phase = "manage";
   }
   private move(n: number): void {
@@ -146,18 +165,18 @@ export class Atlas {
       p = v.players[v.turn];
     if (p.at + n >= route.length) {
       p.cash += 210;
-      this.note("Terminal · +210");
+      this.note("Başlangıç · +$210");
     }
     p.at = (p.at + n) % route.length;
     const k = p.at,
-      s = route[k],
+      s = boardFor(v)[k],
       l = v.lots[k];
     if (s.kind === "land" && !p.stamps.includes(s.group)) {
       p.stamps.push(s.group);
       if (p.stamps.length === groups.length) {
         p.cash += 360;
         p.stamps = [];
-        this.note("Pasaport tamamlandı · +360");
+        this.note("Pasaport tamamlandı · +$360");
       }
     }
     if (s.price) {
@@ -165,51 +184,42 @@ export class Atlas {
         v.phase = "buy";
         return;
       }
-      if (l.owner !== v.turn && !l.pledged) {
+      if (l.owner !== v.turn && rent(v, k) > 0) {
         v.creditor = l.owner;
         this.due = rent(v, k);
         p.cash -= this.due;
-        this.note(s.name + " kirası · −" + this.due);
+        this.note(s.name + " kirası · −$" + this.due);
       } else this.note(s.name + " · kira yok");
     } else if (s.kind === "inspection") return this.customs();
     else if (s.kind === "post") {
-      const card = this.rng(6);
+      const card = (this.rng(6) + (this.config.board === "coast" ? 2 : 0)) % 6;
       if (card === 0) {
-        this.note("Ekspres uçuş · Terminal");
+        this.note("Sürpriz · Başlangıca uç");
         return this.move(route.length - k);
       }
       if (card === 1) {
         p.passes++;
-        this.note("Gümrük geçiş kartı");
+        this.note("Sürpriz · Hapisten çıkış kartı");
       } else if (card === 2) {
-        this.note("Hızlı tren · 3 durak");
-        return this.move(3);
+        this.note("Sürpriz · Hapse git");
+        return this.customs();
       } else {
         const [text, amount] = (
           [
             ["Sergi geliri", 140],
-            ["Bagaj ücreti", -85],
-            ["Turizm desteği", 95],
+            ["Bagaj cezası", -85],
+            ["Bakım cezası", -125],
           ] as const
         )[card - 3];
         p.cash += amount;
-        this.note(text + " · " + (amount > 0 ? "+" : "") + amount);
+        if (amount < 0) this.due = -amount;
+        this.note("Sürpriz · " + text + " " + dollars(amount));
       }
     } else if (s.kind === "rest") {
-      p.cash += 90;
-      this.note("Festival · +90");
-    } else if (s.kind === "tax") {
-      const fee =
-        k === 19
-          ? 125
-          : 40 +
-            v.lots.reduce(
-              (n, x) => n + (x.owner === v.turn ? x.level * 18 : 0),
-              0,
-            );
-      p.cash -= fee;
-      this.note(s.name + " · −" + fee);
-    }
+      p.cash += v.pot;
+      this.note("Tatil" + (v.rules.vacation ? " · +" + dollars(v.pot) : ""));
+      v.pot = 0;
+    } else if (s.kind === "customs") this.note("Hapishaneyi ziyaret etti");
     this.settle();
   }
   private roll() {
@@ -225,9 +235,10 @@ export class Atlas {
       if (a === b) p.held = 0;
       else if (--p.held) {
         v.phase = "manage";
-        this.note("Gümrükte kaldı");
+        this.note("Hapiste kaldı");
         return;
       }
+      this.note("Hapisten çıktı");
     } else if (a === b && this.config.bonusRolls) {
       if (++v.doubles === 3) return this.customs();
       v.bonus = true;
@@ -248,7 +259,8 @@ export class Atlas {
     if (a.leader >= 0) {
       v.lots[a.lot].owner = a.leader;
       v.players[a.leader].cash -= a.price;
-      this.note(route[a.lot].name + " · ihale −" + a.price, a.leader);
+      this.bank(a.price);
+      this.note(boardFor(v)[a.lot].name + " · ihale −$" + a.price, a.leader);
     }
     v.actor = v.turn;
     v.phase = "manage";
@@ -288,6 +300,7 @@ export class Atlas {
       this.note(
         a.type === "accept" ? "Takası kabul etti" : "Takası reddetti",
         i,
+        a.type === "accept" ? d : undefined,
       );
       delete v.offer;
       v.actor = v.turn;
@@ -304,17 +317,18 @@ export class Atlas {
       ) {
         q.leader = i;
         q.price = a.amount;
-        this.note("Teklif · " + q.price, i);
+        this.note("Teklif · " + dollars(q.price), i);
       } else return false;
       this.auction();
       return true;
     }
     if (v.phase === "buy" && a.type !== "mortgage" && a.type !== "sell") {
-      const s = route[p.at];
+      const s = boardFor(v)[p.at];
       if (a.type === "buy" && p.cash >= s.price) {
         p.cash -= s.price;
+        this.bank(s.price);
         v.lots[p.at].owner = i;
-        this.note(s.name + " satın aldı · −" + s.price);
+        this.note(s.name + " satın aldı · −$" + s.price);
         v.phase = "manage";
       } else if (a.type === "skip") {
         v.phase = "manage";
@@ -339,13 +353,20 @@ export class Atlas {
       (p.passes || p.cash >= 60)
     ) {
       if (p.passes) p.passes--;
-      else p.cash -= 60;
+      else {
+        p.cash -= 60;
+        this.bank(60);
+      }
       p.held = 0;
-      this.note("Gümrükten çıktı");
+      this.note("Hapisten çıktı");
     } else if (a.type === "end" && v.phase === "manage") this.next();
-    else if (a.type === "bankrupt" && v.phase === "debt") {
+    else if (
+      a.type === "bankrupt" &&
+      ["roll", "manage", "debt"].includes(v.phase)
+    ) {
       if (v.creditor >= 0)
         v.players[v.creditor].cash += Math.max(0, this.due + p.cash);
+      else if (v.phase === "debt") this.bank(Math.max(0, this.due + p.cash));
       v.lots.forEach((l, k) => {
         if (l.owner === i) v.lots[k] = empty();
       });
@@ -353,7 +374,7 @@ export class Atlas {
       p.cash = 0;
       v.creditor = -1;
       this.due = 0;
-      this.note("İflas etti");
+      this.note(v.phase === "debt" ? "İflas etti" : "Oyundan çekildi");
       this.next();
     } else if (
       a.type === "offer" &&
@@ -368,31 +389,37 @@ export class Atlas {
     } else if ("k" in a) {
       const k = a.k,
         l = v.lots[k],
-        cost = buildPrice(k);
+        cost = buildPrice(v, k);
       if (l.owner !== i) return false;
       let label: string;
       if (a.type === "build" && canBuild(v, k) && p.cash >= cost) {
         p.cash -= cost;
+        this.bank(cost);
         l.level++;
         label = l.level === 4 ? "otel" : "ev";
       } else if (a.type === "sell" && canSell(v, k)) {
         p.cash += cost / 2;
         l.level--;
         label = "bina satıldı";
-      } else if (a.type === "mortgage" && tradable(v, i, k)) {
-        p.cash += loan(k);
+      } else if (
+        a.type === "mortgage" &&
+        v.rules.mortgage &&
+        tradable(v, i, k)
+      ) {
+        p.cash += loan(v, k);
         l.pledged = true;
-        label = "ipotek";
-      } else if (a.type === "redeem" && l.pledged && p.cash >= release(k)) {
-        p.cash -= release(k);
+        label = "ipotek +" + dollars(loan(v, k));
+      } else if (a.type === "redeem" && l.pledged && p.cash >= release(v, k)) {
+        p.cash -= release(v, k);
+        this.bank(release(v, k));
         l.pledged = false;
-        label = "ipotek kaldırıldı";
+        label = "ipotek kaldırıldı −" + dollars(release(v, k));
       } else if (a.type === "fly" && flights(v).includes(k)) {
         p.at = k;
         v.flew = true;
         label = "uçuş";
       } else return false;
-      this.note(route[k].name + " · " + label);
+      this.note(boardFor(v)[k].name + " · " + label);
       if (v.phase === "debt") this.settle();
     } else return false;
     return true;
@@ -405,12 +432,17 @@ export class Atlas {
         return { type: "roll" };
       case "buy":
         return {
-          type: !expired && p.cash >= route[p.at].price + 80 ? "buy" : "skip",
+          type:
+            !expired && p.cash >= boardFor(v)[p.at].price + 80 ? "buy" : "skip",
         };
       case "auction": {
         const q = v.auction!,
-          amount = Math.max(minimum(q), Math.ceil(route[q.lot].price * 0.7));
-        return !expired && amount <= Math.min(p.cash - 50, route[q.lot].price)
+          amount = Math.max(
+            minimum(q),
+            Math.ceil(boardFor(v)[q.lot].price * 0.7),
+          );
+        return !expired &&
+          amount <= Math.min(p.cash - 50, boardFor(v)[q.lot].price)
           ? { type: "bid", amount }
           : { type: "pass" };
       }
@@ -420,8 +452,8 @@ export class Atlas {
             ks.reduce(
               (n, k) =>
                 n +
-                route[k].price *
-                  (members(k).every(
+                boardFor(v)[k].price *
+                  (members(v, k).every(
                     (j) => v.lots[j].owner === owner || ks.includes(j),
                   )
                     ? 1.6
@@ -438,44 +470,44 @@ export class Atlas {
         };
       }
       case "debt": {
-        const k = route.findIndex((_, j) => canSell(v, j)),
-          t = route.findIndex((_, j) => tradable(v, v.turn, j));
+        const k = boardFor(v).findIndex((_, j) => canSell(v, j)),
+          t = boardFor(v).findIndex((_, j) => tradable(v, v.turn, j));
         return k >= 0
           ? { type: "sell", k }
-          : t >= 0
+          : v.rules.mortgage && t >= 0
             ? { type: "mortgage", k: t }
             : { type: "bankrupt" };
       }
       default: {
         if (!expired) {
-          const k = route.findIndex(
-            (_, j) => canBuild(v, j) && p.cash >= buildPrice(j) + 220,
+          const k = boardFor(v).findIndex(
+            (_, j) => canBuild(v, j) && p.cash >= buildPrice(v, j) + 220,
           );
           if (k >= 0) return { type: "build", k };
           const t = v.lots.findIndex(
             (l, j) =>
-              l.owner === v.turn && l.pledged && p.cash >= release(j) + 250,
+              l.owner === v.turn && l.pledged && p.cash >= release(v, j) + 250,
           );
           if (t >= 0) return { type: "redeem", k: t };
           // Try to complete a region. Keep a reserve for rent and construction.
           if (!v.traded && v.round % 3 === 0) {
             const target = v.lots.findIndex(
               (l, j) =>
-                route[j].kind === "land" &&
+                boardFor(v)[j].kind === "land" &&
                 l.owner >= 0 &&
                 l.owner !== v.turn &&
                 tradable(v, l.owner, j) &&
-                members(j).filter(
+                members(v, j).filter(
                   (n) => v.lots[n].owner === v.turn && !v.lots[n].pledged,
                 ).length === 2 &&
-                p.cash >= Math.ceil(route[j].price * 1.25) + 250,
+                p.cash >= Math.ceil(boardFor(v)[j].price * 1.25) + 250,
             );
             if (target >= 0)
               return {
                 type: "offer",
                 deal: {
                   to: v.lots[target].owner,
-                  pay: Math.ceil(route[target].price * 1.25),
+                  pay: Math.ceil(boardFor(v)[target].price * 1.25),
                   ask: 0,
                   give: [],
                   take: [target],
