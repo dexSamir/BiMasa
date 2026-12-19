@@ -1,4 +1,7 @@
 import { games, type Result } from "./model";
+// Legacy reaction matches shared the same catalog slot as Mafia.
+export const archivedMatch = (h: Result) =>
+  h.game === 2 && h.score.endsWith(" oy");
 export function totals(list: Result[]) {
   const wins = list.filter((r) => r.result === "Galibiyet").length;
   const losses = list.filter((r) => r.result === "Yenilgi").length;
@@ -14,7 +17,7 @@ export function totals(list: Result[]) {
 }
 export function summary(list: Result[]) {
   const byGame = games.map((g, i) => {
-    const rows = list.filter((h) => h.game === i);
+    const rows = list.filter((h) => h.game === i && !archivedMatch(h));
     return { ...g, ...totals(rows), rows };
   });
   const favorite = [...byGame]

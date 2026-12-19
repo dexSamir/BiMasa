@@ -12,10 +12,10 @@ export const games = [
     rule: "14 taşı aynı renkte ardışık veya farklı renklerde eşit sayılı en az üçlü gruplara ayır. Yedi çift de geçerli. Göstergeyi izleyen taş joker, sahte okey onun sabit değeri. Bir taş çek, birini at. İlk oyuncu doğrudan atar. Kazanmak için son taşı bayrağa sürükle veya seçip Eli bitir düğmesine bas.",
   },
   {
-    name: "Goygoy",
-    count: 3,
-    time: "2–4 dk",
-    rule: "Duruma en komik tepkiyi seç. Başkasının kartına oy ver veya pas geç. Her oy 1 puan. Son tur sonunda en yüksek puanı alanlar kazanır.",
+    name: "Mafya",
+    count: 5,
+    time: "5–15 dk",
+    rule: "Rolünü gizli tut. Gece mafya hedef seçer, doktor birini korur, komiser birini araştırır. Gündüz tartışıp oy verin. En çok oyu alan elenir, eşitlikte kimse elenmez. Tüm mafyalar elenirse şehir, mafya sayısı diğerlerine yetişirse mafya kazanır. Üç tur kimse elenmezse oyun berabere biter.",
   },
   {
     name: "Çizgi Zinciri",
@@ -80,6 +80,7 @@ export type TileMovement = { revision: number; actor: number } & (
   { kind: "draw" } | { kind: "take" | "discard" | "finish"; tile: number }
 );
 export type Board = {
+  mafia?: import("./mafia").MafiaView;
   turn: number;
   hand: number[];
   counts: number[];
@@ -101,16 +102,18 @@ export type Board = {
   between?: boolean;
   roundWinners?: number[];
   done: boolean[];
-  choices: number[];
-  prompt: number;
 
   previousEntry?: import("./original/shared").CizgiEntry;
   art?: import("./original/shared").Drawing;
   draftVersion?: number;
   chains?: import("./original/shared").CizgiChain[];
   cheers?: Record<number, Record<string, string>>;
-  cardEvent?: { actor: number; draws: number[]; declared: boolean; missed?: number };
-  votes: number[];
+  cardEvent?: {
+    actor: number;
+    draws: number[];
+    declared: boolean;
+    missed?: number;
+  };
   winners: number[];
   revision: number;
   last: string;
@@ -129,10 +132,7 @@ export const blank = (): Board => ({
   duration: 0,
   direction: 1,
   done: [],
-  choices: [],
-  prompt: -1,
 
-  votes: [],
   winners: [],
   revision: 0,
   last: "",
@@ -193,6 +193,16 @@ export type View = Social & {
   room?: Room;
 };
 
+export function mafiaMuted(
+  game: Pick<import("./mafia").MafiaView, "phase" | "alive"> | undefined,
+  seat: number,
+) {
+  return (
+    !!game &&
+    game.phase !== "end" &&
+    (game.phase === "night" || !game.alive[seat])
+  );
+}
 export function chatAllowed(r: Room, quiet: boolean) {
   return !quiet && (r.mode !== "bot" || r.winner);
 }

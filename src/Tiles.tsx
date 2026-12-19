@@ -246,6 +246,9 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
       window.removeEventListener("keydown", escape);
       cancel();
     };
+  }, [handKey]);
+  useLayoutEffect(() => {
+    if (touch.current?.kind && touch.current.rev !== b.revision) clearDrag();
   }, [b.revision]);
   function cancelPointer(e: React.PointerEvent) {
     if (touch.current?.pointer === e.pointerId) {
@@ -276,7 +279,7 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
     const d = touch.current;
     if (!d?.moving) preview(e);
     if (!d || d.pointer !== e.pointerId) return;
-    if (!d.moving || d.rev !== b.revision) {
+    if (!d.moving || (d.rev !== b.revision && (d.kind || d.aim))) {
       clearDrag();
       return;
     }
@@ -334,6 +337,7 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
     d.aim = undefined;
     if (
       !d.kind &&
+      d.rev === b.revision &&
       mine &&
       !draw &&
       !arrange &&

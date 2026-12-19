@@ -242,18 +242,19 @@ export function Art({ g }: { g: number }) {
           <rect x="34" y="102" rx="7" width="170" height="19" fill="#e6a76a" />
         </g>
       ) : g === 2 ? (
-        <>
-          <g transform="translate(90 86) scale(.78) rotate(-11)">
-            <Cat />
-          </g>
-          <g transform="translate(158 66) rotate(9)">
-            <path
-              d="M-52 0Q-52 -43 0 -43T52 0Q52 38 6 38L-25 54 -21 36Q-52 30 -52 0"
-              fill="#ffdb62"
-            />
-            <Face s={0.86} wink />
-          </g>
-        </>
+        <g transform="rotate(-8 120 76)">
+          <rect x="53" y="23" width="91" height="116" rx="12" fill="#8878ec" />
+          <rect x="90" y="17" width="95" height="119" rx="12" fill="#29284c" />
+          <path d="M145 30a19 19 0 1 0 16 27q-29 4-16-27" fill="#ffda80" />
+          <path
+            d="M100 81q21-15 38-2 17-13 37 2-6 47-37 24-32 23-38-24Z"
+            fill="#fff0ca"
+          />
+          <path
+            d="M111 88q9-3 18 7-14 5-18-7M164 88q-9-3-18 7 14 5 18-7"
+            fill="#25203a"
+          />
+        </g>
       ) : (
         <g transform="rotate(-9 120 75)">
           <rect x="60" y="20" rx="8" width="112" height="116" fill="#61b194" />

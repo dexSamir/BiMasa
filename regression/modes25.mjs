@@ -43,14 +43,14 @@ try {
         await click(p, "2×2 takım");
         await p.getByLabel(/Döngüsel seri/).check();
       } else await p.getByLabel(/Oyuncu sayısı/).selectOption(String(count));
-      if (g !== 3)
+      if (g < 2)
         await p
           .locator('select:has(option[value="standard"])')
-          .selectOption(g === 2 ? "extended" : "standard");
+          .selectOption("standard");
       await p.locator(".mode").nth(1).click();
       await click(p, "Hazırım");
-      await p.locator([".card-hand", ".rack", ".memes", ".party"][g]).waitFor();
-      assert.equal(await p.locator(".game .seats>[data-seat]").count(), count);
+      await p.locator([".card-hand", ".rack", ".mafiaBoard", ".party"][g]).waitFor();
+      assert.equal(await p.locator(".game [data-seat]").count(), count);
       if (g === 1) {
         const bounds = await p
           .locator(".rack button")
@@ -64,8 +64,8 @@ try {
         await click(p, "Kapat");
       }
       if (g === 2) {
-        await p.locator(".goygoy-card-preview").first().click();
-        await click(p, "Kapat");
+        await click(p,"Rolünü göster");
+        await click(p,"Rolünü gizle");
       }
       await shot(p, ["classic10", "pairs", "party8", "chain10"][g]);
       await p.close();

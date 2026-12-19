@@ -52,10 +52,10 @@ for (const mode of ["quick", "open", "private", "bot"])
         }
         await until(() => a.v.room.players.length === 2);
         if (g !== 0) a.send("fill", id);
-        await until(() => b.v.room?.players.length === [2, 4, 3, 3][g]);
+        await until(() => b.v.room?.players.length === [2, 4, 5, 3][g]);
         assert.equal(
           b.v.people.filter((p) => p.name.endsWith("· Bot")).length,
-          [0, 2, 1, 1][g],
+          [0, 2, 3, 1][g],
         );
         b.send("ready");
       }

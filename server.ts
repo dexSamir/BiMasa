@@ -10,6 +10,7 @@ import { Server, type Socket } from "socket.io";
 import {
   games,
   chatAllowed,
+  mafiaMuted,
   bios,
   names,
   phrases,
@@ -52,7 +53,7 @@ const app = createServer(async (req, res) => {
   const path = req.url === "/" ? "/index.html" : req.url || "";
   if (
     req.headers.host !== host ||
-    !/^\/(theme\.js|index\.html|assets\/[\w.-]+)$/.test(path)
+    !/^\/(theme\.js|favicon\.svg|index\.html|assets\/[\w.-]+)$/.test(path)
   ) {
     res.writeHead(404).end();
     return;
@@ -62,6 +63,7 @@ const app = createServer(async (req, res) => {
   }
   const types: Record<string, string> = {
     ".js": "text/javascript",
+    ".svg": "image/svg+xml",
     ".css": "text/css",
     ".html": "text/html",
     ".woff2": "font/woff2",
@@ -375,26 +377,14 @@ function social(p: Player, cmd: string, x: any, y: any, z: any) {
         broadcast();
         return true;
       }
-      if (!valid(y, topics.length - 1)) return false;
-      z = { guest: x, index: y };
+      z = { guest: x };
       x =
         p.info.name.split(" ")[0] +
         " ve " +
         user(z.guest).info.name.split(" ")[0];
       y = null;
-    } else if (cmd === "openTopic") {
-      if (!valid(x, topics.length - 1) || p.data.quiet) return false;
-      z = { index: x };
-      x = [
-        "Keşif masası",
-        "Tasarım masası",
-        "Hikâye masası",
-        "İcat masası",
-        "Kitap masası",
-      ][x];
-      y = null;
     } else z = undefined;
-    if (cmd === "create" || cmd === "meet" || cmd === "openTopic") {
+    if (cmd === "create" || cmd === "meet") {
       const name = cleanText(x);
       if (
         !name ||
@@ -415,7 +405,7 @@ function social(p: Player, cmd: string, x: any, y: any, z: any) {
         members: [i],
         pending: z?.guest ? [z.guest] : [],
         duo: !!z?.guest,
-        topic: z ? { index: z.index, id: randomUUID(), votes: {} } : undefined,
+
         messages: [],
         results: [],
         memory: [],
@@ -772,7 +762,7 @@ function update(r: Room, m: Match) {
                 .length + " hikâye"
             : r.game === 1
               ? scores[i] + " puan · " + m.b.roundNumber + " el"
-              : scores[i] + (r.game === 2 ? " oy" : " puan"),
+              : m.mafia ? m.mafia.day + " tur" : scores[i] + " puan",
         result:
           r.config?.id === "chain"
             ? "Tamamlandı"
@@ -806,7 +796,7 @@ function update(r: Room, m: Match) {
     for (const i of present(table)) if (!r.players.includes(i)) sync(user(i));
 }
 function botDelay(r: Room) {
-  return r.game === 0 ? 2000 : 1000;
+  return r.game === 0 ? 1600 : 1000;
 }
 function scheduleTick(r: Room, m: Match) {
   const remaining = m.b.deadline ? m.b.deadline - Date.now() : Infinity;
@@ -924,6 +914,7 @@ io.on("connection", (socket) => {
         : r.players.includes(id) && chatAllowed(r, d.quiet))
     )
       return false;
+    if(!peer && p.room && mafiaMuted(matches.get(p.room)?.mafia,p.room.players.indexOf(id)))return false;
     const history = peer
       ? d.mail.filter((m) => m.from === x.to || m.to === x.to)
       : r!.messages;

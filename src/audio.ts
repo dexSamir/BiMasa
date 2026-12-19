@@ -90,7 +90,6 @@ const notes: Record<string, number[]> = {
   joker: [988, 1318],
   sort: [660, 830],
   prompt: [392, 523],
-  meme: [540],
   submit: [500, 700],
   voteOpen: [740, 880],
   vote: [790],

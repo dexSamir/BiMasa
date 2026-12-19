@@ -21,20 +21,9 @@ export const avatarStyleOptions = {
 } as const;
 export type AvatarStyle = {[Field in keyof typeof avatarStyleOptions]?: typeof avatarStyleOptions[Field][number]};
 export const profileBanners = ['none', 'linen', 'sunset', 'coast', 'night'] as const;
-export const profileBadges = ['firstMatch', 'firstWin', 'regular', 'goygoyStar', 'wordsmith'] as const;
-export const gameIds = ['renk', 'okey', 'goygoy', 'kelime', 'cizgi'] as const;
+export const profileBadges = ['firstMatch', 'firstWin', 'regular', 'wordsmith'] as const;
+export const gameIds = ['renk', 'okey', 'mafia', 'kelime', 'cizgi'] as const;
 export type GameId = typeof gameIds[number];
-export const goygoyMinPlayers = 3;
-export const goygoyMaxPlayers = 8;
-export const goygoyHandSize = 7;
-export function goygoyHandSizeFor(length: MatchLength) {
-  void length;
-  return goygoyHandSize;
-}
-export const goygoyRounds = {quick:3, standard:5, extended:7} as const;
-export function goygoyCardsNeeded(players: number, length: MatchLength) {
-  return players * (goygoyHandSizeFor(length) + goygoyRounds[length] - 1);
-}
 export type ModeId = 'duel' | 'trio' | 'classic' | 'teams';
 export type MatchLength = 'quick' | 'standard' | 'extended';
 export type KelimeSettings = {mode?:'classic'|'party'; lives: number; turnSeconds: 5 | 10 | 15 | 20 | 30; difficulty: 'easy' | 'medium' | 'hard' | 'mixed'};
@@ -52,7 +41,6 @@ export type QueueOptions = {
   cizgiPace?: 'relaxed' | 'normal' | 'quick';
   cizgiMode?: CizgiMode;
   cizgiTarget?: CizgiScoreTarget;
-  goygoyMode?:'cards'|'writing';
   stacking?: boolean; circularSequences?: boolean; sevenZero?: boolean;
   kelime?: KelimeSettings;
   game: GameId;
@@ -99,7 +87,6 @@ export function earnedProfileBadges(stats?: PlayerStatistics): typeof profileBad
     ...(rows.some(game => game.played > 0) ? ['firstMatch'] as const : []),
     ...(rows.some(game => game.wins > 0) ? ['firstWin'] as const : []),
     ...(rows.reduce((total,game)=>total+game.played,0)>=10 ? ['regular'] as const : []),
-    ...((stats?.goygoy?.wins??0)>=3 ? ['goygoyStar'] as const : []),
     ...((stats?.kelime?.wins??0)>=3 ? ['wordsmith'] as const : []),
   ];
 }
@@ -207,15 +194,8 @@ export type CardAction =
   | {type:'chooseSwap'; player:string}
   | {type:'draw'|'pass'|'declare'|'catch'|'accept'|'challenge'};
 export type TileAction = {type:'draw'|'take'} | {type:'discard'|'finish'; id:string} | {type:'indicator'};
-export type GoygoyRating = {entry: string; rating: number | null};
-export type GoygoyAction =
-  | {type:'goygoy.caption';text:string}
-  | {type: 'goygoy.submit'; card: string}
-  | {type: 'goygoy.favorite'; entry: string | null}
-  | {type: 'goygoy.vote'; ratings: GoygoyRating[]}
-  | {type: 'goygoy.ready'; ready?: boolean};
 export type KelimeAction = {type:'kelime.answer'; text:string} | {type:'kelime.skip'} | {type:'kelime.jury'; approve:boolean} | {type:'kelime.predict'; tier:RarityTier} | {type:'kelime.jury.timeout'};
-export type GameAction = CardAction | TileAction | GoygoyAction | KelimeAction | CizgiAction;
+export type GameAction = CardAction | TileAction | KelimeAction | CizgiAction;
 export type TableMove = {
   version: number;
   action: GameAction['type'] | 'deal' | 'unoPenalty';
@@ -292,28 +272,13 @@ export type OkeyView = GameBase & {
   winningHand?: OkeyWinningHand;
   drawCause?: 'empty_stock' | 'no_stock_progress';
 };
-export type GoygoyText = {tr: string; en: string; az?: string};
-export type GoygoyMeme = {id: string; asset: string; caption: GoygoyText; originalCaption?:true; credit?: {text: string; url: string}};
-export type GoygoyEntry = {id: string; meme: GoygoyMeme};
-export type GoygoyScoredEntry = GoygoyEntry & {owner: string; score: number; votes: number; qualified: boolean};
-export type GoygoyView = GameBase & {
-  kind: 'goygoy';
-  phase: 'selection' | 'voting' | 'results';
-  rounds: number;
-  situation: {id: string; text: GoygoyText};
-  hand: GoygoyMeme[];
-  entries: GoygoyEntry[];
-  eligible: string[];
-  completed: string[];
-  history: Array<{situation: {id: string; text: GoygoyText}; entries: GoygoyScoredEntry[]}>;
-};
 export type KelimeView = GameBase & {
   kind:'kelime'; hand:never[]; question:{id:string; text:string; category:string}; cycle:1|2;
   lives:Record<string,number>; excluded:string[]; eliminated:string[];
   used:KelimeAnswer[]; ranking:string[];
   party?: {upcoming?:string[]; rounds:number; lastAnswer?:KelimeAnswer; jury?:{text:string; submitter:string; eligible:string[]; voted:string[]; ownVote?:boolean}; prediction?:RarityTier; bonus?:{player:string;points:number;round:number}};
 };
-export type GameView = RenkView | OkeyView | GoygoyView | KelimeView | CizgiView;
+export type GameView = RenkView | OkeyView | KelimeView | CizgiView;
 export type SpectatorView = {
   game: GameId;
   players: Array<PlayerIdentity & Pick<Seat, 'bot'>>;
@@ -323,7 +288,6 @@ export type SpectatorView = {
   lastMove?: Pick<TableMove, 'action'> & {actor: string};
   board: {top: Pick<Card, 'kind' | 'color' | 'number'>} |
     {indicator: Pick<Tile, 'color' | 'number'>; discards: Record<string, Pick<Tile, 'color' | 'number'>>} |
-    {situation: GoygoyText; phase: GoygoyView['phase']} |
     {question:string; cycle:1|2; lives:Record<string,number>; used:string[]};
 };
 export type RoomView = QueueOptions & {
@@ -342,7 +306,6 @@ export type RoomView = QueueOptions & {
   switchVotes?: Record<string, GameId>;
   switchPollUntil?: number;
   switchPollGame?: GameId;
-  goygoyUnavailable?: boolean;
   switchGames?: GameId[];
   idleMinutes?: number;
   completedResult?: CompletedTableResult;
@@ -409,7 +372,6 @@ export type Command =
   | { type: 'room.switch'; game: GameId; stay?: boolean; poll?: number }
   | {type:'cizgi.draft';roomId:string;matchId:string;revision:number;action:CizgiDraftAction}
   | { type: 'game.action'; roomId: string; version: number; actionId: string; action: GameAction }
-  | { type: 'goygoy.report'; card: string }
   | { type: 'cizgi.report'; chain: number; step: number }
   | { type: 'chat.send'; text: string; replyTo?: string; prompt?: number }
   | { type: 'chat.react'; message: string; reaction: string }
@@ -447,7 +409,7 @@ export function roomResultPlayers(room: Pick<RoomView, 'board' | 'completedResul
 
 export function lobbyCanStart(room: Pick<RoomView, 'game' | 'mode' | 'capacity' | 'players' | 'kelime'>) {
   const fixed = room.game === 'okey' || room.mode === 'teams'
-  const minimum = fixed ? room.capacity : room.game === 'cizgi' ? 3 : room.game === 'goygoy' ? goygoyMinPlayers : room.game === 'kelime' && room.kelime?.mode === 'party' ? 3 : 2
+  const minimum = fixed ? room.capacity : room.game === 'cizgi' ? 3 : room.game === 'mafia' ? 4 : room.game === 'kelime' && room.kelime?.mode === 'party' ? 3 : 2
   return room.players.length >= minimum && room.players.length <= room.capacity &&
     room.players.every(player => player.connected)
 }
@@ -479,5 +441,5 @@ export type CizgiView = GameBase & {
 };
 export type PortfolioFeatures = {kelime:boolean; cizgi:boolean};
 export function availableGames(features:Partial<PortfolioFeatures> = {}):GameId[] {
- return (['goygoy','cizgi','renk','okey','kelime'] as const).filter(game => game==='kelime'?features.kelime===true:game==='cizgi'?features.cizgi===true:true);
+ return (['mafia','cizgi','renk','okey','kelime'] as const).filter(game => game==='kelime'?features.kelime===true:game==='cizgi'?features.cizgi===true:true);
 }

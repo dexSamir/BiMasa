@@ -1,13 +1,14 @@
 import { games, type Result } from "./model";
+import { archivedMatch } from "./metrics";
 import { Art } from "./art";
 export function Entry({ h }: { h: Result }) {
   return (
     <article className="row record">
       <div className={"thumb c" + h.game}>
-        <Art g={h.game} />
+        {archivedMatch(h) ? "★" : <Art g={h.game} />}
       </div>
       <span>
-        {games[h.game].name}
+        {archivedMatch(h) ? "Arşiv · Tepki kartları" : games[h.game].name}
         <small>
           {new Date(h.date).toLocaleString("tr", {
             day: "numeric",

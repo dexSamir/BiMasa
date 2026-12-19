@@ -3,9 +3,7 @@ import { createHash } from "node:crypto";
 import { okey } from "../src/original/okey";
 import { renk } from "../src/original/renk";
 import { cizgi, advanceCizgi } from "../src/original/drawing";
-import { createGoygoy, goygoyBot } from "../src/original/goygoy";
-// Freeze the historic 106-card deck for the reference trace.
-const goygoy=createGoygoy(()=>Array.from({length:106},(_,i)=>String(i)));
+import { Mafia } from "../src/mafia";
 const config = {
   players: ["a", "b", "c", "d"],
   teams: false,
@@ -59,22 +57,27 @@ it("Okey deal, invalid action, turns, bot decisions, timeout and score", () => {
     `"d4fe4471aef16dea9e95d7d7abe841de4f19f976e51252f361910e7b70b65bb8"`,
   );
 });
-it("curated deck, submissions, voting, round transitions and winners", () => {
-  const t = trace(),
-    random = seed();
-  let s = goygoy.start(config, random);
-  for (let k = 0; k < 60 && !s.result; k++) {
-    const p = config.players[k % 4],
-      x = goygoyBot(s, p);
-    t.add(x);
-    if (!x) continue;
-    s = goygoy.apply(s, p, x, random);
-    t.add(s);
+it("only mafia members see each other, and cannot target a teammate", () => {
+  const game = new Mafia(8, seed());
+  game.advance();
+  const members = game.roles.flatMap((r, i) => (r === "mafia" ? [i] : []));
+  expect(members).toHaveLength(2);
+  for (const i of members) {
+    expect(game.view(i).known.filter(Boolean)).toEqual(["mafia", "mafia"]);
+    expect(
+      game.act(
+        i,
+        members.find((n) => n !== i)!,
+      ),
+    ).toBe(false);
   }
-  expect(s.result).toBeTruthy();
-  expect(t.finish()).toMatchInlineSnapshot(
-    `"5d146a2c023f8d3b77023db5774390358ad1ff37c893b7fda0dddde67ef2c11a"`,
-  );
+  const doctor = game.roles.indexOf("doctor");
+  expect(game.view(doctor).known.filter(Boolean)).toEqual(["doctor"]);
+  expect(game.act(members[0], doctor)).toBe(true);
+  expect(game.view(members[1]).partnerTarget).toBe(doctor);
+  expect(game.view(doctor).partnerTarget).toBeUndefined();
+  expect(game.bot(members[1])).toBe(true);
+  expect(game.view(members[1]).choice).toBe(doctor);
 });
 it("chain rotation, timeout fallback and reveal projections", () => {
   const t = trace();

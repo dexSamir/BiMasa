@@ -72,13 +72,13 @@ export default function Living({
         <aside>
           <div className="tools30">
             {!v.quiet && (
-              <button className="primary" onClick={() => toggle("topics")}>
+              <button onClick={() => toggle("topics")}>
                 <MessageCircle />
                 Konu aç
               </button>
             )}
             {!q && !s.playing && (
-              <button onClick={() => toggle("pick")}>
+              <button className="primary" onClick={() => toggle("pick")}>
                 <Gamepad2 />
                 Oyun öner
               </button>

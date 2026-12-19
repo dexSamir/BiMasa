@@ -70,12 +70,12 @@ async function open(width) {
 async function shot(p, name, audit = false) {
   if (
     process.env.QUICK === "1" &&
-    !["route", "lounge", "okey", "drawing", "goygoy"].includes(name)
+    !["route", "lounge", "okey", "drawing", "mafia"].includes(name)
   ) {
     await p.locator(".theme select").selectOption("dark");
     return;
   }
-  if (["route", "okey", "goygoy", "drawing"].includes(name))
+  if (["route", "okey", "mafia", "drawing"].includes(name))
     assert((await p.locator(".countdown").count()) > 0);
   await p.evaluate(() => document.fonts.ready);
   await p.waitForTimeout(200);
@@ -114,7 +114,7 @@ try {
   assert.deepEqual(await a.locator(".cover b").allTextContents(), [
     "UNO",
     "Okey",
-    "Goygoy",
+    "Mafya",
     "Çizgi Zinciri",
   ]);
   await click(a, "BiMasa");
@@ -125,7 +125,7 @@ try {
   }
   const both = async (name, audit = true) => {
     await Promise.all([shot(a, name, audit), shot(b, name, audit)]);
-    if (["route", "goygoy", "okey", "drawing"].includes(name)) {
+    if (["route", "mafia", "okey", "drawing"].includes(name)) {
       await b.setViewportSize({ width: 844, height: 390 });
       await shot(b, name + "-landscape");
       await b.setViewportSize({ width: 390, height: 900 });
@@ -496,6 +496,7 @@ try {
   async function join(group, g) {
     for (const p of group) {
       await card(p, g);
+      if(g===2)await p.getByLabel(/Oyuncu sayısı/).selectOption("4");
       await mode(p, 0);
     }
     for (const p of group) await click(p, "Hazırım");
@@ -646,27 +647,15 @@ try {
   }
   await replay(group, ".rack");
   const trio = [a, b, c];
-  await join(trio, 2);
-  await wait(a, "Tepkini seç");
-  await both("goygoy");
-  for (let j = 0; j < 3; j++) {
-    for (const p of trio) {
-      await wait(p, "Tepkini seç");
-      await p.locator(".memes button").first().click();
-      await click(p, /^(Kartı gönder|Oy ver)$/);
-    }
-    for (const p of trio) {
-      await wait(p, "En komik karta oy ver");
-      await p.locator(".memes button").first().click();
-      await click(p, /^(Kartı gönder|Oy ver)$/);
-    }
-    for (const p of trio) {
-      await wait(p, "Tur sonucu");
-      await click(p, "Devam");
-    }
+  await join(group, 2);
+  await a.locator(".mafiaBoard").waitFor();
+  await both("mafia");
+  for(const p of group){
+    await click(p,"Rolünü göster");
+    await click(p,"Rolümü aldım");
   }
-  await both("votes");
-  await replay(trio, ".memes");
+  await a.locator('[data-phase="night"]').waitFor();
+  await leave(a);
   await join(trio, 3);
   for (const p of trio) {
     await p.getByLabel("Cümle", { exact: true }).fill("Uçan bir kedi");
@@ -739,7 +728,7 @@ try {
     await mode(a, 1);
     await click(a, "Hazırım");
     await wait(a, "Antrenman sırasında sohbet kapalı.");
-    await a.locator([".card-hand", ".rack", ".memes", ".party"][g]).waitFor();
+    await a.locator([".card-hand", ".rack", ".mafiaBoard", ".party"][g]).waitFor();
     await leave(a);
   }
   for (let g = 0; g < 4; g++) {
@@ -747,7 +736,7 @@ try {
     await mode(a, 0);
     await click(a, "Boş yerleri botla doldur");
     await click(a, "Hazırım");
-    await a.locator([".card-hand", ".rack", ".memes", ".party"][g]).waitFor();
+    await a.locator([".card-hand", ".rack", ".mafiaBoard", ".party"][g]).waitFor();
     if (g) await a.waitForTimeout(650); // Per-guest chat throttle persists between tables.
     await say(a, /Selam/);
     await a.locator(".bubble").first().waitFor();

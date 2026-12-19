@@ -27,6 +27,7 @@ import { Avatar } from "./art";
 import {
   phrases,
   chatAllowed,
+  mafiaMuted,
   type Message,
   type Person,
   type View,
@@ -226,6 +227,7 @@ export default function Chat({ v, peer }: { v: View; peer?: Person }) {
     last = msgs.at(-1),
     prev = useRef(last?.id);
   const hidden = !!r && small && !open;
+  const muted = r && mafiaMuted(r.board.mafia, r.players.indexOf(me));
   const blocked = r && !chatAllowed(r, v.quiet);
   const [t, p, custom] = panel === "theme" ? draft : theme;
   const choice = live?.topic?.mine;
@@ -506,7 +508,13 @@ export default function Chat({ v, peer }: { v: View; peer?: Person }) {
           </button>
         )}
       </div>
-      {blocked ? (
+      {muted && !blocked ? (
+        <p>
+          {r?.board.mafia?.phase === "night"
+            ? "Gece boyunca masa sessiz."
+            : "Elendin. Oyun sonunda sohbete katılabilirsin."}
+        </p>
+      ) : blocked ? (
         <p>
           {v.quiet ? "Sohbet kapalı." : "Antrenman sırasında sohbet kapalı."}
         </p>

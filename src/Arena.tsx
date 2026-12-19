@@ -1,6 +1,5 @@
 import { ShareInvite } from "./Invite";
-import { PlayerFace, TurnClock } from "./Player";
-import { goygoySeat } from "./original/seats";
+import { PlayerFace } from "./Player";
 import Chat from "./Chat";
 import { lazy, Suspense, useRef, type ReactNode } from "react";
 import { m } from "framer-motion";
@@ -9,6 +8,7 @@ import { Mute } from "./Sound";
 import { games, type View, type Room, type Move } from "./model";
 import { Avatar, Art } from "./art";
 import "./arena.css";
+const MafiaTable = lazy(() => import("./MafiaTable"));
 const TileMotion = lazy(() =>
   import("./TileMotion").then((m) => ({ default: m.TileMotion })),
 );
@@ -20,6 +20,7 @@ import { OpponentHand } from "./original/OpponentHand";
 export type Props = {
   r: Room;
   seats: ReactNode;
+  avatars?: number[];
   i: number;
   names: string[];
   dragged: React.MutableRefObject<number>;
@@ -56,7 +57,7 @@ export default function Arena({
       r.id,
       r.round,
     );
-  const Game = g === 0 ? Cards : g === 1 ? Tiles : Party;
+  const Game = g === 0 ? Cards : g === 1 ? Tiles : g === 2 ? MafiaTable : Party;
   const peers = v.people.filter(
     (p) => players.includes(p.id) && p.id !== me && !p.id.startsWith("bot"),
   );
@@ -89,12 +90,7 @@ export default function Arena({
                     gridRow: lower ? 2 : 1,
                     gridColumn: lower ? a.count - offset : offset + 1,
                   }
-                : g === 2
-                  ? (goygoySeat(
-                      a.count,
-                      (k - i + a.count) % a.count,
-                    ) as React.CSSProperties)
-                  : undefined
+                : undefined
             }
             data-partner={(g === 0 && r.teams && relative === 2) || undefined}
             data-seat={(k - i + a.count) % a.count}
@@ -136,11 +132,8 @@ export default function Arena({
                         (g
                           ? " taş · " + b.scores[k] + " puan"
                           : " kart · " + b.scores[k] + " puan")
-                      : (g === 2
-                          ? b.scores[k] + " oy · "
-                          : b.scoring
-                            ? b.scores[k] + " puan · "
-                            : "") + (winner || b.done[k] ? "✓" : "…")}
+                      : (b.scoring ? b.scores[k] + " puan · " : "") +
+                        (winner || b.done[k] ? "✓" : "…")}
             </m.small>
             {playing && g === 0 && k !== i && !(r.teams && relative === 2) && (
               <OpponentHand count={b.counts[k]} />
@@ -200,22 +193,7 @@ export default function Arena({
             "center game g" + g + (playing && !winner ? " live" : " panel")
           }
         >
-          {playing && !winner && !b.between && (
-            <TurnClock
-              key={b.deadline}
-              end={b.deadline}
-              duration={b.duration}
-              mine={!away && (g < 2 ? b.turn === i : !b.done[i])}
-              label={
-                away
-                  ? "Bağlantı bekleniyor"
-                  : g < 2
-                    ? names[b.turn] + " oynuyor"
-                    : "Diğer oyuncular bekleniyor"
-              }
-            />
-          )}
-          {(!playing || (winner && g !== 1)) && seats}
+          {(!playing || (winner && g !== 1 && g !== 2)) && seats}
           {away && (
             <p role="alert">
               Bağlantı bekleniyor. Koltuk 60 saniye korunur. Zamanlı turlar
@@ -305,16 +283,20 @@ export default function Arena({
                 >
                   <h2 aria-live="polite">
                     <Trophy />
-                    {g === 3 && !b.scoring
-                      ? "Hikâyeler hazır!"
-                      : !b.winners.length
-                        ? "Berabere!"
-                        : b.winners.includes(i)
-                          ? b.winners.length > 1
-                            ? "Zaferi paylaştın!"
-                            : "Kazandın!"
-                          : b.winners.map((k) => names[k]).join(", ") +
-                            " kazandı"}
+                    {g === 2 && b.mafia?.team !== "draw"
+                      ? b.mafia?.team === "mafia"
+                        ? "Mafya kazandı"
+                        : "Şehir kazandı"
+                      : g === 3 && !b.scoring
+                        ? "Hikâyeler hazır!"
+                        : !b.winners.length
+                          ? "Berabere!"
+                          : b.winners.includes(i)
+                            ? b.winners.length > 1
+                              ? "Zaferi paylaştın!"
+                              : "Kazandın!"
+                            : b.winners.map((k) => names[k]).join(", ") +
+                              " kazandı"}
                   </h2>
                   {g !== 1 && (
                     <p>
@@ -352,6 +334,7 @@ export default function Arena({
                   )}
                   <Game
                     dragged={dragged}
+                    avatars={players.map((id) => person(id)?.avatar ?? 0)}
                     seats={seats}
                     key={r.round + ":" + (g < 2 ? b.roundNumber : 0)}
                     r={r}
@@ -378,7 +361,7 @@ export default function Arena({
                     [
                       "Renk, sayı veya eylemden biri eşleşmeli.",
                       "Serileri renk, takımları sayı ile sırala.",
-                      "Kendi kartına oy veremezsin.",
+                      "Rol kartını yalnız sen görebilirsin.",
                       "Çizimlerini parça parça oluştur.",
                     ][g]
                   }

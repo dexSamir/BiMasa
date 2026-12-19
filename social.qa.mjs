@@ -87,7 +87,7 @@ try {
     await wait(p, () => v.friends.length);
   }
   await snap(a, "friends-home");
-  await click(a, "Başka soru");
+  assert.equal(await a.getByText("Başka soru").count(),0);
   await a.locator(".palLine").first().getByText("Davet et").click();
   await wait(a, () => v.live?.pending.length);
   const guest = await a.evaluate(() => v.live.pending[0]);
@@ -96,7 +96,9 @@ try {
   await snap(peer, "invitation");
   await click(peer, "Katıl");
   await wait(peer, () => v.live?.members.length === 2);
-  assert.equal(await peer.evaluate(() => v.live.topic.index), 1);
+  assert.equal(await peer.evaluate(() => v.live.topic),undefined);
+  await click(peer,"Konu aç");
+  await click(peer,"Birlikte ne tasarlayalım?");
   await click(peer, /Konuşan bir orman/);
   await snap(peer, "pair");
   await click(peer, "Seçimini anlat");
@@ -115,12 +117,7 @@ try {
   await wait(a, () => v.live?.topic.counts[1] === 1);
   await emit(a, "living", "delete", await a.evaluate(() => v.live.id));
   await wait(a, () => !v.live);
-  await click(a, "Bu konuyla masa kur");
-  await wait(a, () => v.live?.topic);
-  await snap(a, "first-topic");
-  await emit(a, "living", "delete", await a.evaluate(() => v.live.id));
-  await wait(a, () => !v.live);
-  await click(a, "Masa oluştur");
+  await click(a,"Arkadaş masası kur");
   await a.getByPlaceholder("Cuma sohbeti").fill("Hayal Atölyesi");
   await snap(a, "create");
   await click(a, "Özel masa kur");
@@ -195,14 +192,15 @@ try {
   for (const [g, n] of [
     ["Çizgi Zinciri", 3],
     ["UNO", 2],
-    ["Goygoy", 3],
+    ["Mafya", 4],
     ["Okey", 4],
   ]) {
     const proposer =
-      g === "Okey" ? d : g === "Goygoy" ? c : g === "UNO" ? b : a;
+      g === "Okey" ? d : g === "Mafya" ? c : g === "UNO" ? b : a;
     await a.getByLabel("Mesaj yaz").fill("Yarım kalan fikir");
     await click(proposer, "Oyun öner");
     await click(proposer, g);
+    if(g==="Mafya")await proposer.getByLabel(/Oyuncu sayısı/).selectOption("4");
     await snap(proposer, "picker");
     await click(proposer, /Öneriyi paylaş/);
     await wait(a, () => v.live.proposal);
@@ -231,7 +229,7 @@ try {
       await click(b, "Sohbeti kapat");
     }
     if (g === "Okey") await direct(pages, snap);
-    if (g === "Okey" || g === "Goygoy") await emit(a, "action", "leave");
+    if (g === "Okey" || g === "Mafya") await emit(a, "action", "leave");
     else {
       for (let j = 0; j < 400; j++) {
         const r = await a.evaluate(() => v.room);

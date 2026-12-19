@@ -156,7 +156,7 @@ test("registry bounds, full size modes and bot completion", () => {
       const m = new Match(mode.game, {
         ...base,
         count,
-        length: mode.game === 2 ? "extended" : "quick",
+        length: "quick",
       });
       if (!mode.bots) continue;
       if (!mode.game) {
@@ -170,7 +170,7 @@ test("registry bounds, full size modes and bot completion", () => {
       for (let k = 0; k < 3000 && !m.finished; k++)
         assert(m.auto(mode.game < 2 ? m.b.turn : m.b.done.indexOf(false)));
       assert(m.finished, mode.id + count);
-      if (mode.game === 2) assert.equal(m.jokes!.history.length, 7);
+      if (mode.game === 2) assert.equal(m.mafia!.phase, "end");
       if (mode.game === 3)
         assert(
           m.chains.every(

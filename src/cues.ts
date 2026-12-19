@@ -91,13 +91,11 @@ export function cues(prev: View | undefined, next: View): string[] {
     if (a.step !== b.step) {
       if (r.game === 2)
         out.push(
-          b.step % 3 === 2
-            ? b.votes[i] > 0 && b.votes[i] === Math.max(...b.votes)
-              ? "roundWin"
-              : "score"
-            : b.step % 3 === 1
-              ? "voteOpen"
-              : "prompt",
+          b.mafia?.phase === "vote"
+            ? "voteOpen"
+            : b.mafia?.phase === "night"
+              ? "deal"
+              : "reveal",
         );
       else if (b.scoring)
         out.push(
@@ -112,11 +110,11 @@ export function cues(prev: View | undefined, next: View): string[] {
       else out.push(b.step % 2 ? "canvas" : "guessOpen");
     } else if (!a.done[i] && b.done[i])
       out.push(
-        (r.game === 2
-          ? ["submit", "vote", "ready"]
-          : ["choose", "drawing", "guess"])[
-          r.game === 2 ? b.step % 3 : !b.step ? 0 : b.step % 2 ? 1 : 2
-        ],
+        r.game === 2
+          ? b.mafia?.phase === "vote"
+            ? "vote"
+            : "ready"
+          : ["choose", "drawing", "guess"][!b.step ? 0 : b.step % 2 ? 1 : 2],
       );
   }
   return out;

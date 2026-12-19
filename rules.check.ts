@@ -10,7 +10,7 @@ const move = { step: 0, revision: 0, kind: "pick" };
 test("registry and seats", () =>
   assert.deepEqual(
     games.map((g) => g.count),
-    [2, 4, 3, 3],
+    [2, 4, 5, 3],
   ));
 test("Okey deal, privacy, invalid actions, discard and take", () => {
   const m = new Match(1);
@@ -45,16 +45,30 @@ test("Okey winning discard", () => {
   assert(m.act(0, { ...move, kind: "finish", n: 43 }));
   assert(m.finished);
 });
-test("vote anonymity, one vote and no self voting", () => {
-  const m = new Match(2);
-  assert(!m.act(0, { ...move, n: 200 }));
-  for (let i = 0; i < 3; i++) m.auto(i);
-  assert(!m.act(0, { ...move, step: 1, n: m.order.indexOf(0) }));
-  assert(!m.view(0).choices.includes(m.answers[0]));
-  assert(m.act(0, { ...move, step: 1, n: m.order.indexOf(1) }));
-  assert(!m.auto(0));
+test("Mafia conceals role assignments and other players' night actions", () => {
+  const m = new Match(2, undefined, (n) => n - 1);
+  assert.equal(m.view(0).mafia?.role, "mafia");
+  assert.deepEqual(m.view(1).mafia?.known, [null, "doctor", null, null, null]);
+  assert(!m.act(0, { ...move, n: 4 }));
   m.advance();
-  assert.equal(m.b.scores[1], 1);
+  assert(!m.act(0, { ...move, n: 3 }));
+  assert(m.act(0, { ...move, step: 1, n: 3 }));
+  assert(!m.act(0, { ...move, step: 1, n: 4 }));
+  assert.equal(m.view(3).done[0], false);
+  assert.equal(m.view(3).mafia?.choice, null);
+  assert(!m.act(4, { ...move, step: 1, n: 3 }));
+  assert(m.act(1, { ...move, step: 1, n: 3 }));
+  assert(m.act(2, { ...move, step: 1, n: 0 }));
+  m.advance();
+  assert.equal(m.view(2).mafia?.dawn, -1);
+  assert.deepEqual(m.view(2).mafia?.checks, [{ seat: 0, mafia: true }]);
+  assert.deepEqual(m.view(1).mafia?.checks, []);
+  m.advance();
+  assert(!m.act(1, { ...move, step: 3, n: 1 }));
+  for (const n of [1, 2, 3]) assert(m.act(n, { ...move, step: 3, n: 0 }));
+  m.advance();
+  assert.deepEqual(m.b.winners, [1, 2, 3, 4]);
+  assert(m.view(3).mafia!.known.every(Boolean));
 });
 const art = {
   strokes: [
@@ -185,7 +199,7 @@ test("one cue per state transition, no replay on resync", () => {
   }
 });
 test("private audio, bot turns, round and drawing progression", () => {
-  for (const [g, key] of ["play", "discard", "submit", "choose"].entries()) {
+  for (const [g, key] of ["play", "discard", "ready", "choose"].entries()) {
     const a = sample(g),
       b = structuredClone(a);
     b.room!.board.done[0] = true;
@@ -207,34 +221,42 @@ test("private audio, bot turns, round and drawing progression", () => {
   }
   const a = sample(2),
     b = structuredClone(a);
-  b.room!.board.step = 1;
-  assert.deepEqual(cues(a, b), ["voteOpen"]);
+  const mafia = new Match(2);
+  mafia.advance();
+  b.room!.board = mafia.view(0);
+  assert.deepEqual(cues(a, b), ["deal"]);
   const c = structuredClone(b);
-  c.room!.board.step = 2;
-  c.room!.board.votes = [2, 1, 0];
-  assert.deepEqual(cues(b, c), ["roundWin"]);
+  mafia.advance();
+  mafia.advance();
+  c.room!.board = mafia.view(0);
+  assert.deepEqual(cues(b, c), ["voteOpen"]);
   const d = sample(3),
     e = structuredClone(d);
   e.room!.board.step = 1;
   assert.deepEqual(cues(d, e), ["canvas"]);
 });
 
-test("Goygoy quick hand preserves six cards in order and draws exactly one", () => {
-  const m = new Match(2),
-    first = [...m.hands[0]];
-  assert.equal(first.length, 7);
-  assert.equal(new Set([...m.deck, ...m.hands.flat()]).size, 27);
-  assert(m.act(0, { ...move, n: first[3] }));
-  m.auto(1);
-  m.auto(2);
-  const next = m.deck[0];
-  for (let j = 0; j < 2; j++) for (let i = 0; i < 3; i++) assert(m.auto(i));
-  assert.deepEqual(m.hands[0], [...first.filter((n) => n !== first[3]), next]);
-  assert.equal(m.b.step, 3);
+test("Mafia elimination, tied votes and parity", () => {
+  const m = new Match(2, undefined, (n) => n - 1);
+  m.advance();
+  assert(m.act(0, { ...move, step: 1, n: 4 }));
+  m.advance();
+  assert(!m.auto(4));
+  m.advance();
+  assert(m.act(0, { ...move, step: 3, n: 1 }));
+  assert(m.act(1, { ...move, step: 3, n: 0 }));
+  m.advance();
+  assert.equal(m.view(1).mafia?.verdict, -1);
+  assert(m.act(0, { ...move, step: 4, n: 1 }));
+  m.advance();
+  m.advance();
+  assert(m.act(2, { ...move, step: 6, n: 3 }));
+  m.advance();
+  assert.deepEqual(m.b.winners, [0]);
 });
-test("Goygoy empty timeouts skip voting and finish with no winner", () => {
+test("Mafia empty sessions end after three inactive rounds", () => {
   const m = new Match(2);
-  for (let i = 0; i < 6; i++) m.advance();
+  for (let i = 0; i < 10; i++) m.advance();
   assert(m.finished);
   assert.deepEqual(m.b.winners, []);
 });
@@ -340,7 +362,7 @@ test("Okey public movement journal rejects stale moves and conceals draws", () =
 
 import { normalizeAnswer } from "./src/original/drawing/normalize";
 import { defaults } from "./src/modes";
-import { library } from "./src/original/content";
+import { mafiaMuted } from "./src/model";
 test("pictured hand: black 2, false 3, black 4; blue 9 finishes", () => {
   for (const circular of [true, false])
     for (const middle of [104, 105, 41]) {
@@ -431,7 +453,12 @@ test("live ink is restricted, answer private, no repeat points, tied cycle", () 
   assert(m.finished);
   assert.deepEqual(m.b.winners, [0, 1, 2]);
 });
-test("approved unique project-native reactions", () => {
-  assert.equal(new Set(library.map((x) => x.caption)).size, 130);
-  assert(library.every((x) => x.approved && x.source === "BiMasa Family"));
+test("Mafia night and eliminated players cannot send table messages", () => {
+  const m = new Match(2, undefined, (n) => n - 1);
+  m.advance();
+  assert(mafiaMuted(m.mafia, 0));
+  m.act(0, { ...move, step: 1, n: 3 });
+  m.advance();
+  assert(mafiaMuted(m.mafia, 3));
+  assert(!mafiaMuted(m.mafia, 4));
 });

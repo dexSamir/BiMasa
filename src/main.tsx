@@ -49,16 +49,9 @@ import {
 } from "lucide-react";
 import "@fontsource-variable/manrope/index.css";
 import { Hero, Avatar, Art } from "./art";
-import {
-  games,
-  bios,
-  type View,
-  type Person,
-  type Table,
-} from "./model";
+import { games, bios, type View, type Person, type Table } from "./model";
 import "./style.css";
 import { DraftScope } from "./TableDraft";
-import { topics } from "./living";
 import "./meet.css";
 const Stats = lazy(() => import("./Stats"));
 import { Moon, Sun, Monitor } from "lucide-react";
@@ -110,7 +103,6 @@ const pages = [
 ];
 const icons = [House, Gamepad2, LayoutGrid, Users];
 function App() {
-  const [seed, rotate] = useState(0);
   const [view, set] = useState<View>(),
     [offline, down] = useState(false),
     [note, say] = useState(""),
@@ -496,26 +488,18 @@ function App() {
         <div className="meetGrid">
           <div>
             {list.length > 0 && mine}
-            {!v.quiet && (
-              <section className="seed">
-                <small>Sohbet başlat</small>
-                <h2>{topics[seed][0]}</h2>
-                <div className="flex">
-                  <button
-                    className="primary"
-                    onClick={() => live("openTopic", seed)}
-                  >
-                    Bu konuyla masa kur
-                  </button>
-                  <button
-                    className="link"
-                    onClick={() => rotate((seed + 1) % (topics.length - 1))}
-                  >
-                    Başka soru
-                  </button>
-                </div>
-              </section>
-            )}
+            <section className="seed">
+              <small>Birlikte oyna</small>
+              <h2>Masanda kimler olsun?</h2>
+              <div className="flex">
+                <button className="primary" onClick={() => go(2)}>
+                  <Users /> Arkadaş masası kur
+                </button>
+                <button onClick={() => go(1)}>
+                  <Gamepad2 /> Oyun seç
+                </button>
+              </div>
+            </section>
             {!list.length && mine}
           </div>
           <section className="meetPals">
@@ -546,7 +530,7 @@ function App() {
                         </span>
                       </button>
                       {!v.quiet && (
-                        <button onClick={() => live("meet", p.id, seed)}>
+                        <button onClick={() => live("meet", p.id)}>
                           {list.some(
                             (t) =>
                               t.duo &&
@@ -720,7 +704,14 @@ function App() {
     ),
     () => (other ? profile(other) : <p>Profil artık görünür değil.</p>),
     () => (
-      <ProfileEditor me={me} cancel={()=>go(5)} save={(name,avatar,bio)=>{send("edit",name,avatar,bio);go(5)}}/>
+      <ProfileEditor
+        me={me}
+        cancel={() => go(5)}
+        save={(name, avatar, bio) => {
+          send("edit", name, avatar, bio);
+          go(5);
+        }}
+      />
     ),
     () => (
       <>
@@ -958,7 +949,10 @@ function App() {
         </div>
       </header>
       <main className={room ? "arenaPage" : ""} ref={focus} tabIndex={-1}>
-        <JoinInvite busy={!!(room||v.live)} join={(id,token)=>send("join",id,token)}/>
+        <JoinInvite
+          busy={!!(room || v.live)}
+          join={(id, token) => send("join", id, token)}
+        />
         <DraftScope key={v.live && !v.quiet ? v.me.id + v.live.id : "outside"}>
           <m.div
             key={room?.id ?? stage}

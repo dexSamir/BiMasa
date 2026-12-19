@@ -215,8 +215,7 @@
 .piles,
 .hand,
 .rack,
-.centerCards,
-.memes {
+.centerCards {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -334,7 +333,6 @@
   justify-content: space-between;
 }
 .hand,
-.memes,
 .rack {
   overflow: auto;
   justify-content: safe center;
@@ -502,82 +500,9 @@
   justify-content: center;
 }
 .game
-  button[aria-pressed="true"]:not(.rack button, .hand button, .memes button, .renk-card) {
+  button[aria-pressed="true"]:not(.rack button, .hand button, .renk-card) {
   background: var(--action);
   color: white;
-}
-.jokeTable {
-  min-height: clamp(285px, 35vh, 385px);
-}
-.prompt {
-  width: min(360px, 74%);
-  padding: 14px 20px 12px;
-  border-radius: 15px;
-  background: var(--sheet);
-  color: #1c2b48;
-  box-shadow: 0 4px #0c352750;
-  font-size: 18px;
-  font-weight: 800;
-}
-.prompt > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-  color: #465775;
-  font-size: 13px;
-}
-.prompt small {
-  color: #485672;
-  font-size: 12px;
-}
-.timer {
-  border-radius: 100px;
-  background: var(--soft);
-  color: var(--blue);
-  padding: 5px 11px;
-  font-size: 14px;
-}
-.responseActions b {
-  margin-right: auto;
-}
-.memes {
-  gap: 10px;
-  justify-content: start;
-  padding: 13px 4px 9px;
-}
-.memes button {
-  flex: 1 0 128px;
-  margin: 0;
-  min-height: 175px;
-  max-width: 230px;
-  display: grid;
-  padding: 8px;
-  background: var(--paper);
-  color: var(--ink);
-  border: 1px solid var(--line);
-  font-size: 14px;
-  align-content: start;
-  justify-items: center;
-}
-.memes .reaction {
-  width: 100%;
-  height: 96px;
-  background: var(--mint);
-  border-radius: 10px;
-  padding: 6px;
-}
-.memes button:nth-child(2n) svg {
-  background: var(--apricot);
-}
-.memes button:nth-child(3n) svg {
-  background: var(--lilac);
-}
-.memes button:nth-child(4n) svg {
-  background: var(--ice);
-}
-.memes button[aria-pressed="true"] {
-  outline: 3px solid var(--blue);
 }
 .live.g3 {
   background: var(--paper);
@@ -677,8 +602,7 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
-.hand:focus-visible,
-.memes:focus-visible {
+.hand:focus-visible {
   outline: 3px solid var(--focus);
 }
 .chat:focus {
@@ -896,34 +820,11 @@
   .rack button {
     scroll-snap-align: center;
   }
-  .jokeTable {
-    min-height: 290px;
-  }
-  .prompt {
-    font-size: 15px;
-    width: 84%;
-    padding: 10px 13px;
-  }
   .felt .n3 > [data-seat="1"] {
     left: 74%;
   }
   .felt .n3 > [data-seat="2"] {
     left: 26%;
-  }
-  .memes button {
-    min-height: 155px;
-    flex-basis: 124px;
-    font-size: 13px;
-  }
-  .memes .reaction {
-    height: 80px;
-  }
-  .responseActions {
-    font-size: 13px;
-  }
-  .responseActions button {
-    font-size: 13px;
-    padding-inline: 10px;
   }
   .live.g3 {
     padding: 10px;
@@ -1053,9 +954,6 @@
 }
 .hand.expanded button + button {
   margin-left: 0;
-}
-.felt.jokeTable .n3 > [data-seat] {
-  left: var(--goygoy-seat-x);
 }
 @media (max-width: 620px) {
   .rack.slots:not(.large) {
@@ -1690,55 +1588,6 @@
 .game.g0 .felt .many .uno-opponent-card + .uno-opponent-card {
   margin-left: calc(-0.68 * var(--fan-card));
 }
-.game.g2 .memes {
-  list-style: none;
-  margin: 0;
-}
-.game.g2 .memes li {
-  position: relative;
-  flex: 1 0 134px;
-  max-width: 230px;
-}
-.game.g2 .memes .goygoy-meme {
-  width: 100%;
-  height: 100%;
-  align-content: start;
-}
-.game.g2 .memes .goygoy-card-preview {
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  display: grid;
-  place-content: center;
-  min-height: 35px;
-  min-width: 35px;
-  padding: 3px;
-}
-.game.g2 .goygoy-selected {
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  background: var(--paper);
-  border-radius: 50%;
-  padding: 5px;
-}
-.game.g2 .previewMeme {
-  max-width: min(350px, 90vw);
-  background: var(--paper);
-  color: var(--ink);
-  border: 0;
-  border-radius: 20px;
-}
-.game.g2 .previewMeme .reaction {
-  width: 100%;
-  height: 160px;
-}
-.game.g2 .memes li:nth-child(2n) .reaction {
-  background: var(--apricot);
-}
-.game.g2 .memes li:nth-child(3n) .reaction {
-  background: var(--lilac);
-}
 @media (max-width: 680px) {
   .arena:has(.game.live) .chatOpen {
     position: static;
@@ -1796,22 +1645,6 @@
 }
 .game.g1 .pileHistory .tile {
   margin: 2px;
-}
-.game.g2 .jokeTable {
-  border: 2px solid #567760;
-  border-radius: clamp(40px, 8vw, 110px);
-  box-shadow:
-    inset 0 0 0 6px #152d2438,
-    0 3px 0 #19372b;
-  background: radial-gradient(ellipse at 50% 30%, #3b6753, #244b3b);
-}
-.game.g2 .jokeTable:before {
-  border: 1px solid #bfd4b82a;
-  inset: 9px;
-}
-.game.g2 .jokeTable .seats > div {
-  background: #163829;
-  box-shadow: none;
 }
 .game.g0 .felt .n4 > [data-seat="1"] {
   left: 10px;
@@ -2207,18 +2040,10 @@
     display: none;
   }
 }
-.game .turnClock {position:sticky;top:5px;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 125px 8px 0;border-radius:13px;min-height:44px;padding:6px 12px 9px;color:var(--ink);background:var(--soft);overflow:hidden;text-align:left;box-shadow:var(--shadow)}
-.turnClock strong {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.turnClock[data-mine=true] {background:#17493f;color:#acffdc}
-.turnClock b {font-size:19px;line-height:1.4;white-space:nowrap;font-variant-numeric:tabular-nums}
-.turnClock i {position:absolute;bottom:0;left:0;width:100%;height:5px;background:currentColor;transform-origin:left}
-.turnClock[data-urgent=true] b {background:#ffdc83;color:#4c2408;border-radius:8px;padding:0 7px}
-.turnClock[data-urgent=true] i {background:#f89039}
-@media(prefers-reduced-motion:no-preference){.turnClock i {transition:transform .25s linear}}
 .game.live .playArea>h2,.game.live.g0 .uno-game>h2,.game.live.g2 .party>h2 {padding:0 0 7px;min-height:0;font-size:16px}
 .game.g0 .felt .seats>[data-partner] {background:#154765;border:2px solid #91deff;color:white}
 .game.g1 .jokerBack {background:repeating-linear-gradient(45deg,#314eac 0 3px,#3b5abc 3px 6px);border:3px solid white;box-shadow:inset 0 0 0 2px #90acfb;color:#ffde78;border-radius:6px}
 .invitePanel {margin:12px auto;max-width:400px}
 .invitePanel summary,.invitePanel a,.invitePanel button {display:flex;align-items:center;justify-content:center;gap:8px;margin:6px auto;min-height:44px;color:var(--blue)}
 .invitePanel input {width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--paper)}
-@media(max-width:550px){.game .turnClock{margin-right:98px;font-size:14px;padding-inline:8px}.turnClock b{font-size:16px}.game.live .rules:not([open]) summary{font-size:12px}}
+@media(max-width:550px){.game.live .rules:not([open]) summary{font-size:12px}}

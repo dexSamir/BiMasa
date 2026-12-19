@@ -1,0 +1,210 @@
+.mafiaBoard {
+  container-type: inline-size;
+}
+.mafiaBoard h2 {
+  min-height: 44px;
+  margin: 0 118px 8px 0;
+  font-size: clamp(15px, 3vw, 21px);
+  text-align: left;
+}
+.mafiaScene {
+  position: relative;
+  isolation: isolate;
+  height: clamp(416px, 55cqw, 490px);
+  border-radius: 30px;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 20%, #48457c, #151933 80%);
+  border: 1px solid #6972a2;
+  color: white;
+}
+.mafiaScene:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle, #f7dba688 1px, transparent 1.5px) 0 0/47px 61px,
+    radial-gradient(circle, #cfd9ff55 1px, transparent 2px) 5px 11px/85px 75px;
+  z-index: -2;
+}
+.mafiaFelt {
+  position: absolute;
+  inset: 11% 12%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #393b66, #212440 75%);
+  border: 7px solid #514060;
+  box-shadow:
+    0 0 0 2px #b49976,
+    0 12px 20px #080d22aa,
+    inset 0 0 0 2px #e5c58a7a,
+    inset 0 0 46px #090c22;
+  z-index: -1;
+}
+.mafiaBoard:is([data-phase="day"], [data-phase="vote"]) .mafiaScene {
+  background: linear-gradient(150deg, #ffd9a1, #dda894 55%, #9c7792);
+}
+.mafiaBoard:is([data-phase="day"], [data-phase="vote"]) .mafiaFelt {
+  background: radial-gradient(ellipse, #337871, #164747);
+  border-color: #88574a;
+}
+.mafiaScene .mafiaSeat {
+  position: absolute;
+  translate: -50% -50%;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  width: clamp(65px, 20cqw, 138px);
+  padding: 6px 2px;
+  background: #151b36;
+  color: #fffcf4;
+  border: 2px solid #696d93;
+  border-radius: 17px;
+  font-size: clamp(11px, 2cqw, 14px);
+  line-height: 1.25;
+}
+.mafiaSeat span,
+.mafiaSeat em {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mafiaSeat em {
+  color: #ffe098;
+  font-size: 12px;
+  font-style: normal;
+}
+.mafiaSeat[data-self="true"] {
+  border-color: #ffcf84;
+}
+.mafiaSeat[data-out="true"] {
+  filter: grayscale(1);
+  opacity: 0.75 !important;
+}
+.mafiaScene .mafiaSeat:enabled {
+  border-color: #b5ccff;
+  box-shadow: 0 0 0 3px #9caff529;
+}
+.mafiaScene .mafiaSeat:enabled:hover,
+.mafiaScene .mafiaSeat[data-selected="true"] {
+  background: #354774;
+  border-color: #ffce6d;
+  box-shadow: 0 0 0 3px #ffce6d66;
+}
+.mafiaSeat .lucide-check {
+  position: absolute;
+  right: -5px;
+  top: -5px;
+  background: #ffcf84;
+  color: #171934;
+  border-radius: 50%;
+}
+.mafiaScene .roleCard,
+.mafiaScene .roleCard[data-role="hidden"]:enabled:hover {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: clamp(100px, 25cqw, 139px);
+  aspect-ratio: 0.73;
+  display: grid;
+  grid-template-columns: 100%;
+  padding: 6px;
+  background: repeating-linear-gradient(45deg, #29294a 0 4px, #272745 4px 8px);
+  color: #ffdfa3;
+  border: 2px solid currentColor;
+  border-radius: 13px;
+  box-shadow: 0 9px 18px #0b0e2766;
+}
+.mafiaScene .roleCard:not([data-role="hidden"]),
+.mafiaScene .roleCard:not([data-role="hidden"]):enabled:hover {
+  background: #fff1d9;
+  color: #49304a;
+}
+.mafiaScene .roleCard[data-role="mafia"],
+.mafiaScene .roleCard[data-role="mafia"]:enabled:hover {
+  color: #932947;
+}
+.roleCard span {
+  display: grid;
+  place-items: center;
+  align-content: space-evenly;
+  border: 1px solid;
+  border-radius: 8px;
+  height: 100%;
+  width: 100%;
+}
+.roleCard small {
+  color: inherit;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+.roleCard svg:first-of-type {
+  width: clamp(32px, 8cqw, 56px);
+  height: auto;
+}
+.mafiaAction {
+  margin: 12px auto;
+  display: grid;
+  gap: 8px;
+  text-align: center;
+}
+.mafiaAction div {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mafiaAction p,
+.roleHint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.roleHint {
+  padding: 10px 0 0;
+}
+@container (max-width:480px) {
+  .mafiaSeat svg:first-child {
+    width: 32px;
+    height: 32px;
+  }
+  .roleCard b {
+    font-size: 13px;
+  }
+  .mafiaScene .mafiaSeat {
+    border-radius: 13px;
+  }
+  .mafiaBoard h2 {
+    margin-right: 100px;
+  }
+}
+.mafiaBoard h2 span {
+  display: flex;
+}
+.dealtCard {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  z-index: 2;
+  translate: -50% -50%;
+  width: 36px;
+  height: 50px;
+  background: #303055;
+  color: #ffdfa3;
+  border: 2px solid;
+  border-radius: 6px;
+  pointer-events: none;
+  box-shadow: 0 6px 16px #11142c66;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mafiaFelt {
+    transition:
+      background-color 0.6s,
+      border-color 0.6s;
+  }
+  .mafiaSeat {
+    transition:
+      box-shadow 0.2s,
+      border-color 0.2s;
+  }
+}

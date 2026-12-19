@@ -2,7 +2,7 @@
 
 From this directory, use Node 22.14+ and npm. Run `npm ci`, then `npm run dev`. Open http://127.0.0.1:4292 exactly. The command builds dist once and serves it on loopback. Rebuild after frontend changes and restart after server changes.
 
-Open **Etkinlikler** and choose UNO (2 seats or 2×2 teams), Okey (4), Goygoy (3) or Çizgi Zinciri (3). Pick **Botla pratik** and **Hazırım** for solo play. For local multiplayer, open independent browser profiles and choose the same game and **Hızlı eşleş**. Each player confirms readiness. Enable **Keşifte görünürlük** under **Arkadaşlar** to receive requests. Friends can invite each other to private rooms.
+Open **Etkinlikler** and choose UNO (2 seats or 2×2 teams), Okey (4), Mafya (4–8) or Çizgi Zinciri (3). Pick **Botla pratik** and **Hazırım** for solo play. For local multiplayer, open independent browser profiles and choose the same game and **Hızlı eşleş**. Each player confirms readiness. Enable **Keşifte görünürlük** under **Arkadaşlar** to receive requests. Friends can invite each other to private rooms.
 
 The header theme menu follows the system or stores an explicit light or dark preference. Favorites are local to this browser origin. Open Masa oluştur, create a private table and invite friends from Üyeler. Masalarım restores membership. Local guest profiles, hashed session keys, friendships, recent scores, membership, curated memories and meeting times persist in .family31.json. Messages, reports, proposals and active matches stay in memory. The snapshot expires on load after seven inactive days. To reset the closed pilot, stop the server and remove only that snapshot. Tabs share the guest key via local storage on this origin. Use separate browser profiles on shared devices. Clearing site data can remove guest access. Reports block the selected participant and remain local. This app is for local development only. Do not expose it to a public network.
 
@@ -19,7 +19,10 @@ Run `node regression/audio.mjs` for offline Chromium checks of the restored soun
 Run node social.qa.mjs after building for the five-session social cycle on 4292 with temporary local storage.
 
 ### 3.1 social entry
-Choose **Başka soru** to rotate the opening question, **Bu konuyla masa kur** for a group, or **Davet et** beside a mutual friend for a two-person conversation. Both participants must opt into any match. Duo tables offer UNO Düello. Select a group table for the full activity list. Unsent table drafts stay in the current page when switching between a game and chat.
+Choose **Arkadaş masası kur** for a group or **Davet et** beside a mutual friend for a two-person conversation. Both participants must opt into any match. Duo tables offer UNO Düello. Select a group table for the full activity list. Unsent table drafts stay in the current page when switching between a game and chat.
+
+### Mafya
+Open your private role card, then confirm. At night the mafia chooses a target, the doctor protects a player and the detective privately investigates one player. Citizens sleep. Discuss during the day and select a seat to vote. A tied vote eliminates nobody. The town wins when all mafia members are out. The mafia wins at parity. Three full rounds without an elimination end in a draw. For a browser check run `node regression/mafia.mjs` against a local test server.
 
 ### Okey
 Drag the left discard or the stock to an empty slot or into a row. Drag a tile to the lower right to discard. A pointer click alone never draws. With the keyboard, press Enter or Space on the stock or left pile, select a tile and activate the right pile. Escape cancels a drag. Arrow keys reposition tiles. The Istaka menu contains sorting, undo, zoom, edit mode and discard history. Select a tile and use Bitiş to attempt a finish.

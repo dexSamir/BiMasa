@@ -20,7 +20,7 @@ import {
 import { RuleError } from "./src/original/core";
 import { okey, type OkeyState } from "./src/original/okey";
 import { physical, numberOf } from "./src/original/numbers";
-import * as party from "./src/original/goygoy";
+import { Mafia, phaseSeconds, type Phase } from "./src/mafia";
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 const random = (n: number) => Math.floor(Math.random() * n);
@@ -32,13 +32,8 @@ export class Match {
   hands: number[][];
   deck: number[] = [];
   tiles?: OkeyState;
-  jokes?: party.GoygoyState;
-  get order() {
-    return this.jokes!.entries.map((e) => Number(e.owner));
-  }
-  get answers() {
-    return this.players.map((id) => Number(this.jokes!.selections[id] ?? -1));
-  }
+  mafia?: Mafia;
+  private phase?: Phase;
   config: Config;
   teams: boolean;
   players: string[];
@@ -95,8 +90,10 @@ export class Match {
           },
         ),
       );
-    } else if (game === 2) this.syncParty(party.goygoy.start(options, rng));
-    else this.syncDrawing(cizgiGame.start(options, rng));
+    } else if (game === 2) {
+      this.mafia = new Mafia(config.count, rng);
+      this.syncMafia();
+    } else this.syncDrawing(cizgiGame.start(options, rng));
   }
   round(s: RenkState | OkeyState) {
     this.b.roundNumber = s.round;
@@ -144,28 +141,16 @@ export class Match {
     if (s.round !== b.roundNumber) b.movements = [];
     this.round(s);
   }
-  syncParty(s: party.GoygoyState) {
-    const b = this.b,
-      first = !this.jokes || this.jokes.phase !== s.phase;
-    this.jokes = s;
-    const players = this.players;
-    const phase = ["selection", "voting", "results"].indexOf(s.phase);
-    const round = s.history.length - Number(phase === 2);
-    b.step = round * 3 + phase;
-    b.prompt = Number(s.situations[round]);
-    b.done = players.map((id) =>
-      phase === 0
-        ? id in s.selections
-        : phase === 1
-          ? id in s.favorites! || !s.entries.some((e) => e.owner !== id)
-          : s.readiness.includes(id),
-    );
-    b.scores = players.map((id) => s.points[id] / 420);
-    this.hands = players.map((id) => s.hands[id].map(Number));
-    this.deck = s.deck.map(Number);
-    if (first) this.clock(party.goygoyPhaseDuration[s.phase]);
-    if (s.result && b.done.every(Boolean))
-      this.end(s.result.winners.map(Number));
+  syncMafia() {
+    const game = this.mafia!;
+    this.b.done = this.players.map((_, i) => game.done(i));
+    this.b.roundNumber = game.day;
+    if (this.phase !== game.phase) {
+      if (this.phase) this.b.step++;
+      this.phase = game.phase;
+      if (game.team) this.end(game.winners());
+      else this.clock(phaseSeconds[game.phase] * 1000);
+    }
   }
   syncDrawing(s: ActiveCizgiState) {
     const b = this.b,
@@ -211,17 +196,12 @@ export class Match {
       v.okey = okey.project(this.tiles, String(i), b.revision);
       v.claim = v.okey.legal.includes("indicator");
     }
-    if (this.game === 2) {
-      if (b.step % 3 === 1)
-        v.choices = this.order.map((k) => (i === k ? -1 : this.answers[k]));
-      if (b.step % 3 === 2 || this.finished) {
-        v.choices = [...this.answers];
-        v.votes = this.players.map(
-          (id) =>
-            this.jokes!.history.at(-1)?.entries.find((e) => e.owner === id)
-              ?.votes ?? 0,
-        );
-      }
+    if (this.mafia) {
+      v.mafia = this.mafia.view(i);
+      // No inference of night roles from other players' readiness.
+      v.done = this.b.done.map((done, k) =>
+        k === i ? done : !this.mafia!.alive[k],
+      );
     } else if (this.drawing?.rule === "cizgi-2") {
       v.scoring = cizgiGame.project(this.drawing, String(i), b.step).scoreGame;
       v.art = this.drawing.drawing;
@@ -259,9 +239,9 @@ export class Match {
       } else this.auto(b.turn, true);
       return;
     }
-    if (this.jokes) {
-      if (this.jokes.result) this.end(this.jokes.result.winners.map(Number));
-      else this.syncParty(party.advanceGoygoy(this.jokes, this.rng));
+    if (this.mafia) {
+      this.mafia.advance();
+      this.syncMafia();
       return;
     }
     const s = this.drawing!;
@@ -359,36 +339,10 @@ export class Match {
     const { kind, n = -1 } = m;
     if (this.game >= 2) {
       if (b.done[i] || kind !== "pick" || !Number.isInteger(n)) return false;
-      if (this.game === 2) {
-        const state = this.jokes!;
-        if (
-          (state.phase === "results" && n !== -1) ||
-          (state.phase === "voting" &&
-            n !== -1 &&
-            !valid(n, state.entries.length))
-        )
-          return false;
-        try {
-          this.syncParty(
-            party.goygoy.apply(
-              state,
-              String(i),
-              state.phase === "selection"
-                ? { type: "goygoy.submit", card: String(n) }
-                : state.phase === "voting"
-                  ? {
-                      type: "goygoy.favorite",
-                      entry: state.entries[n]?.id ?? null,
-                    }
-                  : { type: "goygoy.ready" },
-              this.rng,
-            ),
-          );
-          return true;
-        } catch (e) {
-          if (e instanceof RuleError || e instanceof PluginError) return false;
-          throw e;
-        }
+      if (this.mafia) {
+        if (!this.mafia.act(i, n)) return false;
+        this.syncMafia();
+        return true;
       } else {
         const s = this.drawing!,
           step = b.step;
@@ -434,7 +388,12 @@ export class Match {
         this.syncCards(next);
         b.cardEvent = {
           actor: i,
-          missed: old.vulnerable !== null && a.type !== "declare" && a.type !== "chooseSwap" ? old.vulnerable : undefined,
+          missed:
+            old.vulnerable !== null &&
+            a.type !== "declare" &&
+            a.type !== "chooseSwap"
+              ? old.vulnerable
+              : undefined,
           declared: a.type === "declare" || (a.type === "play" && !!a.declare),
           draws: next.hands.map((h, k) =>
             Math.max(0, h.length - old.hands[k].length),
@@ -519,12 +478,9 @@ export class Match {
         })
       );
     }
-    if (this.jokes) {
-      const action = party.goygoyBot(this.jokes, String(i));
-      if (!action || this.b.done[i]) return false;
-      this.syncParty(
-        party.goygoy.apply(this.jokes, String(i), action, this.rng),
-      );
+    if (this.mafia) {
+      if (!this.mafia.bot(i)) return false;
+      this.syncMafia();
       return true;
     }
     if (b.step % 2) {

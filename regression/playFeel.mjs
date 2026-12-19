@@ -38,7 +38,8 @@ async function start(g, mode = 1, team = false) {
   await p.locator(".mode").nth(mode).click();
   if (mode === 1) {
     await button(p, "Hazırım");
-    await p.locator(".turnClock").waitFor();
+    await p.locator(".playArea").waitFor();
+    assert.equal(await p.locator(".turnClock").count(), 0);
   }
   return p;
 }
@@ -77,7 +78,10 @@ try {
   console.log("invitation passed");
   for (const g of [0, 1, 2, 3]) {
     const t = await start(g, 1, g === 0);
-    await t.locator(".turnClock[data-mine=true]").waitFor();
+    await t
+      .locator([".card-hand", ".rack", ".mafiaBoard", ".party"][g])
+      .first()
+      .waitFor();
     if (g === 0) {
       const card = t.locator(".card-hand .renk-card:not(.card-blue)").first();
       await card.waitFor();

@@ -15,7 +15,7 @@ type Spec = {
   max: number;
   teams: boolean;
   bots: boolean;
-  adapter: "renk" | "okey" | "goygoy" | "chain" | "score";
+  adapter: "renk" | "okey" | "mafia" | "chain" | "score";
   seconds: number[];
   lengths: Length[];
   scoring: string;
@@ -59,16 +59,17 @@ export const modes: Spec[] = [
   { ...tiles, id: "pairs", title: "2×2 takım", teams: true, seconds: [45] },
   {
     game: 2,
-    id: "cards",
-    title: "Tepki kartları",
-    adapter: "goygoy",
-    min: 3,
-    max: 8,
+    id: "mafia",
+    title: "Klasik Mafya",
+    adapter: "mafia",
     teams: false,
     bots: true,
-    seconds: [30, 25, 45],
-    lengths: [...lengths, "extended"],
-    scoring: "Her oy 1 puan. En çok oy alan kazanır.",
+    min: 4,
+    max: 8,
+    seconds: [20, 35, 60, 30],
+    lengths: ["quick"],
+    scoring:
+      "Bir doktor, bir komiser ve vatandaşlar. 4–6 kişide bir, 7–8 kişide iki mafya var.",
   },
   {
     game: 3,
@@ -102,7 +103,7 @@ export function defaults(game: number, id?: string): Config {
   const spec = modes.find((m) => m.game === game && (!id || m.id === id))!;
   return {
     id: spec.id,
-    count: spec.id === "classic" ? 4 : spec.min,
+    count: spec.id === "classic" ? 4 : game === 2 ? 5 : spec.min,
     length: "quick",
     pace: "normal",
     target: 100,
@@ -142,7 +143,7 @@ export function playerRange(game: number) {
 export const specFor = (c: Config) => modes.find((m) => m.id === c.id)!;
 export function lengthLabel(g: number, l: Length) {
   return g === 2
-    ? { quick: "3 tur", standard: "5 tur", extended: "7 tur" }[l]
+    ? "Gece ve gündüz"
     : l === "quick"
       ? "Tek el"
       : g === 0
