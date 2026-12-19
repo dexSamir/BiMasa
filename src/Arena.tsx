@@ -8,6 +8,7 @@ import { Mute } from "./Sound";
 import { games, type View, type Room, type Move } from "./model";
 import { Avatar, Art } from "./art";
 import "./arena.css";
+const AtlasTable = lazy(() => import("./atlas/AtlasTable"));
 const MafiaTable = lazy(() => import("./MafiaTable"));
 const TileMotion = lazy(() =>
   import("./TileMotion").then((m) => ({ default: m.TileMotion })),
@@ -57,7 +58,16 @@ export default function Arena({
       r.id,
       r.round,
     );
-  const Game = g === 0 ? Cards : g === 1 ? Tiles : g === 2 ? MafiaTable : Party;
+  const Game =
+    g === 0
+      ? Cards
+      : g === 1
+        ? Tiles
+        : g === 2
+          ? MafiaTable
+          : g === 4
+            ? AtlasTable
+            : Party;
   const peers = v.people.filter(
     (p) => players.includes(p.id) && p.id !== me && !p.id.startsWith("bot"),
   );
@@ -193,7 +203,7 @@ export default function Arena({
             "center game g" + g + (playing && !winner ? " live" : " panel")
           }
         >
-          {(!playing || (winner && g !== 1 && g !== 2)) && seats}
+          {(!playing || (winner && g !== 1 && g !== 2 && g !== 4)) && seats}
           {away && (
             <p role="alert">
               Bağlantı bekleniyor. Koltuk 60 saniye korunur. Zamanlı turlar
@@ -363,6 +373,7 @@ export default function Arena({
                       "Serileri renk, takımları sayı ile sırala.",
                       "Rol kartını yalnız sen görebilirsin.",
                       "Çizimlerini parça parça oluştur.",
+                      "Altı bölgeyi gez, pasaportunu tamamla ve 360 kredi al.",
                     ][g]
                   }
                 </p>

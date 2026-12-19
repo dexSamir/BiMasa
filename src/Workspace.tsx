@@ -217,24 +217,32 @@ export default function Living({
           {panel === "pick" && !q && !s.playing && (
             <div className="box30">
               <div className="choices30">
-                {games.slice(0, s.duo ? 1 : 4).map((a, i) => (
-                  <button
-                    key={i}
-                    aria-pressed={i === g}
-                    onClick={() => {
-                      game(i);
-                      change(defaults(i));
-                    }}
-                  >
-                    <Art g={i} />
-                    {a.name}
-                  </button>
-                ))}
+                {games.map(
+                  (a, i) =>
+                    (!s.duo || i === 0 || i === 4) && (
+                      <button
+                        key={i}
+                        aria-pressed={i === g}
+                        onClick={() => {
+                          game(i);
+                          change(defaults(i));
+                        }}
+                      >
+                        <Art g={i} />
+                        {a.name}
+                      </button>
+                    ),
+                )}
               </div>
-              {s.duo ? (
+              {s.duo && g === 0 ? (
                 <small>İki kişilik masa · UNO Düello</small>
               ) : (
-                <ModePicker game={g} value={config} onChange={change} max={6} />
+                <ModePicker
+                  game={g}
+                  value={config}
+                  onChange={change}
+                  max={s.duo ? 2 : 6}
+                />
               )}
               <button
                 className="primary"

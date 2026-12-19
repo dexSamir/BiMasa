@@ -762,7 +762,7 @@ function update(r: Room, m: Match) {
                 .length + " hikâye"
             : r.game === 1
               ? scores[i] + " puan · " + m.b.roundNumber + " el"
-              : m.mafia ? m.mafia.day + " tur" : scores[i] + " puan",
+              : m.atlas ? scores[i] + " kredi · " + m.b.roundNumber + " tur" : m.mafia ? m.mafia.day + " tur" : scores[i] + " puan",
         result:
           r.config?.id === "chain"
             ? "Tamamlandı"

@@ -112,7 +112,7 @@ export default function Stats({ history }: { history: Result[] }) {
           ))}
           {s.byGame.every((row) => row.count > 0) && (
             <p className="badge">
-              <Trophy /> Masa gezgini · Dört oyunu da tamamladın.
+              <Trophy /> Masa gezgini · Tüm oyunları tamamladın.
             </p>
           )}
           <p>

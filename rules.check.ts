@@ -10,7 +10,7 @@ const move = { step: 0, revision: 0, kind: "pick" };
 test("registry and seats", () =>
   assert.deepEqual(
     games.map((g) => g.count),
-    [2, 4, 5, 3],
+    [2, 4, 5, 3, 2],
   ));
 test("Okey deal, privacy, invalid actions, discard and take", () => {
   const m = new Match(1);

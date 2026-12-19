@@ -1,5 +1,8 @@
 export type Length = "quick" | "standard" | "extended";
 export type Config = {
+  capital?: number;
+  auctions?: boolean;
+  bonusRolls?: boolean;
   circular?: boolean;
   id: string;
   count: number;
@@ -15,7 +18,7 @@ type Spec = {
   max: number;
   teams: boolean;
   bots: boolean;
-  adapter: "renk" | "okey" | "mafia" | "chain" | "score";
+  adapter: "atlas" | "renk" | "okey" | "mafia" | "chain" | "score";
   seconds: number[];
   lengths: Length[];
   scoring: string;
@@ -98,11 +101,26 @@ export const modes: Spec[] = [
     scoring:
       "Sadece gerçek oyuncular. 10 sn içinde seç. Tahmin sırasına göre 12–2 puan, çizene her bilen için +3. Hedefe ulaşılan tur tamamlanır. En yüksek puan kazanır.",
   },
+  {
+    game: 4,
+    id: "atlas",
+    title: "Dünya turu",
+    adapter: "atlas",
+    min: 2,
+    max: 6,
+    teams: false,
+    bots: true,
+    seconds: [25, 45, 75],
+    lengths: ["quick", "standard", "extended"],
+    scoring:
+      "Son kalan ya da tur sonunda toplam serveti en yüksek oyuncu kazanır.",
+  },
 ];
 export function defaults(game: number, id?: string): Config {
   const spec = modes.find((m) => m.game === game && (!id || m.id === id))!;
   return {
     id: spec.id,
+    ...(game === 4 ? { capital: 1800, auctions: true, bonusRolls: true } : {}),
     count: spec.id === "classic" ? 4 : game === 2 ? 5 : spec.min,
     length: "quick",
     pace: "normal",
@@ -113,10 +131,24 @@ export function configFor(game: number, input: unknown): Config | undefined {
   if (input === undefined || input === false) return defaults(game);
   if (input === true && game === 0) return defaults(0, "partners");
   if (!input || typeof input !== "object") return;
-  const { id, count, length, pace, target, circular } = input as Config;
+  const {
+    id,
+    count,
+    length,
+    pace,
+    target,
+    circular,
+    capital = 1800,
+    auctions = true,
+    bonusRolls = true,
+  } = input as Config;
   const m = modes.find((s) => s.id === id && s.game === game);
   if (
     !m ||
+    (game === 4 &&
+      (![1200, 1800, 2400].includes(capital) ||
+        typeof auctions !== "boolean" ||
+        typeof bonusRolls !== "boolean")) ||
     !Number.isInteger(count) ||
     count < m.min ||
     count > m.max ||
@@ -127,10 +159,11 @@ export function configFor(game: number, input: unknown): Config | undefined {
     return;
   return {
     id,
+    ...(game === 4 ? { capital, auctions, bonusRolls } : {}),
     count,
     length,
     ...(game === 1 && circular === true ? { circular: true } : {}),
-    pace: game === 3 ? pace : "normal",
+    pace: game >= 3 ? pace : "normal",
     target: id === "score" ? target : 100,
   };
 }
@@ -142,6 +175,8 @@ export function playerRange(game: number) {
 }
 export const specFor = (c: Config) => modes.find((m) => m.id === c.id)!;
 export function lengthLabel(g: number, l: Length) {
+  if (g === 4)
+    return { quick: "12 tur", standard: "24 tur", extended: "40 tur" }[l];
   return g === 2
     ? "Gece ve gündüz"
     : l === "quick"
@@ -152,6 +187,14 @@ export function lengthLabel(g: number, l: Length) {
 }
 export function label(c: Config) {
   const s = specFor(c);
+  if (s.game === 4)
+    return [
+      lengthLabel(4, c.length),
+      c.capital + " kredi",
+      { normal: "Normal", quick: "Hızlı", relaxed: "Rahat" }[c.pace],
+      c.auctions ? "İhaleli" : "İhalesiz",
+      c.bonusRolls ? "Çift zar bonusu" : "Tek atış",
+    ].join(" · ");
   return (
     s.title +
     (c.circular ? " · Döngüsel seri" : "") +

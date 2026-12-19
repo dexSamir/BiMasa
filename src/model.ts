@@ -23,6 +23,12 @@ export const games = [
     time: "1–3 dk",
     rule: "Kısa bir cümle yaz. Başka bir oyuncunun fikrini çiz. Sonraki çizimi tahmin et. Zincirde tüm hikâyeleri birlikte izle. Puanlı oyunda doğru tahminlerle hedefe ulaş.",
   },
+  {
+    name: "Atlas",
+    count: 2,
+    time: "10–45 dk",
+    rule: "Zar at, ülke satın al ve kira topla. Aynı renkte üç ülkeyi edinip sırayla ev kur. Dördüncü bina oteldir. Bir durağa dokunarak yönet. İpotekli mülk kira getirmez. Kendi havalimanların arasında ücretsiz uç. Altı bölgeyi gezerek 360 kredi kazan. Terminalden geçiş 210 kredi. Gümrükten çift atarak, iki denemeyle veya ücretle çık. Son kalan ya da son turda en varlıklı olan kazanır.",
+  },
 ];
 export const phrases = [
   "Selam! 👋",
@@ -80,6 +86,7 @@ export type TileMovement = { revision: number; actor: number } & (
   { kind: "draw" } | { kind: "take" | "discard" | "finish"; tile: number }
 );
 export type Board = {
+  atlas?: import("./atlas/map").AtlasView;
   mafia?: import("./mafia").MafiaView;
   turn: number;
   hand: number[];
@@ -138,6 +145,7 @@ export const blank = (): Board => ({
   last: "",
 });
 export type Move = {
+  atlas?: import("./atlas/game").AtlasAction;
   text?: string;
   drawing?: import("./original/shared").Drawing;
   seq?: number;

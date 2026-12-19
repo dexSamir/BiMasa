@@ -18,15 +18,15 @@ async function client() {
   await until(() => c.v);
   return c;
 }
-async function until(check) {
-  for (let n = 0; n < 300; n++) {
+async function until(check, attempts=300) {
+  for (let n = 0; n < attempts; n++) {
     if (check()) return;
     await pause(10);
   }
   throw Error("Missing server state " + check);
 }
 for (const mode of ["quick", "open", "private", "bot"])
-  for (const g of [0, 1, 2, 3]) {
+  for (const g of [0, 1, 2, 3, 4]) {
     const a = await client(),
       b = await client();
     try {
@@ -51,11 +51,11 @@ for (const mode of ["quick", "open", "private", "bot"])
           b.send("join", id);
         }
         await until(() => a.v.room.players.length === 2);
-        if (g !== 0) a.send("fill", id);
-        await until(() => b.v.room?.players.length === [2, 4, 5, 3][g]);
+        if (g !== 0 && g !== 4) a.send("fill", id);
+        await until(() => b.v.room?.players.length === [2, 4, 5, 3, 2][g]);
         assert.equal(
           b.v.people.filter((p) => p.name.endsWith("· Bot")).length,
-          [0, 2, 3, 1][g],
+          [0, 2, 3, 1, 0][g],
         );
         b.send("ready");
       }
@@ -92,6 +92,7 @@ for (const mode of ["quick", "open", "private", "bot"])
           act(b, "discard", b.v.room.board.hand[0]);
           await until(
             () => a.v.room.board.revision >= 7 && a.v.room.board.turn === 0,
+            700, // Two bots each draw and discard at one-second intervals.
           );
           assert.equal(a.v.room.board.turn, 0);
         }
@@ -103,7 +104,7 @@ for (const mode of ["quick", "open", "private", "bot"])
       b.s.disconnect();
     }
   }
-console.log("16 mode and chat checks passed");
+console.log("20 mode and chat checks passed");
 {
   const a = await client(),
     b = await client(),

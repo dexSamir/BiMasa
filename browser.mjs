@@ -115,7 +115,7 @@ try {
     "UNO",
     "Okey",
     "Mafya",
-    "Çizgi Zinciri",
+    "Çizgi Zinciri","Atlas",
   ]);
   await click(a, "BiMasa");
   const initial = await a.evaluate(() => window.metrics);

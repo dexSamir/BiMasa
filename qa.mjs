@@ -11,7 +11,8 @@ try {
       throw Error("QA server failed");
     }),
   ]);
-  if (process.env.MAFIA === "1") await import("./regression/mafia.mjs");
+  if (process.env.ATLAS === "1") await import("./regression/atlas.mjs");
+  else if (process.env.MAFIA === "1") await import("./regression/mafia.mjs");
   else if (process.env.STUDIO === "1") await import("./regression/studio.mjs");
   else if (process.env.INTERACTION === "1")
     await import("./regression/interaction.mjs");

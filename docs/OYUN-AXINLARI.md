@@ -1,6 +1,6 @@
 # BiMasa oyun axınları
 
-Graphify ilə `src/`, `server.ts`, `engine.ts` və `okey.ts` üzrə qurulan qrafda 626 düyün və 1617 əlaqə var. Qraf funksiya və komponent asılılıqlarını göstərir. CSS mövqelərini, Socket.IO hadisələrini və dinamik oyun seçimini ayrıca mənbə kodunda yoxladım.
+Graphify ilə `src/`, `server.ts`, `engine.ts` və `okey.ts` üzrə qurulan qrafda 685 düyün və 1797 əlaqə var. Qraf funksiya və komponent asılılıqlarını göstərir. CSS mövqelərini, Socket.IO hadisələrini və dinamik oyun seçimini ayrıca mənbə kodunda yoxladım.
 
 | Sahə | Axın və nəticə |
 | --- | --- |
@@ -26,6 +26,14 @@ Boş 4292 portunda `MAFIA=1 npm run qa` dörd oyunçunun kartlarını, yenidən 
 [Mattel UNO qaydalarında](https://service.mattel.com/instruction_sheets/W2085-UNO.pdf) oyunçu UNO deməyi unudub növbəti oyunçu gedişə başlamadan yaxalananda iki kart çəkir. BiMasa-da rəqib bunu özü edə bilər. Heç kim tutmasa, server növbəti gedişdə cəzanı avtomatik tətbiq edir. Oyunçu həmin vaxtadək UNO deyə bilər. +4 etirazında yalnız kart oynanarkən əldə qalan kartlar göstərilir.
 
 Masa sahibi **Paylaş** menyusundan linki kopyalaya və ya WhatsApp seçə bilər. Cihazın paylaşma menyusu Instagram təklif edirsə, oradan da paylaşmaq mümkündür. Linki açan şəxs **Davete katıl** düyməsini seçir. Yerli 127.0.0.1 ünvanı eyni cihazda işləyir. Başqa cihazlar üçün hər iki oyunçu eyni yayımlanmış serverə daxil olmalıdır.
+
+## Atlas
+
+`ModePicker` → `configFor` → `Match` → `Atlas` yolunda server iştirakçı sayı, başlanğıc krediti, tur limiti, sürət, hərrac və qoşa zər seçimini yoxlayır. `AtlasTable` gedişi otaq, oyun, addım və reviziya ilə göndərir. `Atlas.act` yalnız hazırda qərar verməli olan iştirakçını qəbul edir. Hərrac və ticarət zamanı həmin iştirakçı ilə növbə sahibi fərqli ola bilər.
+
+`Match.syncAtlas` xalları, növbəni və qərar müddətini yeniləyir. `Atlas.view` ticarətin şərtlərini yalnız tərəflərə göstərir. `rollId` zər animasiyasını yeni atışla bağlayır. Oyunçunun mövqeyi və zərlərin nəticəsi serverdən gəlir. Altı bölgənin hamısından möhür toplayan oyunçu 360 kredit alır. 12, 24 və ya 40 turdan sonra sərvəti ən yüksək olanlar qalib gəlir. Tək oyunçu qalsa, oyun daha tez bitir.
+
+`ATLAS=1 npm run qa` beş ekran enini, botlu masanı, iki brauzerdə zərlərin uyğunluğunu və yenidən qoşulmanı yoxlayır. `regression/atlas.test.ts` hərrac, borc, əmlak, məxfi təkliflər, uçuş və bot oyunlarını sınaqdan keçirir.
 
 ## Sınaqlar
 

@@ -1,3 +1,5 @@
+import { Atlas } from "./src/atlas/game";
+import { worth } from "./src/atlas/map";
 import { drawingSchema } from "./src/original/drawing/drawing";
 import { cleanText } from "./src/messages";
 import { blank, type Board, type Move } from "./src/model";
@@ -32,6 +34,7 @@ export class Match {
   hands: number[][];
   deck: number[] = [];
   tiles?: OkeyState;
+  atlas?: Atlas;
   mafia?: Mafia;
   private phase?: Phase;
   config: Config;
@@ -93,7 +96,24 @@ export class Match {
     } else if (game === 2) {
       this.mafia = new Mafia(config.count, rng);
       this.syncMafia();
+    } else if (game === 4) {
+      this.atlas = new Atlas(config, rng);
+      this.syncAtlas(true);
     } else this.syncDrawing(cizgiGame.start(options, rng));
+  }
+  syncAtlas(reset: boolean) {
+    const { v, winners } = this.atlas!,
+      b = this.b;
+    b.turn = v.actor;
+    b.step = v.rollId;
+    b.roundNumber = v.round;
+    b.done = v.players.map((_, i) => i !== v.actor);
+    b.scores = v.players.map((_, i) => worth(v, i));
+    if (v.phase === "end") this.end(winners);
+    else if (reset)
+      this.clock(
+        { quick: 25000, normal: 45000, relaxed: 75000 }[this.config.pace],
+      );
   }
   round(s: RenkState | OkeyState) {
     this.b.roundNumber = s.round;
@@ -187,6 +207,7 @@ export class Match {
         counts: this.hands.map((h) => h.length),
         hand: this.hands[i],
       };
+    if (this.atlas) v.atlas = this.atlas.view(i);
     if (this.cards) {
       v.uno = renk.project(this.cards, String(i), b.revision);
       v.counts = this.cards.hands.map((h) => h.length);
@@ -230,6 +251,10 @@ export class Match {
   advance() {
     const b = this.b;
     if (this.finished) return;
+    if (this.atlas) {
+      this.auto(b.turn, true);
+      return;
+    }
     if (this.game < 2) {
       if (b.between) {
         this.clock();
@@ -314,6 +339,20 @@ export class Match {
     const b = this.b,
       h = this.hands[i];
     if (!m || !h || m.step !== b.step) return false;
+    if (this.atlas) {
+      const { actor, phase } = this.atlas.v;
+      if (
+        m.kind !== "atlas" ||
+        m.revision !== b.revision ||
+        !this.atlas.act(i, m.atlas)
+      )
+        return false;
+      b.revision++;
+      this.syncAtlas(
+        actor !== this.atlas.v.actor || phase !== this.atlas.v.phase,
+      );
+      return true;
+    }
     if (this.finished) {
       const s = this.drawing;
       if (
@@ -461,6 +500,12 @@ export class Match {
     const b = this.b,
       m = { step: b.step, revision: b.revision };
     if (this.finished || b.between) return false;
+    if (this.atlas)
+      return this.act(i, {
+        ...m,
+        kind: "atlas",
+        atlas: this.atlas.bot(expired),
+      });
     if (this.cards) {
       const card = (
         expired ? renk.timeout(this.cards) : renk.bot(this.cards)

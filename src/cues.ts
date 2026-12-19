@@ -40,7 +40,7 @@ export function cues(prev: View | undefined, next: View): string[] {
     old.players.length === r.players.length
   ) {
     if (r.ready.length === total)
-      return [...out, ["deal", "rack", "prompt", "subject"][r.game]];
+      return [...out, ["deal", "rack", "prompt", "subject", "deal"][r.game]];
     out.push("ready");
   }
   if (r.ready.length !== total || old.winner) return out;
@@ -60,6 +60,10 @@ export function cues(prev: View | undefined, next: View): string[] {
               : "win"
             : "loss",
     ];
+  if (r.game === 4) {
+    if (b.turn === i && a.turn !== i) out.push("ready");
+    return out;
+  }
   if (r.game < 2 && a.revision !== b.revision) {
     if (b.roundNumber !== a.roundNumber) out.push(r.game ? "rack" : "deal");
     else if (r.game === 0 && b.uno) {

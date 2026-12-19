@@ -190,7 +190,34 @@ export function Art({ g }: { g: number }) {
       <Spark x={34} y={48} s={0.62} />
       <Spark x={207} y={98} s={0.54} />
       <Spark x={181} y={24} s={0.43} />
-      {g === 0 ? (
+      {g === 4 ? (
+        <g transform="translate(117 78) rotate(-14)">
+          <circle r="58" fill="#80caff" />
+          <ellipse rx="32" ry="58" fill="none" />
+          <path
+            d="M-57 0H57M-50 -29Q0 -15 50 -29M-50 29Q0 15 50 29"
+            fill="none"
+          />
+          <path
+            d="M-43 -40l22 -13 16 4 5 18 -19 10 -6 15 -16 -12Z M-17 1l25 4 7 12 -26 32 -6 -23 -12 -12Z"
+            fill="#88e3bc"
+          />
+          <path d="M16 -21L92 -44 58 19 46 -9Z" fill="#fffaf0" />
+          <path d="M46 -9L92 -44 51 2 39 14Z" fill="#ffcb53" />
+          <g transform="translate(-55 23) rotate(30)">
+            <rect
+              x="-19"
+              y="-27"
+              width="42"
+              height="55"
+              rx="6"
+              fill="#ff9776"
+            />
+            <circle cy="-4" r="10" fill="#ffd565" />
+            <path d="M-9 15H10" />
+          </g>
+        </g>
+      ) : g === 0 ? (
         ["#6f99fc", "#ffcd48", "#ff8569"].map((c, i) => (
           <g
             key={i}

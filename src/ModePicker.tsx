@@ -76,7 +76,44 @@ export function ModePicker({
             Döngüsel seri · 13-1-2 geçerli
           </label>
         )}
-        {game === 3 && (
+        {game === 4 && (
+          <>
+            <label>
+              Başlangıç kredisi{" "}
+              <select
+                value={value.capital}
+                onChange={(e) =>
+                  onChange({ ...value, capital: +e.target.value })
+                }
+              >
+                {[1200, 1800, 2400].map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={value.auctions}
+                onChange={(e) =>
+                  onChange({ ...value, auctions: e.target.checked })
+                }
+              />{" "}
+              Açık artırma
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={value.bonusRolls}
+                onChange={(e) =>
+                  onChange({ ...value, bonusRolls: e.target.checked })
+                }
+              />{" "}
+              Çift zarda tekrar at
+            </label>
+          </>
+        )}
+        {game >= 3 && (
           <label>
             Tempo{" "}
             <select
