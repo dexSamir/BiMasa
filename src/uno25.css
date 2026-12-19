@@ -523,8 +523,11 @@
   }
 
   .uno-game .card-hand .renk-card[aria-pressed="true"] {
-    translate: 0 -6px;
-    outline: 2px solid var(--focus);
+    translate: none;
+    scale: 1.05;
+    background: var(--fill);
+    color: var(--ink);
+    outline: 3px solid #ffdb45;
     outline-offset: 2px;
   }
   .uno-game .card-hand .piece-target:focus-within,
@@ -535,7 +538,7 @@
     scale: 0.97;
   }
   @media (hover: hover) {
-    .uno-game .card-hand .renk-card.playable:hover {
+    .uno-game .card-hand .renk-card.playable:hover:not([aria-pressed="true"]) {
       translate: 0 -6px;
     }
   }
@@ -1157,7 +1160,7 @@
       0 5px 8px #1118136a;
   }
   .card-hand .renk-card[aria-pressed="true"] {
-    translate: 0 -3px;
+    box-shadow: 0 4px 8px #10152b66;
   }
   .piece-target {
     position: relative;

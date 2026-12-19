@@ -434,6 +434,7 @@ export class Match {
         this.syncCards(next);
         b.cardEvent = {
           actor: i,
+          missed: old.vulnerable !== null && a.type !== "declare" && a.type !== "chooseSwap" ? old.vulnerable : undefined,
           declared: a.type === "declare" || (a.type === "play" && !!a.declare),
           draws: next.hands.map((h, k) =>
             Math.max(0, h.length - old.hands[k].length),

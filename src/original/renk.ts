@@ -263,7 +263,7 @@ function applyCard(
 
   if (card.kind === 'wild4') {
     const hadMatchingColor = hand.some((other) => other.color !== null && other.color === state.color);
-    return { ...nextState, pending: { kind: 'wild4', actor, hadMatchingColor, ...(state.stacking && {amount: (state.pending ? penaltyCount(state.pending) : 0) + 4, previous: state.pending ? {...state.pending,challengeable:false} : undefined}) } };
+    return { ...nextState, proof: hand, pending: { kind: 'wild4', actor, hadMatchingColor, ...(state.stacking && {amount: (state.pending ? penaltyCount(state.pending) : 0) + 4, previous: state.pending ? {...state.pending,challengeable:false} : undefined}) } };
   }
 
   if (card.kind === 'draw2') {
@@ -294,7 +294,7 @@ function settlePenalty(state: RenkState, penalty: Penalty, challenge: boolean, r
     pending: success ? penalty.previous ?? null : null,
     vulnerable: null,
     turn: success ? target : offset(state),
-    proof:challenge?state.hands[penalty.actor].map(c=>({...c})):undefined,
+    proof: challenge ? state.proof : undefined,
     lastChallenge: challenge ? {
       by: state.players[target],
       against: state.players[penalty.actor],
@@ -331,7 +331,10 @@ function apply(state: RenkState, player: string, action: GameAction, random: Ran
     if (state.vulnerable !== seat || state.hands[seat].length !== 1) throw new RuleError('nothing_to_declare');
     return { ...state, vulnerable: null };
   }
-  if(state.vulnerable!==null)state={...state,vulnerable:null};
+  // Close the UNO window with an automatic catch before the next turn.
+  if (state.vulnerable !== null && action.type !== 'chooseSwap') {
+    state = drawCards({...state, vulnerable:null}, state.vulnerable, 2, random);
+  }
 
   if (state.swapPending !== undefined && state.swapPending !== null) {
     if (seat !== state.swapPending || action.type !== 'chooseSwap') throw new RuleError('swap_pending');
@@ -417,6 +420,10 @@ function project(state: RenkState, player: string, version: number): RenkView {
     roundResult: projectResult(state.roundResult),
     counts: Object.fromEntries(state.players.map((id, index) => [id, state.hands[index].length])),
     legal,
+    ...(state.teams && seat >= 0 && { teammate: {
+      player: state.players[(seat + 2) % 4],
+      hand: state.hands[(seat + 2) % 4].map(card => ({...card})),
+    }}),
     hand: state.hands[seat].map((card) => ({ ...card })),
     top: { ...top(state) },
     color: state.color,

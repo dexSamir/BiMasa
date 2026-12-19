@@ -17,7 +17,19 @@ import type { Props } from "./Arena";
 import { Flag, Eye } from "lucide-react";
 import { Tile, tileName } from "./Tile";
 import { OkeyResult } from "./OkeyResult";
-export default function Tiles({ r, i, names, move, seats }: Props) {
+export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
+  const [revealed, reveal] = useState<number[]>([]);
+  function flip(id: number) {
+    const tile = rackRef.current?.querySelector('[data-tile="' + id + '"]');
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+      tile?.animate(
+        [{ transform: "rotateY(90deg)" }, { transform: "rotateY(0deg)" }],
+        { duration: 150, easing: "ease-out" },
+      );
+    reveal((ids) =>
+      ids.includes(id) ? ids.filter((n) => n !== id) : [...ids, id],
+    );
+  }
   const history = useRef<HTMLDialogElement>(null);
 
   const b = r.board,
@@ -141,6 +153,7 @@ export default function Tiles({ r, i, names, move, seats }: Props) {
     pointer: number;
     x: number;
     y: number;
+    aim?: "finish" | "discard";
     moving: boolean;
     target: number;
     side?: "before" | "after";
@@ -160,6 +173,17 @@ export default function Tiles({ r, i, names, move, seats }: Props) {
     reorder(next);
     set(-1);
   }
+  function rackMove(n: number, to: number, side?: "before" | "after") {
+    const next = moveRackTile(slots, String(n), to, side);
+    return next === slots && side
+      ? moveRackTile(
+          slots,
+          String(n),
+          to,
+          side === "before" ? "after" : "before",
+        )
+      : next;
+  }
   function place(
     n: number,
     to: number,
@@ -167,7 +191,7 @@ export default function Tiles({ r, i, names, move, seats }: Props) {
     focus = false,
   ) {
     if (!b.hand.includes(n)) return false;
-    const next = moveRackTile(slots, String(n), to, side);
+    const next = rackMove(n, to, side);
     if (next !== slots) {
       if (focus) focusMoved.current = String(n);
       sound("swap");
@@ -249,23 +273,24 @@ export default function Tiles({ r, i, names, move, seats }: Props) {
     e.currentTarget.setPointerCapture(e.pointerId);
   }
   function release(e: React.PointerEvent<HTMLButtonElement>) {
-    preview(e);
     const d = touch.current;
+    if (!d?.moving) preview(e);
     if (!d || d.pointer !== e.pointerId) return;
     if (!d.moving || d.rev !== b.revision) {
       clearDrag();
       return;
     }
     suppress.current = true;
-    const drop = document
-      .elementFromPoint(e.clientX, e.clientY)
-      ?.closest('[data-drop="0"],[data-finish]');
     if (d.kind) {
-      clearDrag();
-      if (d.target >= 0) receive(d.kind, d.target, d.side);
-    } else if (drop && mine && !draw && !arrange && b.hand.includes(d.tile)) {
-      clearDrag();
-      move(drop.hasAttribute("data-finish") ? "finish" : "discard", d.tile);
+      clearDrag(true);
+      if (d.target >= 0) {
+        dragged.current = b.revision + 1;
+        receive(d.kind, d.target, d.side);
+      }
+    } else if (d.aim && mine && !draw && !arrange && b.hand.includes(d.tile)) {
+      clearDrag(true);
+      dragged.current = b.revision + 1;
+      move(d.aim, d.tile);
       set(-1);
     } else clearDrag(d.target >= 0 && place(d.tile, d.target, d.side));
   }
@@ -295,26 +320,70 @@ export default function Tiles({ r, i, names, move, seats }: Props) {
       "px," +
       (e.clientY - (bounds?.top ?? 0)) +
       "px) translate(-50%,-65%)";
-    const aim =
+    const rack = rackRef.current!;
+    const area = rack.getBoundingClientRect();
+    const px = e.clientX,
+      py = e.clientY;
+    const nearRack =
+      px >= area.left - 18 &&
+      px <= area.right + 18 &&
+      py >= area.top - 18 &&
+      py <= area.bottom + 24;
+    const table = rack.closest(".game")!;
+    table.querySelector("[data-aim]")?.removeAttribute("data-aim");
+    d.aim = undefined;
+    if (
       !d.kind &&
       mine &&
       !draw &&
       !arrange &&
-      document
-        .elementFromPoint(e.clientX, e.clientY)
-        ?.closest('[data-drop="0"],[data-finish]');
-    document.querySelector("[data-aim]")?.removeAttribute("data-aim");
-    if (aim) aim.setAttribute("data-aim", "");
-    const rack = rackRef.current!;
-    const hit = document
-      .elementFromPoint(e.clientX, e.clientY)
-      ?.closest<HTMLElement>("[data-slot]");
-    const k = hit && rack.contains(hit) ? Number(hit.dataset.slot) : -1;
+      py < area.top - 18 &&
+      px >= area.left - 20 &&
+      px <= area.right + 32
+    ) {
+      const goal = table.querySelector<HTMLElement>("[data-finish]")!;
+      const pile = table.querySelector<HTMLElement>('[data-drop="0"]')!;
+      const flag = goal.getBoundingClientRect();
+      const right = pile.getBoundingClientRect();
+      const center = flag.left + flag.width / 2;
+      const split = (center + right.left + right.width / 2) / 2;
+      if (
+        py >= flag.top - 45 &&
+        Math.abs(px - center) <= Math.max(32, flag.width * 0.8) &&
+        py <= flag.bottom + 60
+      )
+        d.aim = "finish";
+      else if (
+        py >= flag.top - 45 &&
+        (px >= split || (x > 38 && px > area.left + area.width * 0.52))
+      )
+        d.aim = "discard";
+      else if (py >= flag.top - 45 && Math.abs(px - center) < area.width * 0.14)
+        d.aim = "finish";
+      if (d.aim) (d.aim === "finish" ? goal : pile).dataset.aim = "";
+    }
+    // The highlighted slot is the committed destination, including row gaps.
+    // Keep it until an incoming tile is pulled back towards its source.
+    if (d.kind && !nearRack && d.target >= 0 && py >= area.top - 42) return;
+    let hit: HTMLElement | undefined;
+    if (nearRack) {
+      let nearest = Infinity;
+      for (const slot of rack.querySelectorAll<HTMLElement>("[data-slot]")) {
+        const r = slot.getBoundingClientRect();
+        const distance =
+          (px - r.left - r.width / 2) ** 2 + (py - r.top - r.height / 2) ** 2;
+        if (distance < nearest) {
+          hit = slot;
+          nearest = distance;
+        }
+      }
+    }
+    const k = hit ? Number(hit.dataset.slot) : -1;
     const rect = hit?.getBoundingClientRect();
     const tolerance = Math.min(4, (rect?.width ?? 0) * 0.2);
     const previous = rack.children[d.target]?.getBoundingClientRect();
     if (
-      e.type !== "pointerup" &&
+      !d.aim &&
       previous &&
       k !== d.target &&
       e.clientX >= previous.left - tolerance &&
@@ -337,7 +406,7 @@ export default function Tiles({ r, i, names, move, seats }: Props) {
     d.side = side;
     const next = d.kind
       ? (openRackSlot(slots, k, side) ?? slots)
-      : moveRackTile(slots, String(d.tile), k, side);
+      : rackMove(d.tile, k, side);
     rack.querySelector("[data-hit]")?.removeAttribute("data-hit");
     if (hit && (next !== slots || (d.kind && slots[k] === null)))
       hit.dataset.hit = "";
@@ -580,7 +649,17 @@ export default function Tiles({ r, i, names, move, seats }: Props) {
               data-sound={
                 arrange || t < 0 ? undefined : wild(t, ind) ? "joker" : "tile"
               }
+              onDoubleClick={t >= 0 && wild(t, ind) ? () => flip(t) : undefined}
+              title={
+                t >= 0 && wild(t, ind)
+                  ? "Okey · Çevirmek için çift tıkla"
+                  : undefined
+              }
               onKeyDown={(e) => {
+                if (t >= 0 && wild(t, ind) && e.key.toLowerCase() === "f") {
+                  flip(t);
+                  return;
+                }
                 const delta = (
                   {
                     ArrowUp: -16,
@@ -618,13 +697,20 @@ export default function Tiles({ r, i, names, move, seats }: Props) {
                 touchAction: t >= 0 ? "none" : "auto",
               }}
             >
-              {t >= 0 && <Tile n={t} ind={ind} />}
+              {t >= 0 &&
+                (wild(t, ind) && !revealed.includes(t) ? (
+                  <span className="tile jokerBack" role="img" aria-label="Okey">
+                    ◆
+                  </span>
+                ) : (
+                  <Tile n={t} ind={ind} />
+                ))}
             </m.button>
           );
         })}
       </div>
       <small>
-        ★ Sahte okey · Okey {tileName(joker(ind), ind)} ·{" "}
+        Okey {tileName(joker(ind), ind)} · Çevirmek için çift tıkla ·{" "}
         {b.last || "Taşları sürükleyerek düzenle"}
       </small>
     </>

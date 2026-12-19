@@ -500,7 +500,7 @@ function social(p: Player, cmd: string, x: any, y: any, z: any) {
           s.proposal = undefined;
           const m = new Match(a.game, a.config);
           matches.set(a, m);
-          setTimeout(() => tick(a, m), 500).unref();
+          scheduleTick(a, m);
         }
       } else return false;
     } else if (
@@ -566,6 +566,7 @@ function social(p: Player, cmd: string, x: any, y: any, z: any) {
   return true;
 }
 
+const inviteTokens = new WeakMap<Room, string>();
 const bot: Person = {
   id: "bot",
   name: "Pati · Bot",
@@ -611,13 +612,13 @@ function visible(a: string, b: string) {
 function table({ game, host, mode, id, players, teams, config }: Room): Table {
   return { game, host, mode, id, teams, config, seats: players.length };
 }
-function available(r: Room, id: string) {
+function available(r: Room, id: string, token?: unknown) {
   return (
     !full(r) &&
     !r.players.includes(id) &&
     connected(r) &&
     r.players.every((x) => allowed(id, x)) &&
-    (r.mode === "open" || invites.get(r)?.has(id))
+    (r.mode === "open" || invites.get(r)?.has(id) || (typeof token === "string" && inviteTokens.get(r) === token))
   );
 }
 function publicStats(history: Social["history"]) {
@@ -662,6 +663,7 @@ function sync(p: Player) {
       .map((q) => q.id),
     room: p.room && {
       ...p.room,
+      inviteToken: p.room.host === id && !full(p.room) ? inviteTokens.get(p.room) : undefined,
       messages: p.data.quiet ? [] : p.room.messages,
       board: matches.get(p.room)?.view(p.room.players.indexOf(id)) ?? blank(),
     },
@@ -748,6 +750,7 @@ function start(p: Player, game: number, mode: Table["mode"], config: Config) {
       r.ready.push(b.id);
     }
   }
+  if (mode === "private" || mode === "open") inviteTokens.set(r, randomUUID());
   rooms.add(r);
   p.room = r;
   invites.set(r, new Set());
@@ -802,6 +805,13 @@ function update(r: Room, m: Match) {
   if (table?.activity === r)
     for (const i of present(table)) if (!r.players.includes(i)) sync(user(i));
 }
+function botDelay(r: Room) {
+  return r.game === 0 ? 2000 : 1000;
+}
+function scheduleTick(r: Room, m: Match) {
+  const remaining = m.b.deadline ? m.b.deadline - Date.now() : Infinity;
+  setTimeout(() => tick(r, m), Math.min(botDelay(r), Math.max(0, remaining))).unref();
+}
 function tick(r: Room, m: Match) {
   if (!rooms.has(r) || matches.get(r) !== m || m.finished) return;
   const b = m.b;
@@ -809,14 +819,19 @@ function tick(r: Room, m: Match) {
     m.advance();
     update(r, m);
   } else if (!b.between && r.players.some(robot) && connected(r)) {
+    // A human move can land just before a scheduled tick.
+    const wait = b.deadline - b.duration + botDelay(r) - Date.now();
+    if (wait > 0) {
+      setTimeout(() => tick(r, m), wait).unref();
+      return;
+    }
     const seat =
       r.game < 2
         ? b.turn
         : b.done.findIndex((done, i) => robot(r.players[i]) && !done);
     if (seat >= 0 && robot(r.players[seat]) && m.auto(seat)) update(r, m);
   }
-  if (!m.finished)
-    setTimeout(() => tick(r, m), r.game === 0 ? 1000 : 500).unref();
+  if (!m.finished) scheduleTick(r, m);
 }
 function unlink(a: string, b: string) {
   for (const [id, target] of [
@@ -1077,7 +1092,9 @@ io.on("connection", (socket) => {
       }
       invites.delete(r);
     } else if (cmd === "join" && !r) {
-      const t = [...rooms].find((t) => t.id === x && available(t, id));
+      const t = [...rooms].find((t) => t.id === x && available(t, id, y));
+      if (!t && typeof y === "string")
+        return socket.emit("notice", "Davet geçersiz veya masa artık müsait değil.");
       if (!t) return fail();
       join(p, t);
     } else if (cmd === "decline") {
@@ -1172,7 +1189,7 @@ io.on("connection", (socket) => {
             m.syncTiles(m.tiles);
           }
           matches.set(r, m);
-          setTimeout(() => tick(r, m), r.game === 0 ? 1000 : 500).unref();
+          scheduleTick(r, m);
         }
       } else if (cmd === "again" && r.winner) {
         if (!r.replay.includes(id)) r.replay.push(id);

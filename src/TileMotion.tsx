@@ -8,7 +8,15 @@ import { Tile } from "./Tile";
 type Point = { x: number; y: number };
 type Flight = { event: TileMovement; from: Point; to: Point };
 
-export function TileMotion({ board, me }: { board: Board; me: number }) {
+export function TileMotion({
+  board,
+  me,
+  dragged,
+}: {
+  dragged: React.MutableRefObject<number>;
+  board: Board;
+  me: number;
+}) {
   const anchor = useRef<HTMLSpanElement>(null);
   const seen = useRef(board.revision);
   const connection = useRef(socket.id);
@@ -24,7 +32,7 @@ export function TileMotion({ board, me }: { board: Board; me: number }) {
       "[data-finish],[data-seat],[data-drop],[data-source=draw],[data-tile]",
     )) {
       const rect = el.getBoundingClientRect();
-      const key = ["finish","seat", "drop", "source", "tile"].find(
+      const key = ["finish", "seat", "drop", "source", "tile"].find(
         (k) => el.dataset[k] !== undefined,
       )!;
       points.set(key + el.dataset[key], {
@@ -42,6 +50,10 @@ export function TileMotion({ board, me }: { board: Board; me: number }) {
       if (event.revision <= seen.current) continue;
       const k = (event.actor - me + 4) % 4;
       const sending = event.kind === "discard" || event.kind === "finish";
+      if (k === 0 && event.revision === dragged.current) {
+        sound(sending ? "discard" : "tileDraw");
+        continue;
+      }
       const spot = (id: string) => points.get(id) ?? previous.current.get(id);
       const seat = spot("seat" + k);
       const own =
@@ -55,9 +67,11 @@ export function TileMotion({ board, me }: { board: Board; me: number }) {
             : spot("tile" + event.tile);
       const player = own ?? seat;
       const pile =
-        event.kind==="finish" ? spot("finish") : event.kind === "draw"
-          ? spot("sourcedraw")
-          : spot("drop" + (sending ? k : (k + 3) % 4));
+        event.kind === "finish"
+          ? spot("finish")
+          : event.kind === "draw"
+            ? spot("sourcedraw")
+            : spot("drop" + (sending ? k : (k + 3) % 4));
       if (player && pile)
         queue.current.push({
           event,

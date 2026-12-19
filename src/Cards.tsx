@@ -24,6 +24,7 @@ import { socket } from "./connection";
 import type { Props } from "./Arena";
 import "./uno25.css";
 const copy: Record<string, string> = {
+  teamHand: "Takım arkadaşının kartları",
   red: "Kırmızı",
   green: "Yeşil",
   blue: "Mavi",
@@ -127,7 +128,6 @@ export default function Cards({ r, names, i, seats }: Props) {
   return (
     <div className="uno-game" data-turn={b.turn} data-version={b.revision}>
       <h2 aria-live="polite">
-        {b.turn === i ? "Sıra sende" : names[b.turn] + " oynuyor"} ·{" "}
         {board.round}. el
       </h2>
       <RenkBoard
@@ -140,7 +140,7 @@ export default function Cards({ r, names, i, seats }: Props) {
         busy={busy}
         seats={seats}
         effect={
-          b.cardEvent?.declared
+          b.cardEvent?.missed != null ? names[b.cardEvent.missed] + " · UNO denmedi · +2" : b.cardEvent?.declared
             ? names[b.cardEvent.actor] + " · UNO!"
             : b.last === "play" && board.top.kind !== "number"
               ? names[b.cardEvent?.actor ?? 0] +
@@ -591,7 +591,7 @@ export function RenkBoard({
             </small>
           )}
           {board.legal.includes("declare") && (
-            <strong role="alert">Tek kartın kaldı. Yakalanmadan UNO de!</strong>
+            <strong role="alert">UNO de! Sonraki hamlede +2 kart alırsın.</strong>
           )}
           {board.hand.length === 1 && board.vulnerable !== player && (
             <small>Tek kart · İlan penceresi kapalı</small>

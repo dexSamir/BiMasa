@@ -68,7 +68,7 @@ test("draw four restriction, explicit bluff, both challenges, penalty privacy", 
   assert(act(m, { type: "challenge" }));
   assert.deepEqual(m.view(1).uno!.challengeProof, [green]);
   assert.equal(m.view(2).uno!.challengeProof, undefined);
-  assert.equal(m.cards!.hands[0].length, 5);
+  assert.equal(m.cards!.hands[0].length, 7); // missed UNO and successful challenge
   assert.equal(m.b.turn, 1);
   const n = setup([blue, four]);
   assert(play(n, four));
@@ -87,7 +87,7 @@ test("declare, catch, window, wrong actor and stale move", () => {
       !m.act(1, { kind: "card", step: 0, revision: 0, card: { type: "draw" } }),
     );
     assert(act(m, { type: action }, action === "declare" ? 0 : 1));
-    assert.equal(m.cards!.hands[0].length, action === "catch" ? 3 : 1);
+    assert.equal(m.cards!.hands[0].length, action === "declare" ? 1 : 3);
     assert(!act(m, { type: "catch" }, 1));
   }
   const m = setup([green, blue]);
@@ -104,7 +104,9 @@ test("skip, reverse, two seats, partner privacy and score, final penalties", () 
   }
   const c = special("reverse", "green"),
     m = setup([c, blue], true);
-  assert.equal(m.view(2).uno!.teammate, undefined);
+  assert.deepEqual(m.view(2).uno!.teammate, {player:"0", hand:[c, blue]});
+  assert.equal(m.view(1).uno!.teammate?.player,"3");
+  assert.equal(setup([green,blue]).view(0).uno!.teammate,undefined);
   assert(play(m, c));
   assert.equal(m.b.turn, 3);
   assert.equal(m.b.direction, -1);

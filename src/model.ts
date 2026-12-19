@@ -3,7 +3,7 @@ export const games = [
     name: "UNO",
     count: 2,
     time: "2–4 dk",
-    rule: "Yedi kartla başla. Renk, aynı sayı veya aynı eylem eşleşir. Jokerle renk seç. +4 yalnızca elinde aktif renk yoksa serbest. Çektiğin kartı oyna ya da pas geç. Son iki kartından birini oynarken UNO de. Yakalanırsan iki kart çekersin. Elini ilk bitiren eli kazanır.",
+    rule: "Yedi kartla başla. Renk, aynı sayı veya aynı eylem eşleşir. Jokerle renk seç. +4 yalnızca elinde aktif renk yoksa serbest. Çektiğin kartı oyna ya da pas geç. Son iki kartından birini oynarken UNO de. Sonraki hamleye kadar UNO demezsen otomatik olarak iki kart çekersin. Elini ilk bitiren eli kazanır.",
   },
   {
     name: "Okey",
@@ -109,7 +109,7 @@ export type Board = {
   draftVersion?: number;
   chains?: import("./original/shared").CizgiChain[];
   cheers?: Record<number, Record<string, string>>;
-  cardEvent?: { actor: number; draws: number[]; declared: boolean };
+  cardEvent?: { actor: number; draws: number[]; declared: boolean; missed?: number };
   votes: number[];
   winners: number[];
   revision: number;
@@ -160,6 +160,7 @@ export type Message = {
   reactions: Record<string, string>;
 };
 export type Room = Table & {
+  inviteToken?: string;
   board: Board;
   winner: boolean;
   players: string[];
