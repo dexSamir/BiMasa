@@ -7,16 +7,6 @@ import { m } from "framer-motion";
 import { jokes, prompts } from "./pieces";
 
 import type { Props } from "./Arena";
-function Timer({ end }: { end: number }) {
-  const [now, set] = useState(Date.now());
-  useEffect(() => {
-    const t = setInterval(() => set(Date.now()), 500);
-    return () => clearInterval(t);
-  }, []);
-  return (
-    <b className="timer">{Math.max(0, Math.ceil((end - now) / 1000))} sn</b>
-  );
-}
 import { Check, Maximize2 } from "lucide-react";
 import { m as motion, useReducedMotion } from "framer-motion";
 import { useRef, type ReactNode } from "react";
@@ -134,7 +124,6 @@ function Reactions({ r, i, names, move, seats }: Props) {
                   ? 5
                   : 3}
             </b>
-            <Timer end={b.deadline} />
           </div>
           {prompts[b.prompt]}
           <small>

@@ -177,3 +177,42 @@ export function PlayerFace({
     </>
   );
 }
+
+export function TurnClock({
+  end,
+  duration,
+  mine,
+  label,
+}: {
+  end: number;
+  duration: number;
+  mine: boolean;
+  label: string;
+}) {
+  const [now, tick] = useState(Date.now);
+  useEffect(() => {
+    if (!end) return;
+    const handle = setInterval(() => tick(Date.now()), 250);
+    return () => clearInterval(handle);
+  }, [end]);
+  const left = Math.max(0, end - now);
+  return (
+    <div
+      className="turnClock"
+      data-mine={mine}
+      data-urgent={!!end && left <= 10000}
+    >
+      <strong role="status">{mine ? "Sıra sende" : label}</strong>
+      {end > 0 && duration > 0 && (
+        <>
+          <b role="timer">{Math.ceil(left / 1000)} sn</b>
+          <i
+            style={{
+              transform: "scaleX(" + Math.min(1, left / duration) + ")",
+            }}
+          />
+        </>
+      )}
+    </div>
+  );
+}

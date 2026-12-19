@@ -1,0 +1,212 @@
+.profileEditor {
+  max-width: 1048px;
+  margin: auto;
+  padding: clamp(14px, 2vw, 28px);
+  font-size: 18px;
+}
+.profileEditor section {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 3%;
+  border-radius: 21px;
+  background: color-mix(in srgb, var(--tint) 40%, var(--paper));
+}
+.profileEditor section svg {
+  display: block;
+  width: clamp(62px, 10vw, 102px);
+  height: auto;
+}
+.profileEditor section h2 {
+  margin: 0;
+  font-size: clamp(21px, 3vw, 32px);
+}
+.profileEditor section small {
+  color: inherit;
+  margin-top: 5px;
+}
+.profileEditor section small:before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: #38bf84;
+  border-radius: 50%;
+}
+.profileEditor fieldset {
+  margin-top: 18px;
+}
+.profileEditor legend {
+  font-weight: 850;
+  font-size: 23px;
+  margin: 0 0 12px;
+}
+.avatarChoices {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: clamp(4px, 1.2vw, 17px);
+}
+.avatarChoices label {
+  margin: 0;
+  position: relative;
+  border: 1px solid #75819a;
+  border-radius: clamp(10px, 1.4vw, 19px);
+  aspect-ratio: 1.22;
+  justify-content: center;
+}
+.avatarChoices label:has(:checked),
+.profileFields details[open] summary,
+.profileFields span:focus-within {
+  box-shadow: inset 0 0 0 2px #456bff;
+  border-color: #456bff;
+  background: color-mix(in srgb, #456bff 12%, var(--paper));
+}
+.avatarChoices label:focus-within,
+.profileFields summary:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.avatarChoices input[type="radio"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+.avatarChoices svg:first-of-type {
+  width: 62%;
+  height: auto;
+}
+.avatarChoices .lucide-check {
+  position: absolute;
+  right: 6%;
+  top: 7%;
+  padding: 3%;
+  color: white;
+  background: #365df1;
+  border-radius: 50%;
+  width: 19%;
+  height: auto;
+  stroke-width: 3;
+}
+.profileFields {
+  display: grid;
+  grid-template-columns: 1fr 1.14fr;
+  gap: clamp(16px, 2.5vw, 34px);
+  margin: 28px 0 55px;
+  font-weight: 800;
+}
+.profileFields span,
+.profileFields summary,
+.profileFields details > div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  position: relative;
+  border: 1.5px solid #72809c;
+  border-radius: 16px;
+  margin-top: 8px;
+  padding: 0 20px;
+  min-height: 60px;
+  font-weight: 600;
+}
+.profileFields select {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  background: transparent;
+  color: var(--ink);
+  appearance: none;
+  border: none;
+  padding: 0 64px;
+  cursor: pointer;
+  outline: none;
+}
+.profileFields option {
+  background: var(--paper);
+}
+.profileFields span {
+  color: var(--muted);
+  justify-content: space-between;
+}
+.profileFields summary {
+  cursor: pointer;
+  list-style: none;
+}
+.profileFields summary::-webkit-details-marker {
+  display: none;
+}
+.profileFields svg {
+  flex-shrink: 0;
+}
+.profileFields summary svg:last-child,
+.profileFields button svg {
+  margin-left: auto;
+}
+.profileFields details[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.profileFields details > div {
+  display: grid;
+  gap: 0;
+  padding: 7px;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+}
+.profileFields button {
+  justify-content: start;
+  text-align: left;
+  font: inherit;
+  background: transparent;
+  color: inherit;
+}
+.profileFields button:is([aria-pressed="true"], :hover:enabled) {
+  background: var(--soft);
+}
+.profileFields button svg {
+  color: var(--blue);
+}
+.profileActions {
+  display: flex;
+  justify-content: end;
+  gap: 16px;
+}
+.profileActions button {
+  width: min(200px, 50%);
+  min-height: 49px;
+  font-size: inherit;
+}
+.profileActions button:first-child {
+  border: 2px solid #8997b0;
+  background: transparent;
+  color: inherit;
+}
+@media (max-width: 740px) {
+  .profileFields {
+    grid-template-columns: 1fr;
+    margin: 18px 0 28px;
+  }
+  .profileEditor {
+    font-size: 15px;
+  }
+  .avatarChoices label {
+    aspect-ratio: 0.86;
+  }
+  .avatarChoices svg:first-of-type {
+    width: 81%;
+  }
+  .avatarChoices .lucide-check {
+    width: 30%;
+    top: 1%;
+    right: 1%;
+  }
+  .profileEditor section {
+    gap: 10px;
+  }
+  .profileFields summary {
+    padding: 0 12px;
+    gap: 8px;
+  }
+}

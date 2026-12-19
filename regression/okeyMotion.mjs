@@ -56,9 +56,8 @@ try {
   console.log("Flight count", moves.length);
   for (const seat of ["0", "1", "2", "3"]) {
     assert(moves.some(([s, k]) => s === seat && ["draw", "take"].includes(k)));
-    assert(
-      moves.some(([s, k]) => s === seat && ["discard", "finish"].includes(k)),
-    );
+    const sent = moves.some(([s, k]) => s === seat && ["discard", "finish"].includes(k));
+    assert.equal(sent, seat !== "0", "Only remote discards should fly after a drag");
   }
   assert(moves.every(([, k, t]) => k !== "draw" || !t));
   assert.equal(await p.locator(".handResult tbody tr").count(), 4);
@@ -88,6 +87,14 @@ try {
   await p.getByRole("button", { name: "Sohbeti kapat" }).click();
   await p.getByRole("button", { name: "Tekrar oyna" }).click();
   await p.getByRole("button", { name: "Hazırım" }).click();
+  const joker = p.locator('[data-tile="1"]');
+  await joker.locator(".jokerBack").waitFor();
+  await joker.dblclick();
+  await joker.locator(".tile-print").waitFor();
+  await joker.dblclick();
+  await joker.locator(".jokerBack").waitFor();
+  await p.locator('[data-tile="52"]').dblclick();
+  assert.equal(await p.locator(".rack .jokerBack").count(), 2);
   await p.locator('[data-tile="52"]').dragTo(p.locator("[data-finish]"));
   await p.getByText("Kazandın!", { exact: true }).waitFor();
   assert.equal(await p.locator(".melds section").count(), 7);

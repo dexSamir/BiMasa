@@ -502,7 +502,7 @@
   justify-content: center;
 }
 .game
-  button[aria-pressed="true"]:not(.rack button, .hand button, .memes button) {
+  button[aria-pressed="true"]:not(.rack button, .hand button, .memes button, .renk-card) {
   background: var(--action);
   color: white;
 }
@@ -2207,3 +2207,18 @@
     display: none;
   }
 }
+.game .turnClock {position:sticky;top:5px;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 125px 8px 0;border-radius:13px;min-height:44px;padding:6px 12px 9px;color:var(--ink);background:var(--soft);overflow:hidden;text-align:left;box-shadow:var(--shadow)}
+.turnClock strong {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.turnClock[data-mine=true] {background:#17493f;color:#acffdc}
+.turnClock b {font-size:19px;line-height:1.4;white-space:nowrap;font-variant-numeric:tabular-nums}
+.turnClock i {position:absolute;bottom:0;left:0;width:100%;height:5px;background:currentColor;transform-origin:left}
+.turnClock[data-urgent=true] b {background:#ffdc83;color:#4c2408;border-radius:8px;padding:0 7px}
+.turnClock[data-urgent=true] i {background:#f89039}
+@media(prefers-reduced-motion:no-preference){.turnClock i {transition:transform .25s linear}}
+.game.live .playArea>h2,.game.live.g0 .uno-game>h2,.game.live.g2 .party>h2 {padding:0 0 7px;min-height:0;font-size:16px}
+.game.g0 .felt .seats>[data-partner] {background:#154765;border:2px solid #91deff;color:white}
+.game.g1 .jokerBack {background:repeating-linear-gradient(45deg,#314eac 0 3px,#3b5abc 3px 6px);border:3px solid white;box-shadow:inset 0 0 0 2px #90acfb;color:#ffde78;border-radius:6px}
+.invitePanel {margin:12px auto;max-width:400px}
+.invitePanel summary,.invitePanel a,.invitePanel button {display:flex;align-items:center;justify-content:center;gap:8px;margin:6px auto;min-height:44px;color:var(--blue)}
+.invitePanel input {width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--paper)}
+@media(max-width:550px){.game .turnClock{margin-right:98px;font-size:14px;padding-inline:8px}.turnClock b{font-size:16px}.game.live .rules:not([open]) summary{font-size:12px}}

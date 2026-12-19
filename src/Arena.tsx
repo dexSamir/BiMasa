@@ -1,7 +1,8 @@
-import { PlayerFace } from "./Player";
+import { ShareInvite } from "./Invite";
+import { PlayerFace, TurnClock } from "./Player";
 import { goygoySeat } from "./original/seats";
 import Chat from "./Chat";
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useRef, type ReactNode } from "react";
 import { m } from "framer-motion";
 import { LogOut, MessageCircle, RotateCw, Trophy } from "lucide-react";
 import { Mute } from "./Sound";
@@ -21,6 +22,7 @@ export type Props = {
   seats: ReactNode;
   i: number;
   names: string[];
+  dragged: React.MutableRefObject<number>;
   move: (kind: string, n?: number, color?: number) => void;
 };
 export default function Arena({
@@ -32,6 +34,7 @@ export default function Arena({
   send: (cmd: string, ...args: unknown[]) => void;
   profile: (id: string) => void;
 }) {
+  const dragged = useRef(-1);
   const r = v.room!,
     { game: g, players, ready, winner, board: b } = r,
     a = { ...games[g], count: r.config?.count ?? games[g].count },
@@ -93,6 +96,7 @@ export default function Arena({
                     ) as React.CSSProperties)
                   : undefined
             }
+            data-partner={(g === 0 && r.teams && relative === 2) || undefined}
             data-seat={(k - i + a.count) % a.count}
             key={id || k}
             initial={{ scale: 0.94 }}
@@ -138,7 +142,7 @@ export default function Arena({
                             ? b.scores[k] + " puan · "
                             : "") + (winner || b.done[k] ? "✓" : "…")}
             </m.small>
-            {playing && g === 0 && k !== i && (
+            {playing && g === 0 && k !== i && !(r.teams && relative === 2) && (
               <OpponentHand count={b.counts[k]} />
             )}
           </m.div>
@@ -196,6 +200,21 @@ export default function Arena({
             "center game g" + g + (playing && !winner ? " live" : " panel")
           }
         >
+          {playing && !winner && !b.between && (
+            <TurnClock
+              key={b.deadline}
+              end={b.deadline}
+              duration={b.duration}
+              mine={!away && (g < 2 ? b.turn === i : !b.done[i])}
+              label={
+                away
+                  ? "Bağlantı bekleniyor"
+                  : g < 2
+                    ? names[b.turn] + " oynuyor"
+                    : "Diğer oyuncular bekleniyor"
+              }
+            />
+          )}
           {(!playing || (winner && g !== 1)) && seats}
           {away && (
             <p role="alert">
@@ -229,6 +248,13 @@ export default function Arena({
                     {r.notice ||
                       players.length + " / " + a.count + " oyuncu masada"}
                   </p>
+                  {r.inviteToken && (
+                    <ShareInvite
+                      game={a.name}
+                      id={r.id}
+                      token={r.inviteToken}
+                    />
+                  )}
                   {bots && r.host === me && (
                     <button
                       className="primary"
@@ -318,12 +344,14 @@ export default function Arena({
                 <Suspense fallback="Oyun hazırlanıyor…">
                   {g === 1 && (
                     <TileMotion
+                      dragged={dragged}
                       board={b}
                       me={i}
                       key={"motion" + r.round + ":" + b.roundNumber}
                     />
                   )}
                   <Game
+                    dragged={dragged}
                     seats={seats}
                     key={r.round + ":" + (g < 2 ? b.roundNumber : 0)}
                     r={r}

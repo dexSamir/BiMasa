@@ -416,15 +416,6 @@ export function Studio({ r, i, names, move, seats }: Props) {
     mine = b.turn === i,
     prev = b.previousEntry;
   const [text, write] = useState("");
-  const [left, tick] = useState(() => Math.max(0, b.deadline - Date.now()));
-  useEffect(() => {
-    if (!b.deadline) return;
-    const id = setInterval(
-      () => tick(Math.max(0, b.deadline - Date.now())),
-      250,
-    );
-    return () => clearInterval(id);
-  }, [b.deadline]);
   const send: Send = (kind, data) => {
     if (socket.connected)
       socket.emit(
@@ -458,7 +449,6 @@ export function Studio({ r, i, names, move, seats }: Props) {
               s.target
             : "Adım " + (b.step + 1) + " / " + names.length}
         </h2>
-        {!r.winner && <b className="timer">{Math.ceil(left / 1000)} sn</b>}
       </div>
       {!r.winner && seats}
       {s?.phase === "choose" && (

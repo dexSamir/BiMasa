@@ -1,3 +1,5 @@
+import { JoinInvite } from "./Invite";
+import { ProfileEditor } from "./ProfileEditor";
 import { body as messageBody } from "./messages";
 import { SoundSettings } from "./Sound";
 import { sound, listen } from "./audio";
@@ -49,7 +51,6 @@ import "@fontsource-variable/manrope/index.css";
 import { Hero, Avatar, Art } from "./art";
 import {
   games,
-  names,
   bios,
   type View,
   type Person,
@@ -719,60 +720,7 @@ function App() {
     ),
     () => (other ? profile(other) : <p>Profil artık görünür değil.</p>),
     () => (
-      <form
-        className="panel stack"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget);
-          send(
-            "edit",
-            Number(f.get("name")),
-            Number(f.get("avatar")),
-            Number(f.get("bio")),
-          );
-          go(5);
-        }}
-      >
-        <fieldset>
-          <legend>Avatar</legend>
-          {[0, 1, 2, 3, 4].map((n) => (
-            <label key={n}>
-              <input
-                type="radio"
-                name="avatar"
-                value={n}
-                defaultChecked={me.avatar === n}
-                aria-label={"Avatar " + (n + 1)}
-              />
-              <Avatar n={n} />
-            </label>
-          ))}
-        </fieldset>
-        <label>
-          Takma ad
-          <select
-            name="name"
-            defaultValue={names.indexOf(me.name.split(" ")[0])}
-          >
-            {names.map((a, i) => (
-              <option key={a} value={i}>
-                {a} {me.name.split(" ")[1]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Hakkımda
-          <select name="bio" defaultValue={me.bio}>
-            {bios.map((a, i) => (
-              <option key={a} value={i}>
-                {a}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button className="primary">Kaydet</button>
-      </form>
+      <ProfileEditor me={me} cancel={()=>go(5)} save={(name,avatar,bio)=>{send("edit",name,avatar,bio);go(5)}}/>
     ),
     () => (
       <>
@@ -1010,6 +958,7 @@ function App() {
         </div>
       </header>
       <main className={room ? "arenaPage" : ""} ref={focus} tabIndex={-1}>
+        <JoinInvite busy={!!(room||v.live)} join={(id,token)=>send("join",id,token)}/>
         <DraftScope key={v.live && !v.quiet ? v.me.id + v.live.id : "outside"}>
           <m.div
             key={room?.id ?? stage}
