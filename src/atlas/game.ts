@@ -18,6 +18,7 @@ import {
   loan,
   release,
   canBuild,
+  canMortgage,
   canOffer,
   canSell,
   tradable,
@@ -139,7 +140,13 @@ export class Atlas {
     details: Partial<
       Pick<
         AtlasView["log"][number],
-        "withdrawn" | "from" | "deal" | "balances" | "lot" | "recipient"
+        | "withdrawn"
+        | "mortgages"
+        | "from"
+        | "deal"
+        | "balances"
+        | "lot"
+        | "recipient"
       >
     > = {},
   ) {
@@ -344,7 +351,7 @@ export class Atlas {
     if (a === b) this.stats.doubles++;
     v.rollId++;
     v.roller = v.turn;
-    this.note(a + " + " + b + " attı", "roll");
+
     if (p.held) {
       if (a === b) p.held = 0;
       else if (--p.held) {
@@ -406,8 +413,13 @@ export class Atlas {
     if (!this.apply(i, input)) return false;
     if (v.rollId === previousRoll) v.path = [];
     v.trades = v.trades.filter(
-      ({ from, deal }) =>
-        v.phase !== "end" && !v.players[from].out && this.validDeal(deal, from),
+      ({ from, deal, mortgages }) =>
+        v.phase !== "end" &&
+        !v.players[from].out &&
+        this.validDeal(deal, from) &&
+        [...deal.give, ...deal.take].every(
+          (k) => v.lots[k].pledged === mortgages.includes(k),
+        ),
     );
     v.changes = this.pending;
     this.sample();
@@ -437,6 +449,9 @@ export class Atlas {
         id: ++this.tradeId,
         from: i,
         deal: a.deal,
+        mortgages: [...a.deal.give, ...a.deal.take].filter(
+          (k) => v.lots[k].pledged,
+        ),
         balances: [v.players[i].cash, v.players[a.deal.to].cash],
       });
       return true;
@@ -468,7 +483,13 @@ export class Atlas {
             : "Takası reddetti",
         a.type === "accept" ? "accept" : "reject",
         i,
-        { deal: d, from, balances, withdrawn: a.type === "withdraw" },
+        {
+          deal: d,
+          from,
+          balances,
+          mortgages: t.mortgages,
+          withdrawn: a.type === "withdraw",
+        },
       );
       return true;
     }
@@ -562,11 +583,7 @@ export class Atlas {
         this.credit(v.turn, cost / 2);
         l.level--;
         label = "bina satıldı";
-      } else if (
-        a.type === "mortgage" &&
-        v.rules.mortgage &&
-        tradable(v, i, k)
-      ) {
+      } else if (a.type === "mortgage" && canMortgage(v, i, k)) {
         this.credit(v.turn, loan(v, k));
         l.pledged = true;
         label = "ipotek +" + dollars(loan(v, k));
@@ -592,7 +609,7 @@ export class Atlas {
       ks.reduce(
         (n, k) =>
           n +
-          boardFor(v)[k].price *
+          (boardFor(v)[k].price - (v.lots[k].pledged ? release(v, k) : 0)) *
             (members(v, k).every(
               (j) => v.lots[j].owner === owner || ks.includes(j),
             )
@@ -638,7 +655,7 @@ export class Atlas {
       }
       case "debt": {
         const k = boardFor(v).findIndex((_, j) => canSell(v, j)),
-          t = boardFor(v).findIndex((_, j) => tradable(v, v.turn, j));
+          t = boardFor(v).findIndex((_, j) => canMortgage(v, v.turn, j));
         return k >= 0
           ? { type: "sell", k }
           : v.rules.mortgage && t >= 0
@@ -664,6 +681,7 @@ export class Atlas {
                 boardFor(v)[j].kind === "land" &&
                 l.owner >= 0 &&
                 l.owner !== v.turn &&
+                !l.pledged &&
                 !paired(v, v.turn, l.owner) &&
                 tradable(v, l.owner, j) &&
                 members(v, j).filter(

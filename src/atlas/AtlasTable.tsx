@@ -59,6 +59,7 @@ import {
   flights,
   minimum,
   tradable,
+  canMortgage,
   worth,
 } from "./map";
 import "@fontsource/barlow-condensed/latin-700.css";
@@ -306,7 +307,16 @@ function Offer({
                   const content = (
                     <>
                       <Marker stop={route[k]} />
-                      <span>{route[k].name}</span>
+                      <span>
+                        {route[k].name}
+                        {(record
+                          ? record.mortgages?.includes(k)
+                          : v.lots[k].pledged) && (
+                          <span className="atlasMortgage">
+                            İpotekli · Kaldırma {money(release(v, k))}
+                          </span>
+                        )}
+                      </span>
                       <small>{money(route[k].price)}</small>
                     </>
                   );
@@ -685,7 +695,9 @@ export default function AtlasTable({ r, i, names, avatars }: Props) {
               <Avatar n={avatars?.[j]} size={34} />
               <b>{j === i ? "Sen" : names[j]}</b>
               <div className="atlasBalance">
-                <span>{x.out ? "Elendi" : money(x.cash)}</span>
+                <span data-out={x.out || undefined}>
+                  {x.out ? "Elendi" : money(x.cash)}
+                </span>
                 {initialRevision.current !== b.revision &&
                   v.changes.map(
                     ({ seat, amount }, index) =>
@@ -934,7 +946,9 @@ export default function AtlasTable({ r, i, names, avatars }: Props) {
                 )}
               </div>
             )}
-            <Journal v={v} avatars={avatars} names={names} show={open} />
+            <div className="atlasHistorySpace">
+              <Journal v={v} avatars={avatars} names={names} show={open} />
+            </div>
           </div>
         </div>
       </div>
@@ -1091,7 +1105,7 @@ export default function AtlasTable({ r, i, names, avatars }: Props) {
                 <>
                   <PropertyRates v={v} k={k} owner={names[l.owner]} />
                   {canManage && l.owner === i && (
-                    <>
+                    <div className="atlasLotActions">
                       {phase !== "buy" && canBuild(v, k) && (
                         <button
                           disabled={p.cash < buildPrice(v, k)}
@@ -1106,7 +1120,7 @@ export default function AtlasTable({ r, i, names, avatars }: Props) {
                           Bina sat · +{money(buildPrice(v, k) / 2)}
                         </button>
                       )}
-                      {v.rules.mortgage && tradable(v, i, k) && (
+                      {canMortgage(v, i, k) && (
                         <button onClick={() => send({ type: "mortgage", k })}>
                           İpotek et · +{money(loan(v, k))}
                         </button>
@@ -1124,7 +1138,7 @@ export default function AtlasTable({ r, i, names, avatars }: Props) {
                           Buraya uç
                         </button>
                       )}
-                    </>
+                    </div>
                   )}
                 </>
               )}

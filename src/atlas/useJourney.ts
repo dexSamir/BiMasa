@@ -81,6 +81,10 @@ export function useJourney(
         step.at,
         index === steps.length - 1,
       );
+      // Easing belongs to the starting keyframe. Its initial slope matches cruise speed.
+      if (step.arrival)
+        points[points.length - 1].easing =
+          "cubic-bezier(0.33, 0.48, 0.67, 0.90)";
       points.push({ ...point, offset: step.ms / duration });
       if (step.stop) {
         const stopView = {
@@ -102,7 +106,7 @@ export function useJourney(
         );
       }
     }
-    // One linear timeline per roll. The only repeated waypoint is a card reveal.
+    // One continuous timeline per roll. The only repeated waypoint is a card reveal.
     const animation =
       !reduced && steps.length
         ? pawn.current?.animate(

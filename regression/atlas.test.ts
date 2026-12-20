@@ -604,21 +604,34 @@ for (const board of ["classic", "coast"] as const) {
       }
     },
   );
-  test(board + " accelerates only the surprise leg", async () => {
-    const { journey, pauseMs } = await import("../src/atlas/journey");
-    const { boardFor } = await import("../src/atlas/map");
-    const a = new Atlas({ ...defaults(4), board }, () => 0),
-      v = a.v;
-    for (const kind of ["post", "inspection"]) {
-      const from = boardFor(v).findIndex((s) => s.kind === kind);
-      v.path = [from - 2, from, from + 2];
-      const { steps } = journey(v);
-      expect(steps[1].ms - steps[0].ms).toBeCloseTo(104 / 1.5);
-      expect(steps[2].ms - steps[1].ms - pauseMs).toBeCloseTo(
-        kind === "post" ? 74 / 2.5 / 2.25 : 74,
-      );
-    }
-  });
+  test(
+    board + " slows at arrival and triples both routes to prison",
+    async () => {
+      const { journey, pauseMs, moveAt } = await import("../src/atlas/journey");
+      const { boardFor } = await import("../src/atlas/map");
+      const v = new Atlas({ ...defaults(4), board }, () => 0).v;
+      v.roller = 0;
+      v.players[0].held = 2;
+      const jail = boardFor(v).findIndex((s) => s.kind === "customs");
+      for (const kind of ["post", "inspection"]) {
+        const from = boardFor(v).findIndex((s) => s.kind === kind);
+        v.path = [from - 2, from, jail];
+        const { steps } = journey(v);
+        expect(steps[1].ms - moveAt).toBeCloseTo(208 / 1.5 / 1.5);
+        expect(steps[1].ms - steps[0].ms).toBeGreaterThan(steps[0].ms - moveAt);
+        const distance = (jail - from + v.lots.length) % v.lots.length;
+        expect(steps.at(-1)!.ms - steps[1].ms - pauseMs).toBeCloseTo(
+          Math.min(distance * 74, 1500) /
+            (kind === "post" ? 2.5 * 2.25 : 1) /
+            3,
+        );
+      }
+      v.path = [jail - 3, jail];
+      expect(journey(v).steps.at(-1)!.ms - moveAt).toBeCloseTo(312 / 1.5 / 3);
+      v.players[0].held = 0;
+      expect(journey(v).steps.at(-1)!.ms - moveAt).toBeCloseTo(312 / 1.5 / 1.5);
+    },
+  );
 }
 test("classic sample rents, actual hotel transfer and building cost", async () => {
   const { rentTable, buildPrice } = await import("../src/atlas/map");
@@ -707,4 +720,25 @@ test("large map has ascending prices, grouped lists and capped long games", asyn
   v.rules.risingRent = true;
   for (const k of cities)
     expect(Math.max(...rentTable(v, k).amounts)).toBeLessThanOrEqual(2000);
+});
+
+test("mortgages travel with trades and changes invalidate open terms", () => {
+  for (const redeem of [false, true]) {
+    const a = setup(),
+      v = a.v;
+    v.lots[1].owner = 0;
+    expect(a.act(0, { type: "mortgage", k: 1 })).toBe(true);
+    expect(a.act(0, { type: "mortgage", k: 1 })).toBe(false);
+    const deal = { to: 0, pay: 15, ask: 0, give: [], take: [1] };
+    expect(a.act(1, { type: "offer", deal })).toBe(true);
+    expect(v.trades[0].mortgages).toEqual([1]);
+    if (redeem) expect(a.act(0, { type: "redeem", k: 1 })).toBe(true);
+    expect(a.act(0, { type: "accept", id: 1 })).toBe(!redeem);
+    expect(v.trades).toHaveLength(0);
+    if (!redeem) {
+      expect(v.lots[1]).toMatchObject({ owner: 1, pledged: true });
+      expect(rent(v, 1)).toBe(0);
+      expect(v.log[0].mortgages).toEqual([1]);
+    }
+  }
 });

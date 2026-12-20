@@ -539,14 +539,18 @@
   overflow-wrap: anywhere;
   text-align: center;
 }
-.atlasHub .atlasJournal {
+.atlasHistorySpace {
   width: 94%;
-  max-height: clamp(78px, 19cqw, 180px);
+  --history-height: clamp(78px, 19cqw, 180px);
+  max-height: var(--history-height);
+  margin-top: 8px;
+}
+.atlasHub .atlasJournal {
+  max-height: calc(var(--history-height) + clamp(16px, 6cqw, 58px));
   overflow: auto;
   scrollbar-width: thin;
   overscroll-behavior: contain;
   scrollbar-color: #594e78 transparent;
-  margin-top: 8px;
   padding: 0 2px 14px;
   mask-image: linear-gradient(black 78%, transparent);
 }
@@ -633,9 +637,11 @@
     grid-column: 2;
     margin: 0;
   }
+  .atlasHistorySpace {
+    --history-height: 22cqw;
+  }
   .atlasHub .atlasJournal {
     font-size: 11px;
-    max-height: 22cqw;
     gap: 3px;
   }
 }
@@ -688,8 +694,10 @@
   .atlasJournal time {
     display: none;
   }
+  .atlasHistorySpace {
+    --history-height: 82px;
+  }
   .atlasHub .atlasJournal {
-    max-height: 82px;
     font-size: 10.5px;
   }
   .atlasPassport {
@@ -862,6 +870,29 @@
   display: grid;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+.atlasBalance [data-out] {
+  color: #ff5367;
+}
+.atlasMortgage {
+  display: block;
+  font-size: 12px;
+  font-weight: 650;
+  color: #ffe5a4;
+}
+.atlasLotActions {
+  display: flex;
+  gap: 8px;
+}
+.atlasLotActions:empty {
+  display: none;
+}
+.atlasSheet .atlasLotActions button {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 4px;
+  font-size: 13px;
+  white-space: normal;
 }
 .atlasBalance em {
   font-style: normal;

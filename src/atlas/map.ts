@@ -229,6 +229,7 @@ export type PendingTrade = {
   id: number;
   from: number;
   deal: Deal;
+  mortgages: number[];
   balances: [number, number];
 };
 export type Auction = {
@@ -272,6 +273,7 @@ export type AtlasView = {
     at: number;
     withdrawn?: boolean;
     deal?: Deal;
+    mortgages?: number[];
     from?: number;
     balances?: [number, number];
     lot?: number;
@@ -405,10 +407,11 @@ export function worth(v: AtlasView, i: number) {
 }
 export function tradable(v: AtlasView, i: number, k: number) {
   return (
-    v.lots[k]?.owner === i &&
-    !v.lots[k].pledged &&
-    members(v, k).every((j) => v.lots[j].level === 0)
+    v.lots[k]?.owner === i && members(v, k).every((j) => v.lots[j].level === 0)
   );
+}
+export function canMortgage(v: AtlasView, i: number, k: number) {
+  return v.rules.mortgage && tradable(v, i, k) && !v.lots[k].pledged;
 }
 export function canBuild(v: AtlasView, k: number) {
   const l = v.lots[k];

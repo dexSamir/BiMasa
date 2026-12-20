@@ -35,6 +35,7 @@ export function atlasCues(before: AtlasView, after: AtlasView, seat: number) {
     .filter((e) => e.id > last)
     .reverse()
     .map((e) => e.cue);
+  if (after.rollId !== before.rollId) sounds.unshift("roll");
   if (after.log[0]?.id !== last && after.changes.length > 0)
     sounds.push("cash");
   if (

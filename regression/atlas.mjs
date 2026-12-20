@@ -232,6 +232,9 @@ try {
         q.waitForFunction((n) => window.coinSounds > n, before[i]),
       ),
     );
+    await turn.locator(".atlasStop[data-owned]").first().click();
+    await turn.getByRole("button", {name:/İpotek et/}).click();
+    await partner.locator('.atlasStop[aria-description="İpotek"]').waitFor();
     await click(partner, "Takas");
     await partner.locator(".atlasPick button").first().click();
     await partner.locator(".atlasGroup input[type=checkbox]").first().check();
@@ -239,6 +242,7 @@ try {
     await partner.screenshot({ path: "test-results/atlas-offer.png" });
     await click(partner, "Teklif gönder");
     await turn.getByRole("button", { name: "Kabul et" }).waitFor();
+    await turn.locator(".atlasMortgage").waitFor();
     await turn.screenshot({ path: "test-results/atlas-incoming.png" });
     await click(turn, "Kapat");
     await turn.locator(".atlasPending").waitFor();
@@ -318,6 +322,7 @@ try {
   await host.screenshot({ path: "test-results/atlas-activity.png" });
   const journal = guest.locator(".atlasHub .atlasJournal");
   await guest.locator('.atlas[data-phase="manage"]').waitFor();
+  assert(!/\d+ \+ \d+ attı/.test(await journal.innerText()));
   assert((await journal.locator(":scope > div").count()) > 5);
   assert(
     await journal.evaluate((el) => {
