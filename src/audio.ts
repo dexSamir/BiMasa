@@ -1,3 +1,4 @@
+import { atlasSounds, atlasVoice } from "./atlas/sounds";
 import { originalCue, isOriginal } from "./original/tones";
 import { useSyncExternalStore } from "react";
 const defaults = {
@@ -27,6 +28,21 @@ export function useAudio() {
     },
     () => settings,
   );
+}
+let coinSample: AudioBuffer | undefined;
+let loading = false;
+export async function preloadCoins() {
+  if (coinSample || loading || !context) return;
+  loading = true;
+  try {
+    const file = await fetch(new URL("./atlas/coins.mp3", import.meta.url));
+    if (file.ok)
+      coinSample = await context.decodeAudioData(await file.arrayBuffer());
+  } catch {
+    /* Synthesized fallback remains available offline. */
+  } finally {
+    loading = false;
+  }
 }
 let context: AudioContext | undefined,
   master: GainNode | undefined,
@@ -65,6 +81,12 @@ export function setAudio(patch: Partial<Settings>) {
   if (settings.enabled) unlock();
 }
 const notes: Record<string, number[]> = {
+  ...Object.fromEntries(
+    Object.entries(atlasSounds).map(([name, notes]) => [
+      "atlas-" + name,
+      notes,
+    ]),
+  ),
   tap: [410],
   join: [390, 510],
   found: [440, 660],
@@ -127,9 +149,23 @@ export function sound(key: string, offset = 0) {
   )
     return;
   recent.set(key, now);
+  if (key === "atlas-cash" && coinSample) {
+    const source = ctx.createBufferSource();
+    source.buffer = coinSample;
+    source.connect(output);
+    active.add(source);
+    source.onended = () => {
+      active.delete(source);
+      source.disconnect();
+    };
+    source.start(ctx.currentTime + offset);
+    return;
+  }
+  const voice = atlasVoice(key);
+  const limit = key.startsWith("atlas-") ? 32 : 9;
   try {
     if (
-      active.size >= 9 ||
+      active.size >= limit ||
       originalCue(
         ["swap", "tileDraw", "rack", "sort"].includes(key) ? "tile" : key,
         ctx,
@@ -140,16 +176,17 @@ export function sound(key: string, offset = 0) {
     )
       return;
     notes[key].forEach((hz, i) => {
-      if (active.size >= 9) return;
-      const start = ctx.currentTime + offset + i * 0.072,
+      const whoosh = key === "atlas-roll" && i === 0;
+      if (active.size >= limit) return;
+      const start = ctx.currentTime + offset + i * (voice?.[0] ?? 0.072),
         gain = ctx.createGain();
       let src: AudioScheduledSourceNode,
-        tail = 0.15;
+        tail = voice?.[1] ?? 0.15;
       if (hz < 0) {
         if (!noise) {
           noise = ctx.createBuffer(
             1,
-            Math.ceil(ctx.sampleRate * 0.105),
+            Math.ceil(ctx.sampleRate * 0.48),
             ctx.sampleRate,
           );
           const samples = noise.getChannelData(0);
@@ -161,10 +198,14 @@ export function sound(key: string, offset = 0) {
         s.buffer = noise;
         filter.type = "bandpass";
         filter.frequency.setValueAtTime(-hz, start);
-        filter.frequency.exponentialRampToValueAtTime(480, start + 0.09);
+        if (whoosh) {
+          filter.Q.value = 0.65;
+          filter.frequency.exponentialRampToValueAtTime(3400, start + 0.19);
+          filter.frequency.exponentialRampToValueAtTime(180, start + 0.46);
+        } else filter.frequency.exponentialRampToValueAtTime(480, start + 0.09);
         s.connect(filter).connect(gain);
         src = s;
-        tail = 0.1;
+        tail = whoosh ? 0.47 : 0.1;
       } else {
         const o = ctx.createOscillator();
         const wood = [
@@ -176,8 +217,13 @@ export function sound(key: string, offset = 0) {
           "joker",
           "sort",
         ].includes(key);
-        o.type = wood ? "triangle" : "sine";
+        o.type = voice?.[2] ?? (wood ? "triangle" : "sine");
         o.frequency.setValueAtTime(hz, start);
+        if (voice)
+          o.frequency.exponentialRampToValueAtTime(
+            hz * voice[3],
+            start + tail * 0.75,
+          );
         if (wood) {
           o.frequency.exponentialRampToValueAtTime(hz * 0.84, start + 0.04);
           tail = 0.075;
@@ -188,8 +234,12 @@ export function sound(key: string, offset = 0) {
       gain.connect(output);
       gain.gain.setValueAtTime(0.0001, start);
       gain.gain.exponentialRampToValueAtTime(
-        hz < 0 ? 0.17 : 0.085,
-        start + 0.006,
+        hz < 0
+          ? 0.17
+          : voice?.[2] === "sawtooth" || voice?.[2] === "square"
+            ? 0.035
+            : 0.085,
+        start + (whoosh ? 0.18 : 0.006),
       );
       gain.gain.exponentialRampToValueAtTime(0.0001, start + tail);
       active.add(src);

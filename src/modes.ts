@@ -6,7 +6,7 @@ export const atlasDefaults = {
   evenBuild: true,
   vacation: false,
   doubleRent: true,
-  risingRent: true,
+  risingRent: false,
   prisonRent: false,
   shuffle: false,
   allowBots: true,
@@ -212,7 +212,7 @@ export function label(c: Config) {
   const s = specFor(c);
   if (s.game === 4)
     return [
-      c.board === "coast" ? "Sahil" : "Klasik",
+      c.board === "coast" ? "Büyük Dünya" : "Klasik",
       "$" + c.capital,
       { normal: "Normal", quick: "Hızlı", relaxed: "Rahat" }[c.pace],
       c.auctions ? "İhaleli" : "İhalesiz",

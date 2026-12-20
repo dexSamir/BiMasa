@@ -35,6 +35,7 @@ export class Match {
   deck: number[] = [];
   tiles?: OkeyState;
   atlas?: Atlas;
+
   mafia?: Mafia;
   private phase?: Phase;
   config: Config;
@@ -340,7 +341,7 @@ export class Match {
       h = this.hands[i];
     if (!m || !h || m.step !== b.step) return false;
     if (this.atlas) {
-      const { actor, phase } = this.atlas.v;
+      const { actor, phase, rollId } = this.atlas.v;
       if (
         m.kind !== "atlas" ||
         m.revision !== b.revision ||
@@ -349,7 +350,7 @@ export class Match {
         return false;
       b.revision++;
       this.syncAtlas(
-        actor !== this.atlas.v.actor || phase !== this.atlas.v.phase,
+        actor !== this.atlas.v.actor || phase !== this.atlas.v.phase || rollId !== this.atlas.v.rollId,
       );
       return true;
     }

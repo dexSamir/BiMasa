@@ -1,8 +1,9 @@
-import { JoinInvite } from "./Invite";
+import { JoinInvite, JoinAtlas, roomCode } from "./Invite";
 import { ProfileEditor } from "./ProfileEditor";
 import { body as messageBody } from "./messages";
 import { SoundSettings } from "./Sound";
 import { sound, listen } from "./audio";
+import {journey} from "./atlas/journey";
 import { cues } from "./cues";
 import {
   lazy,
@@ -139,7 +140,14 @@ function App() {
           previous?.room?.winner !== v.room?.winner
         )
           say("");
-        cues(previous, v).forEach((key, i) => sound(key, i * 0.13));
+        const keys=cues(previous,v), atlas=v.room?.board.atlas;
+        const travel=atlas&&keys.includes("atlas-roll")?journey(atlas):undefined;
+        keys.forEach((key,i)=>{
+          if(key==="atlas-roll")return sound(key);
+          if(key==="atlas-cash")return sound(key,(travel?.duration??0)/1000);
+          if(key==="atlas-surprise"&&travel)return sound(key,(travel.steps.find(s=>s.stop)?.ms??travel.duration)/1000);
+          sound(key,travel&&key.startsWith("atlas-")?travel.duration/1000+i*.12:i*.13);
+        });
         previous = v;
         down(false);
         set(v);
@@ -268,6 +276,7 @@ function App() {
         </div>
         <span>
           {games[t.game].name}
+          {t.game === 4 && " · " + roomCode(t.id)}
           <small>
             {person(t.host)?.name} · {t.seats}/
             {t.config?.count ?? games[t.game].count}
@@ -761,6 +770,9 @@ function App() {
           </section>
           <section className="panel">
             <h2>Açık masalar</h2>
+            {g === 4 && (
+              <JoinAtlas rooms={[...tables, ...invites]} join={(id) => send("join", id)} />
+            )}
             {tables.some((t) => t.game === g) ? (
               tables.filter((t) => t.game === g).map((t) => listing(t))
             ) : (

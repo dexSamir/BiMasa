@@ -104,3 +104,77 @@ export function JoinInvite({
     </section>
   );
 }
+
+export const roomCode = (id: string) => id.split("-")[0].toUpperCase();
+export function JoinAtlas({
+  rooms,
+  join,
+}: {
+  rooms: { id: string; game: number }[];
+  join: (id: string) => void;
+}) {
+  const [code, setCode] = useState("");
+  const [failed, setFailed] = useState(false);
+  return (
+    <form
+      className="atlasJoin"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const matches = new Set(
+          rooms
+            .filter(
+              (r) =>
+                r.game === 4 && roomCode(r.id) === code.trim().toUpperCase(),
+            )
+            .map((r) => r.id),
+        );
+        if (matches.size === 1) join([...matches][0]);
+        else setFailed(true);
+      }}
+    >
+      <label>
+        Oda kodu
+        <input
+          required
+          maxLength={8}
+          value={code}
+          autoComplete="off"
+          onChange={(e) => {
+            setCode(e.target.value);
+            setFailed(false);
+          }}
+        />
+      </label>
+      <button type="submit">Kodla katıl</button>
+      {failed && (
+        <small role="alert">
+          Masa bulunamadı veya dolu. Özel masalar için davet bağlantısını
+          kullan.
+        </small>
+      )}
+    </form>
+  );
+}
+export function RoomCode({ id }: { id: string }) {
+  const code = roomCode(id);
+  const [status, set] = useState("");
+  return (
+    <section className="panel atlasCode">
+      <strong>Oda kodu</strong>
+      <button
+        title="Oda kodunu kopyala"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(code);
+            set("Kod kopyalandı");
+          } catch {
+            set("Kodu seçip kopyala");
+          }
+        }}
+      >
+        {code} <Copy size={16} />
+      </button>
+      <small role="status">{status}</small>
+    </section>
+  );
+}

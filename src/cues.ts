@@ -1,3 +1,4 @@
+import { atlasCues } from "./atlas/sounds";
 import { games, type View } from "./model";
 // Only transitions in accepted snapshots produce network sounds.
 export function cues(prev: View | undefined, next: View): string[] {
@@ -61,6 +62,7 @@ export function cues(prev: View | undefined, next: View): string[] {
             : "loss",
     ];
   if (r.game === 4) {
+    if (a.atlas && b.atlas) out.push(...atlasCues(a.atlas, b.atlas, i));
     if (b.turn === i && a.turn !== i) out.push("ready");
     return out;
   }

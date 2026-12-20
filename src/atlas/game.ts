@@ -2,46 +2,47 @@ import { z } from "zod";
 import type { Config } from "../modes";
 import {
   type AtlasView,
+  paired,
+  type PendingTrade,
+  worth,
+  type AtlasCue,
   type Deal,
   route,
   boardFor,
   money as dollars,
-  groups,
+  groupsFor,
+  coastal,
   minimum,
   buildPrice,
   rent,
   loan,
   release,
   canBuild,
+  canOffer,
   canSell,
   tradable,
   flights,
   members,
 } from "./map";
 const money = z.int().min(0).max(1000000),
-  index = z.int().min(0).lt(route.length),
-  list = z.array(index).max(route.length);
+  index = z.int().min(0).lt(Math.max(route.length, coastal.length)),
+  list = z.array(index).max(Math.max(route.length, coastal.length));
 const action = z.union([
   z.object({
-    type: z.enum([
-      "roll",
-      "buy",
-      "skip",
-      "end",
-      "release",
-      "pass",
-      "accept",
-      "reject",
-      "bankrupt",
-    ]),
+    type: z.enum(["roll", "buy", "skip", "end", "release", "pass", "bankrupt"]),
   }),
   z.object({
     type: z.enum(["build", "sell", "mortgage", "redeem", "fly"]),
     k: index,
   }),
+  z.object({
+    type: z.enum(["accept", "reject", "withdraw"]),
+    id: z.int().positive(),
+  }),
   z.object({ type: z.literal("bid"), amount: money }),
   z.object({
     type: z.literal("offer"),
+    counter: z.int().positive().optional(),
     deal: z.object({
       to: z.int().min(0).max(7),
       give: list,
@@ -57,6 +58,32 @@ export class Atlas {
   v: AtlasView;
   winners: number[] = [];
   private due = 0;
+  private started = Date.now();
+  private stats: NonNullable<AtlasView["results"]> = {
+    elapsed: 0,
+    turns: 0,
+    trades: 0,
+    doubles: 0,
+    messages: 0,
+    visits: [],
+    arrests: [],
+    history: [],
+  };
+  message() {
+    if (this.v.phase !== "end") this.stats.messages++;
+  }
+  private sample() {
+    const history = this.stats.history;
+    const point = {
+      turn: this.v.rollId,
+      values: this.v.players.map((_, i) => worth(this.v, i)),
+    };
+    if (history.at(-1)?.turn === point.turn && history.length > 1)
+      history.pop();
+    history.push(point);
+    if (history.length > 512)
+      this.stats.history = history.filter((_, i) => i % 2 === 0);
+  }
   constructor(
     private config: Config,
     private rng: (n: number) => number,
@@ -76,7 +103,7 @@ export class Atlas {
         passes: 0,
         stamps: [],
       })),
-      lots: route.map(empty),
+      lots: (config.board === "coast" ? coastal : route).map(empty),
       turn: order[0],
       actor: order[0],
       round: 1,
@@ -85,30 +112,44 @@ export class Atlas {
       pot: 0,
       phase: "roll",
       dice: [1, 1],
+      path: [],
       rollId: 0,
       roller: -1,
       doubles: 0,
       bonus: false,
       log: [],
-      traded: false,
+      trades: [],
+      offeredBy: [],
+      changes: [],
       flew: false,
       creditor: -1,
     };
+    this.stats.visits = this.v.lots.map(() => 0);
+    this.stats.arrests = this.v.players.map(() => 0);
+    this.sample();
   }
-  view(i: number) {
-    const v = this.v;
-    return structuredClone({
-      ...v,
-      offer: i === v.turn || i === v.actor ? v.offer : undefined,
-    });
+  view(_seat: number) {
+    return structuredClone(this.v);
   }
-  private note(text: string, seat = this.v.turn, deal?: Deal) {
+  private tradeId = 0;
+  private note(
+    text: string,
+    cue: AtlasCue,
+    seat = this.v.turn,
+    details: Partial<
+      Pick<
+        AtlasView["log"][number],
+        "withdrawn" | "from" | "deal" | "balances" | "lot" | "recipient"
+      >
+    > = {},
+  ) {
     this.v.log.unshift({
+      id: (this.v.log[0]?.id ?? 0) + 1,
+      cue,
       seat,
       text,
       at: Date.now(),
-      deal,
-      from: deal ? this.v.turn : undefined,
+      ...details,
     });
     this.v.log.length = Math.min(this.v.log.length, 160);
   }
@@ -119,8 +160,10 @@ export class Atlas {
       v.phase = "roll";
       return;
     }
+    this.stats.turns++;
     v.doubles = 0;
-    v.bonus = v.traded = v.flew = false;
+    v.offeredBy = [];
+    v.bonus = v.flew = false;
     const alive = v.players.flatMap((p, i) => (p.out ? [] : [i]));
     if (alive.length === 1) {
       this.winners = alive;
@@ -139,14 +182,33 @@ export class Atlas {
   private bank(amount: number) {
     if (this.config.vacation) this.v.pot += amount;
   }
+  private cardDebt = false;
+  private pending: AtlasView["changes"] = [];
+  private credit(seat: number, amount: number) {
+    if (!amount) return;
+    this.v.players[seat].cash += amount;
+    this.pending.push({ seat, amount });
+  }
+  private payRent(amount: number) {
+    const v = this.v,
+      lot = v.players[v.turn].at;
+    this.credit(v.creditor, amount);
+    this.note(
+      boardFor(v)[lot].name + " kirası · " + dollars(amount) + " ödedi",
+      "rent",
+      v.turn,
+      { lot, recipient: v.creditor },
+    );
+  }
   private settle() {
     const v = this.v;
     if (v.players[v.turn].cash < 0) {
       v.phase = "debt";
       return;
     }
-    if (v.creditor >= 0) v.players[v.creditor].cash += this.due;
-    else this.bank(this.due);
+    if (v.creditor >= 0) this.payRent(this.due);
+    else if (this.cardDebt) this.bank(this.due);
+    this.cardDebt = false;
     this.due = 0;
     v.creditor = -1;
     v.phase = "manage";
@@ -154,32 +216,49 @@ export class Atlas {
   private customs() {
     const v = this.v,
       p = v.players[v.turn];
-    p.at = 8;
+    p.at = boardFor(v).findIndex((s) => s.kind === "customs");
+    v.path.push(p.at);
+    this.stats.arrests[v.turn]++;
     p.held = 2;
     v.bonus = false;
-    this.note("Hapse girdi");
+    this.note("Hapse girdi", "jail");
     v.phase = "manage";
+  }
+  private reward(label: string, amount: number) {
+    if (this.v.rules.vacation) this.bank(amount);
+    else this.credit(this.v.turn, amount);
+    this.note(
+      label +
+        (this.v.rules.vacation ? " · Tatil kasası +" : " · +") +
+        dollars(amount),
+      "gift",
+    );
   }
   private move(n: number): void {
     const v = this.v,
       p = v.players[v.turn];
-    if (p.at + n >= route.length) {
-      p.cash += 210;
-      this.note("Başlangıç · +$210");
+    const board = boardFor(v);
+    if (p.at + n >= board.length) {
+      const reward =
+        v.path.length === 1 && p.at + n === board.length ? 300 : 200;
+      this.credit(v.turn, reward);
+      this.note("Başlangıç · +" + dollars(reward), "lap");
     }
-    p.at = (p.at + n) % route.length;
+    p.at = (p.at + n) % board.length;
+    v.path.push(p.at);
     const k = p.at,
       s = boardFor(v)[k],
       l = v.lots[k];
     if (s.kind === "land" && !p.stamps.includes(s.group)) {
       p.stamps.push(s.group);
-      if (p.stamps.length === groups.length) {
-        p.cash += 360;
+      if (p.stamps.length === groupsFor(v).length) {
+        this.credit(v.turn, 360);
         p.stamps = [];
-        this.note("Pasaport tamamlandı · +$360");
+        this.note("Pasaport tamamlandı · +$360", "passport");
       }
     }
     if (s.price) {
+      this.stats.visits[k]++;
       if (l.owner < 0) {
         v.phase = "buy";
         return;
@@ -187,21 +266,46 @@ export class Atlas {
       if (l.owner !== v.turn && rent(v, k) > 0) {
         v.creditor = l.owner;
         this.due = rent(v, k);
-        p.cash -= this.due;
-        this.note(s.name + " kirası · −$" + this.due);
-      } else this.note(s.name + " · kira yok");
+        this.credit(v.turn, -this.due);
+        if (p.cash < 0)
+          this.note(s.name + " kira borcu · $" + this.due, "rent", v.turn, {
+            lot: k,
+            recipient: l.owner,
+          });
+      } else this.note(s.name + " · kira yok", "land");
     } else if (s.kind === "inspection") return this.customs();
-    else if (s.kind === "post") {
-      const card = (this.rng(6) + (this.config.board === "coast" ? 2 : 0)) % 6;
+    else if (s.kind === "tax") {
+      this.due = s.tax === "income" ? Math.round(p.cash * 0.1) : 75;
+      this.credit(v.turn, -this.due);
+      this.note(s.name + " · −" + dollars(this.due), "fine");
+    } else if (s.kind === "treasure") {
+      const gift = [50, 100, 150][this.rng(3)];
+      this.reward("Hazine", gift);
+    } else if (s.kind === "post") {
+      const card = this.rng(9);
+      if (card >= 6) {
+        const cities = board.filter((x) => x.kind === "land");
+        const destination =
+          card === 7
+            ? board.find((x) => x.kind === "rest")!
+            : card === 6
+              ? (cities.find((x) => x.name === "Londra") ??
+                cities[cities.length - 1])
+              : cities[this.rng(cities.length)];
+        this.note("Sürpriz · " + destination.name, "surprise");
+        return this.move(
+          (board.indexOf(destination) - k + board.length) % board.length,
+        );
+      }
       if (card === 0) {
-        this.note("Sürpriz · Başlangıca uç");
-        return this.move(route.length - k);
+        this.note("Sürpriz · Başlangıca uç", "surprise");
+        return this.move(board.length - k);
       }
       if (card === 1) {
         p.passes++;
-        this.note("Sürpriz · Hapisten çıkış kartı");
+        this.note("Sürpriz · Hapisten çıkış kartı", "surprise");
       } else if (card === 2) {
-        this.note("Sürpriz · Hapse git");
+        this.note("Sürpriz · Hapse git", "surprise");
         return this.customs();
       } else {
         const [text, amount] = (
@@ -211,15 +315,23 @@ export class Atlas {
             ["Bakım cezası", -125],
           ] as const
         )[card - 3];
-        p.cash += amount;
-        if (amount < 0) this.due = -amount;
-        this.note("Sürpriz · " + text + " " + dollars(amount));
+        if (amount > 0) this.reward("Sürpriz · " + text, amount);
+        else {
+          this.credit(v.turn, amount);
+          this.due = -amount;
+          this.cardDebt = true;
+          this.note("Sürpriz · " + text + " " + dollars(amount), "fine");
+        }
       }
     } else if (s.kind === "rest") {
-      p.cash += v.pot;
-      this.note("Tatil" + (v.rules.vacation ? " · +" + dollars(v.pot) : ""));
+      this.credit(v.turn, v.pot);
+      this.note(
+        "Tatil" + (v.rules.vacation ? " · +" + dollars(v.pot) : ""),
+        "vacation",
+      );
       v.pot = 0;
-    } else if (s.kind === "customs") this.note("Hapishaneyi ziyaret etti");
+    } else if (s.kind === "customs")
+      this.note("Hapishaneyi ziyaret etti", "land");
     this.settle();
   }
   private roll() {
@@ -228,17 +340,19 @@ export class Atlas {
       a = 1 + this.rng(6),
       b = 1 + this.rng(6);
     v.dice = [a, b];
+    v.path = [p.at];
+    if (a === b) this.stats.doubles++;
     v.rollId++;
     v.roller = v.turn;
-    this.note(a + " + " + b + " attı");
+    this.note(a + " + " + b + " attı", "roll");
     if (p.held) {
       if (a === b) p.held = 0;
       else if (--p.held) {
         v.phase = "manage";
-        this.note("Hapiste kaldı");
+        this.note("Hapiste kaldı", "jail");
         return;
       }
-      this.note("Hapisten çıktı");
+      this.note("Hapisten çıktı", "freedom");
     } else if (a === b && this.config.bonusRolls) {
       if (++v.doubles === 3) return this.customs();
       v.bonus = true;
@@ -258,55 +372,108 @@ export class Atlas {
     }
     if (a.leader >= 0) {
       v.lots[a.lot].owner = a.leader;
-      v.players[a.leader].cash -= a.price;
-      this.bank(a.price);
-      this.note(boardFor(v)[a.lot].name + " · ihale −$" + a.price, a.leader);
+      this.credit(a.leader, -a.price);
+      this.note(
+        boardFor(v)[a.lot].name + " · ihale −$" + a.price,
+        "purchase",
+        a.leader,
+        { lot: a.lot },
+      );
     }
     v.actor = v.turn;
     v.phase = "manage";
     delete v.auction;
   }
-  private validDeal(d: Deal) {
+  private validDeal(d: Deal, from: number) {
     const v = this.v;
     return (
-      d.to !== v.turn &&
+      d.to !== from &&
       v.players[d.to] &&
       !v.players[d.to].out &&
-      d.pay <= v.players[v.turn].cash &&
+      d.pay <= v.players[from].cash &&
       d.ask <= v.players[d.to].cash &&
       !(d.ask && d.pay) &&
       d.take.length + d.give.length > 0 &&
       new Set([...d.give, ...d.take]).size === d.give.length + d.take.length &&
-      d.give.every((k) => tradable(v, v.turn, k)) &&
+      d.give.every((k) => tradable(v, from, k)) &&
       d.take.every((k) => tradable(v, d.to, k))
     );
   }
   act(i: number, input: unknown): boolean {
     const v = this.v;
-    if (i !== v.actor || v.phase === "end") return false;
+    this.pending = [];
+    const previousRoll = v.rollId;
+    if (!this.apply(i, input)) return false;
+    if (v.rollId === previousRoll) v.path = [];
+    v.trades = v.trades.filter(
+      ({ from, deal }) =>
+        v.phase !== "end" && !v.players[from].out && this.validDeal(deal, from),
+    );
+    v.changes = this.pending;
+    this.sample();
+    if (v.phase === "end") {
+      this.stats.elapsed = Date.now() - this.started;
+      v.results = this.stats;
+    }
+    return true;
+  }
+  private apply(i: number, input: unknown) {
+    const v = this.v;
+    if (!v.players[i] || v.players[i].out || v.phase === "end") return false;
     const a = action.safeParse(input).data;
     if (!a) return false;
-    const p = v.players[i];
-    if (v.phase === "trade") {
-      if (a.type !== "reject" && a.type !== "accept") return false;
-      const d = v.offer!;
-      if (a.type === "accept") {
-        if (!this.validDeal(d)) return false;
-        p.cash += d.pay - d.ask;
-        v.players[v.turn].cash += d.ask - d.pay;
-        d.take.forEach((k) => (v.lots[k].owner = v.turn));
-        d.give.forEach((k) => (v.lots[k].owner = i));
+    if (a.type === "offer") {
+      if (!this.validDeal(a.deal, i)) return false;
+      if (a.counter !== undefined) {
+        const previous = v.trades.find((t) => t.id === a.counter);
+        if (!previous || previous.deal.to !== i || previous.from !== a.deal.to)
+          return false;
+        v.trades = v.trades.filter((t) => t !== previous);
+      } else {
+        if (!canOffer(v, i) || paired(v, i, a.deal.to)) return false;
+        v.offeredBy.push(i);
       }
-      this.note(
-        a.type === "accept" ? "Takası kabul etti" : "Takası reddetti",
-        i,
-        a.type === "accept" ? d : undefined,
-      );
-      delete v.offer;
-      v.actor = v.turn;
-      v.phase = "manage";
+      v.trades.unshift({
+        id: ++this.tradeId,
+        from: i,
+        deal: a.deal,
+        balances: [v.players[i].cash, v.players[a.deal.to].cash],
+      });
       return true;
     }
+    if (a.type === "accept" || a.type === "reject" || a.type === "withdraw") {
+      const t = v.trades.find((t) => t.id === a.id);
+      if (!t || (a.type === "withdraw" ? t.from : t.deal.to) !== i)
+        return false;
+      const { from, deal: d, balances } = t;
+      if (a.type === "accept") {
+        if (
+          !this.validDeal(d, from) ||
+          v.phase === "auction" ||
+          v.phase === "debt"
+        )
+          return false;
+        this.stats.trades++;
+        this.credit(i, d.pay - d.ask);
+        this.credit(from, d.ask - d.pay);
+        d.take.forEach((k) => (v.lots[k].owner = from));
+        d.give.forEach((k) => (v.lots[k].owner = i));
+      }
+      v.trades = v.trades.filter((x) => x !== t);
+      this.note(
+        a.type === "accept"
+          ? "Takası kabul etti"
+          : a.type === "withdraw"
+            ? "Teklifi geri çekti"
+            : "Takası reddetti",
+        a.type === "accept" ? "accept" : "reject",
+        i,
+        { deal: d, from, balances, withdrawn: a.type === "withdraw" },
+      );
+      return true;
+    }
+    if (i !== v.actor) return false;
+    const p = v.players[i];
     if (v.phase === "auction") {
       const q = v.auction!;
       if (a.type === "pass") q.active = q.active.filter((j) => j !== i);
@@ -317,7 +484,7 @@ export class Atlas {
       ) {
         q.leader = i;
         q.price = a.amount;
-        this.note("Teklif · " + dollars(q.price), i);
+        this.note("Teklif · " + dollars(q.price), "bid", i);
       } else return false;
       this.auction();
       return true;
@@ -325,10 +492,11 @@ export class Atlas {
     if (v.phase === "buy" && a.type !== "mortgage" && a.type !== "sell") {
       const s = boardFor(v)[p.at];
       if (a.type === "buy" && p.cash >= s.price) {
-        p.cash -= s.price;
-        this.bank(s.price);
+        this.credit(v.turn, -s.price);
         v.lots[p.at].owner = i;
-        this.note(s.name + " satın aldı · −$" + s.price);
+        this.note(s.name + " satın aldı · −$" + s.price, "purchase", i, {
+          lot: p.at,
+        });
         v.phase = "manage";
       } else if (a.type === "skip") {
         v.phase = "manage";
@@ -345,8 +513,13 @@ export class Atlas {
       } else return false;
       return true;
     }
-    if (a.type === "roll" && v.phase === "roll") this.roll();
-    else if (
+    if (
+      a.type === "roll" &&
+      (v.phase === "roll" || (v.phase === "manage" && v.bonus))
+    ) {
+      v.bonus = false;
+      this.roll();
+    } else if (
       a.type === "release" &&
       v.phase === "roll" &&
       p.held &&
@@ -354,51 +527,39 @@ export class Atlas {
     ) {
       if (p.passes) p.passes--;
       else {
-        p.cash -= 60;
-        this.bank(60);
+        this.credit(v.turn, -60);
       }
       p.held = 0;
-      this.note("Hapisten çıktı");
+      this.note("Hapisten çıktı", "freedom");
     } else if (a.type === "end" && v.phase === "manage") this.next();
     else if (
       a.type === "bankrupt" &&
       ["roll", "manage", "debt"].includes(v.phase)
     ) {
-      if (v.creditor >= 0)
-        v.players[v.creditor].cash += Math.max(0, this.due + p.cash);
-      else if (v.phase === "debt") this.bank(Math.max(0, this.due + p.cash));
+      if (v.creditor >= 0) this.payRent(Math.max(0, this.due + p.cash));
+      else if (this.cardDebt) this.bank(Math.max(0, this.due + p.cash));
       v.lots.forEach((l, k) => {
         if (l.owner === i) v.lots[k] = empty();
       });
+      this.cardDebt = false;
       p.out = true;
       p.cash = 0;
       v.creditor = -1;
       this.due = 0;
-      this.note(v.phase === "debt" ? "İflas etti" : "Oyundan çekildi");
+      this.note(v.phase === "debt" ? "İflas etti" : "Oyundan çekildi", "exit");
       this.next();
-    } else if (
-      a.type === "offer" &&
-      v.phase === "manage" &&
-      !v.traded &&
-      this.validDeal(a.deal)
-    ) {
-      v.offer = a.deal;
-      v.actor = a.deal.to;
-      v.phase = "trade";
-      v.traded = true;
     } else if ("k" in a) {
       const k = a.k,
-        l = v.lots[k],
-        cost = buildPrice(v, k);
-      if (l.owner !== i) return false;
+        l = v.lots[k];
+      if (l?.owner !== i) return false;
+      const cost = buildPrice(v, k);
       let label: string;
       if (a.type === "build" && canBuild(v, k) && p.cash >= cost) {
-        p.cash -= cost;
-        this.bank(cost);
+        this.credit(v.turn, -cost);
         l.level++;
-        label = l.level === 4 ? "otel" : "ev";
+        label = l.level === 5 ? "otel" : "ev";
       } else if (a.type === "sell" && canSell(v, k)) {
-        p.cash += cost / 2;
+        this.credit(v.turn, cost / 2);
         l.level--;
         label = "bina satıldı";
       } else if (
@@ -406,27 +567,56 @@ export class Atlas {
         v.rules.mortgage &&
         tradable(v, i, k)
       ) {
-        p.cash += loan(v, k);
+        this.credit(v.turn, loan(v, k));
         l.pledged = true;
         label = "ipotek +" + dollars(loan(v, k));
       } else if (a.type === "redeem" && l.pledged && p.cash >= release(v, k)) {
-        p.cash -= release(v, k);
-        this.bank(release(v, k));
+        this.credit(v.turn, -release(v, k));
         l.pledged = false;
         label = "ipotek kaldırıldı −" + dollars(release(v, k));
       } else if (a.type === "fly" && flights(v).includes(k)) {
+        this.stats.visits[k]++;
         p.at = k;
         v.flew = true;
         label = "uçuş";
       } else return false;
-      this.note(boardFor(v)[k].name + " · " + label);
+      this.note(boardFor(v)[k].name + " · " + label, a.type, i, { lot: k });
       if (v.phase === "debt") this.settle();
     } else return false;
     return true;
   }
+  botReply({ deal: d, id }: PendingTrade): AtlasAction {
+    const v = this.v,
+      p = v.players[d.to];
+    const value = (ks: number[], owner: number) =>
+      ks.reduce(
+        (n, k) =>
+          n +
+          boardFor(v)[k].price *
+            (members(v, k).every(
+              (j) => v.lots[j].owner === owner || ks.includes(j),
+            )
+              ? 1.6
+              : 1),
+        0,
+      );
+    return {
+      id,
+      type:
+        d.pay + value(d.give, d.to) >= d.ask + value(d.take, d.to) &&
+        p.cash - d.ask >= 60
+          ? "accept"
+          : "reject",
+    };
+  }
+
   bot(expired = false): AtlasAction {
     const v = this.v,
       p = v.players[v.actor];
+    if (!expired && v.phase !== "auction" && v.phase !== "debt") {
+      const incoming = v.trades.find((t) => t.deal.to === v.actor);
+      if (incoming) return this.botReply(incoming);
+    }
     switch (v.phase) {
       case "roll":
         return { type: "roll" };
@@ -446,29 +636,6 @@ export class Atlas {
           ? { type: "bid", amount }
           : { type: "pass" };
       }
-      case "trade": {
-        const d = v.offer!,
-          value = (ks: number[], owner: number) =>
-            ks.reduce(
-              (n, k) =>
-                n +
-                boardFor(v)[k].price *
-                  (members(v, k).every(
-                    (j) => v.lots[j].owner === owner || ks.includes(j),
-                  )
-                    ? 1.6
-                    : 1),
-              0,
-            );
-        return {
-          type:
-            !expired &&
-            d.pay + value(d.give, v.actor) >= d.ask + value(d.take, v.actor) &&
-            p.cash - d.ask >= 60
-              ? "accept"
-              : "reject",
-        };
-      }
       case "debt": {
         const k = boardFor(v).findIndex((_, j) => canSell(v, j)),
           t = boardFor(v).findIndex((_, j) => tradable(v, v.turn, j));
@@ -479,6 +646,7 @@ export class Atlas {
             : { type: "bankrupt" };
       }
       default: {
+        if (v.bonus) return { type: "roll" };
         if (!expired) {
           const k = boardFor(v).findIndex(
             (_, j) => canBuild(v, j) && p.cash >= buildPrice(v, j) + 220,
@@ -490,16 +658,17 @@ export class Atlas {
           );
           if (t >= 0) return { type: "redeem", k: t };
           // Try to complete a region. Keep a reserve for rent and construction.
-          if (!v.traded && v.round % 3 === 0) {
+          if (canOffer(v, v.turn) && v.round % 3 === 0) {
             const target = v.lots.findIndex(
               (l, j) =>
                 boardFor(v)[j].kind === "land" &&
                 l.owner >= 0 &&
                 l.owner !== v.turn &&
+                !paired(v, v.turn, l.owner) &&
                 tradable(v, l.owner, j) &&
                 members(v, j).filter(
                   (n) => v.lots[n].owner === v.turn && !v.lots[n].pledged,
-                ).length === 2 &&
+                ).length >= (v.round > 12 ? 1 : members(v, j).length - 1) &&
                 p.cash >= Math.ceil(boardFor(v)[j].price * 1.25) + 250,
             );
             if (target >= 0)

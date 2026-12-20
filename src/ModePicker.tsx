@@ -1,3 +1,11 @@
+import {
+  Globe2,
+  Map,
+  Check,
+  SlidersHorizontal,
+  RotateCcw,
+  ChevronDown,
+} from "lucide-react";
 import { modes, defaults, specFor, lengthLabel, type Config } from "./modes";
 export function ModePicker({
   game,
@@ -11,10 +19,78 @@ export function ModePicker({
   onChange: (c: Config) => void;
 }) {
   const spec = specFor(value);
-  if (game === 4)
+  if (game === 4) {
+    const switches = [
+      ["linkOnly", "Özel oda", "Yalnızca oda bağlantısıyla giriş"],
+      ["allowBots", "Botlara izin ver", "Boş yerleri botlarla doldurabilirsin"],
+      [
+        "doubleRent",
+        "Tam sette çift kira",
+        "Ülke tamamlanınca binasız şehirlerin kirası ikiye katlanır",
+      ],
+      [
+        "vacation",
+        "Tatil kasası",
+        "Sürpriz ve hazine kartlarının ödül ve cezaları kasaya gider",
+      ],
+      ["auctions", "Açık artırma", "Alınmayan mülk ihaleye çıkar"],
+      ["prisonRent", "Hapiste kira al", "Hapisteki oyuncuya kira ödenir"],
+      ["mortgage", "İpotek", "Değerin yarısını al, kirayı durdur"],
+      ["evenBuild", "Dengeli inşaat", "Binaları eşit kur ve sat"],
+      ["bonusRolls", "Çift zar bonusu", "Çift atınca yeniden oyna"],
+      [
+        "risingRent",
+        "Artan kira",
+        "12. turdan sonra her tur baz kiranın %18’i eklenir. En fazla $2000.",
+      ],
+      ["shuffle", "Rastgele sıra", "Başlangıçta oyuncuları karıştır"],
+    ] as const;
+    const rules = switches.slice(2);
+    const toggle = ([key, title, desc]: (typeof switches)[number]) => (
+      <label className="atlasToggle" key={key}>
+        <span>
+          {title}
+          <small>{desc}</small>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={!!value[key]}
+          onChange={(e) => onChange({ ...value, [key]: e.target.checked })}
+        />
+      </label>
+    );
     return (
       <div className="atlasSetup">
-        <h2>Oyun ayarları</h2>
+        <div className="atlasSetupHead">
+          <h2>Oyun ayarları</h2>
+          <button type="button" onClick={() => onChange(defaults(4))}>
+            <RotateCcw />
+            Sıfırla
+          </button>
+        </div>
+        <div className="atlasBoards" role="group" aria-label="Harita">
+          {(
+            [
+              ["classic", "Klasik", Map, 40, 8, 22],
+              ["coast", "Büyük Dünya", Globe2, 56, 12, 40],
+            ] as const
+          ).map(([key, name, Icon, size, countries, cities]) => (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={value.board === key}
+              onClick={() => onChange({ ...value, board: key })}
+            >
+              <Icon />
+              <b>{name}</b>
+              <small>
+                {size} kare · {countries} ülke · {cities} şehir
+              </small>
+              {value.board === key && <Check />}
+            </button>
+          ))}
+        </div>
         <div className="atlasOptions">
           <label>
             Oyuncu sayısı
@@ -41,18 +117,6 @@ export function ModePicker({
             </select>
           </label>
           <label>
-            Harita
-            <select
-              value={value.board}
-              onChange={(e) =>
-                onChange({ ...value, board: e.target.value as Config["board"] })
-              }
-            >
-              <option value="classic">Klasik</option>
-              <option value="coast">Sahil</option>
-            </select>
-          </label>
-          <label>
             Tempo
             <select
               value={value.pace}
@@ -60,71 +124,26 @@ export function ModePicker({
                 onChange({ ...value, pace: e.target.value as Config["pace"] })
               }
             >
-              <option value="quick">Hızlı</option>
-              <option value="normal">Normal</option>
-              <option value="relaxed">Rahat</option>
+              <option value="quick">Hızlı · 25 sn</option>
+              <option value="normal">Normal · 45 sn</option>
+              <option value="relaxed">Rahat · 75 sn</option>
             </select>
           </label>
         </div>
-        <small>
-          {value.board === "coast"
-            ? "Bakü · Barselona · Sidney · Miami · İzmir · Osaka"
-            : "Rio · İstanbul · Roma · Pekin · Paris · Londra"}
-        </small>
-        {(
-          [
-            ["linkOnly", "Özel oda", "Yalnızca oda bağlantısıyla giriş"],
-            [
-              "allowBots",
-              "Botlara izin ver",
-              "Boş yerleri botlarla doldurabilirsin",
-            ],
-            [
-              "doubleRent",
-              "Tam sette çift kira",
-              "Aynı ülkedeki tüm şehirler için",
-            ],
-            [
-              "vacation",
-              "Tatil kasası",
-              "Banka ödemeleri tatile gelene verilir",
-            ],
-            ["auctions", "Açık artırma", "Alınmayan mülk ihaleye çıkar"],
-            ["prisonRent", "Hapiste kira al", "Hapisteki oyuncuya kira ödenir"],
-            ["mortgage", "İpotek", "Değerin yarısını al, kirayı durdur"],
-            ["evenBuild", "Dengeli inşaat", "Binaları eşit kur ve sat"],
-            ["bonusRolls", "Çift zar bonusu", "Çift atınca yeniden oyna"],
-            [
-              "risingRent",
-              "Artan kira",
-              "12. turdan sonra her tur baz kiranın %18’i eklenir",
-            ],
-            ["shuffle", "Rastgele sıra", "Başlangıçta oyuncuları karıştır"],
-          ] as const
-        ).map(([key, title, desc], idx) =>
-          max <= 6 && idx < 2 ? null : (
-            <div key={key}>
-              {idx === 2 && <h2>Oyun kuralları</h2>}
-              <label className="atlasToggle">
-                <span>
-                  {title}
-                  <small>{desc}</small>
-                </span>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={!!value[key]}
-                  onChange={(e) =>
-                    onChange({ ...value, [key]: e.target.checked })
-                  }
-                />
-              </label>
-            </div>
-          ),
-        )}
-        <p>{spec.scoring}</p>
+
+        {max > 6 && switches.slice(0, 2).map(toggle)}
+        <details>
+          <summary>
+            <SlidersHorizontal />
+            Oyun kuralları
+            <small>{rules.filter(([key]) => value[key]).length} açık</small>
+            <ChevronDown />
+          </summary>
+          {rules.map(toggle)}
+        </details>
       </div>
     );
+  }
   return (
     <div className="stack">
       <div className="flex">

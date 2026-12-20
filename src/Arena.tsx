@@ -1,4 +1,4 @@
-import { ShareInvite } from "./Invite";
+import { RoomCode, ShareInvite } from "./Invite";
 import { PlayerFace } from "./Player";
 import Chat from "./Chat";
 import { lazy, Suspense, useRef, type ReactNode } from "react";
@@ -237,7 +237,7 @@ export default function Arena({
                     {r.notice ||
                       players.length + " / " + a.count + " oyuncu masada"}
                   </p>
-                  {r.inviteToken && (
+                  {g !== 4 && r.inviteToken && (
                     <ShareInvite
                       game={a.name}
                       id={r.id}
@@ -359,6 +359,14 @@ export default function Arena({
           )}
         </section>
         <div>
+          {g === 4 && (
+            <>
+              <RoomCode id={r.id} />
+              {r.inviteToken && (
+                <ShareInvite game={a.name} id={r.id} token={r.inviteToken} />
+              )}
+            </>
+          )}
           {waiting && (
             <section className="panel">
               <h2>
@@ -374,7 +382,7 @@ export default function Arena({
                       "Serileri renk, takımları sayı ile sırala.",
                       "Rol kartını yalnız sen görebilirsin.",
                       "Çizimlerini parça parça oluştur.",
-                      "Altı ülkeyi gez, pasaportunu tamamla ve $360 al.",
+                      "Tüm ülkeleri gez, pasaportunu tamamla ve $360 al.",
                     ][g]
                   }
                 </p>

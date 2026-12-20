@@ -1,4 +1,5 @@
 import { summary } from "./src/metrics";
+import {journey} from "./src/atlas/journey";
 import { cleanText, limit, emoji, type Payload } from "./src/messages";
 import { createServer } from "node:http";
 import { topics, puzzleIndex, type Living } from "./src/living";
@@ -53,7 +54,7 @@ const app = createServer(async (req, res) => {
   const path = req.url === "/" ? "/index.html" : req.url || "";
   if (
     req.headers.host !== host ||
-    !/^\/(theme\.js|favicon\.svg|index\.html|assets\/[\w.-]+)$/.test(path)
+    !/^\/(theme\.js|favicon\.svg|index\.html|assets\/[\w.-]+|atlas\/[a-z]{2}\.png)$/.test(path)
   ) {
     res.writeHead(404).end();
     return;
@@ -63,6 +64,9 @@ const app = createServer(async (req, res) => {
   }
   const types: Record<string, string> = {
     ".js": "text/javascript",
+    ".webp": "image/webp",
+    ".mp3": "audio/mpeg",
+    ".png": "image/png",
     ".svg": "image/svg+xml",
     ".css": "text/css",
     ".html": "text/html",
@@ -796,6 +800,8 @@ function update(r: Room, m: Match) {
     for (const i of present(table)) if (!r.players.includes(i)) sync(user(i));
 }
 function botDelay(r: Room) {
+  const v=matches.get(r)?.atlas?.v;
+  if(v?.path.length)return journey(v).duration+550;
   return r.game === 0 ? 1600 : 1000;
 }
 function scheduleTick(r: Room, m: Match) {
@@ -813,6 +819,12 @@ function tick(r: Room, m: Match) {
     const wait = b.deadline - b.duration + botDelay(r) - Date.now();
     if (wait > 0) {
       setTimeout(() => tick(r, m), wait).unref();
+      return;
+    }
+    const pending=m.atlas?.v.trades.find(t=>robot(r.players[t.deal.to]));
+    if(pending&&m.atlas&&!["auction","debt"].includes(m.atlas.v.phase)){
+      if(m.act(pending.deal.to,{kind:"atlas",step:b.step,revision:b.revision,atlas:m.atlas.botReply(pending)}))update(r,m);
+      scheduleTick(r,m);
       return;
     }
     const seat =
@@ -968,7 +980,10 @@ io.on("connection", (socket) => {
       if (peer)
         for (const u of [peer, p])
           u.data.mail = [m, ...u.data.mail].slice(0, 80);
-      else r!.messages = [...history, m].slice(-80);
+      else {
+        r!.messages = [...history, m].slice(-80);
+        if(p.room)matches.get(p.room)?.atlas?.message();
+      }
     }
     if (peer) {
       sync(peer);
