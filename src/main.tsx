@@ -1,3 +1,4 @@
+import { SocialPanel, Followers, canChat } from "./SocialPanel";
 import { JoinInvite, JoinAtlas, roomCode } from "./Invite";
 import { ProfileEditor } from "./ProfileEditor";
 import { body as messageBody } from "./messages";
@@ -110,6 +111,7 @@ function App() {
     [page, show] = useState(0),
     [g, select] = useState(0),
     [config, configure] = useState(defaults(0)),
+    [dm, openChat] = useState(""),
     [target, who] = useState(""),
     [term, query] = useState(""),
     [favorites, save] = useState<number[]>(() => {
@@ -200,7 +202,7 @@ function App() {
     );
   const v = view,
     { me, people, friends, requests, tables, invites, history } = v;
-  const mail = v.mail.filter((m) => m.from !== me.id);
+  const mail = v.mail.filter((m) => m.from !== me.id && canChat(v,m.from));
   const person = (id: string) => people.find((p) => p.id === id);
   const pals = people.filter((p) => friends.includes(p.id)),
     online = pals.filter((p) => p.online);
@@ -249,7 +251,7 @@ function App() {
   }
   function relation(p: Person) {
     const id = p.id;
-    return friends.includes(id) ? (
+    return canChat(v,id) && !requests.includes(id) ? (
       <button onClick={() => go(9, id)}>
         <MessageCircle />
         Mesaj
@@ -377,6 +379,10 @@ function App() {
             <h2>Oyuncu seçenekleri</h2>
             {tables.filter((t) => t.host === target).map((t) => listing(t))}
             <div className="flex">
+              {(p.discoverable || friends.includes(target) || v.following.includes(target) || v.followers?.includes(target)) &&
+                <button onClick={() => send("follow",target)}>
+                  {v.following.includes(target) ? "Takibi bırak" : "Takip et"}
+                </button>}
               {friends.includes(target) && (
                 <button onClick={() => send("remove", target)}>
                   Arkadaşlıktan çıkar
@@ -427,7 +433,7 @@ function App() {
       Keşifte görünürlük · {v.hidden ? "Kapalı" : "Açık"}
     </button>
   );
-  const alerts = requests.length + invites.length;
+  const alerts = requests.length + invites.length + (v.followers?.filter(id=>!v.following.includes(id)).length ?? 0);
   const list = [...(v.spaces ?? [])].sort(
     (a, b) =>
       Number(b.invited) - Number(a.invited) ||
@@ -667,7 +673,7 @@ function App() {
           {["Arkadaşlarım", "Oyuncu keşfet"].map((s, i) => {
             const group = matches.filter((p) =>
               i
-                ? !friends.includes(p.id) && !requests.includes(p.id)
+                ? p.discoverable && !friends.includes(p.id) && !requests.includes(p.id)
                 : friends.includes(p.id),
             );
             return (
@@ -694,6 +700,7 @@ function App() {
       <section className="panel">
         {invites.map((t) => listing(t, true))}
         {requests.map(person).map((p) => p && row(p, relation(p)))}
+        <Followers v={v} send={send} chat={openChat}/>
         {!alerts && <p>Bekleyen davet veya istek yok.</p>}
         <h2>Gelen mesajlar</h2>
         {!v.quiet && mail.length ? (
@@ -808,7 +815,7 @@ function App() {
       </section>
     ),
     () =>
-      other && friends.includes(target) && !v.quiet ? (
+      other && canChat(v,target) && !v.quiet ? (
         <div className="inboxGrid">
           <section className="panel contacts">
             <div className="title">
@@ -824,7 +831,7 @@ function App() {
               onChange={(e) => query(e.target.value)}
             />
             <div>
-              {pals
+              {people.filter(p=>canChat(v,p.id))
                 .map((p) => ({
                   p,
                   list: v.mail.filter((m) => m.from === p.id || m.to === p.id),
@@ -912,6 +919,7 @@ function App() {
               </>
             )}
           </span>
+          <SocialPanel v={v} send={send} target={dm} open={openChat}/>
           {!room && !v.live ? (
             <>
               <nav>
@@ -975,6 +983,7 @@ function App() {
             {room ? (
               <Suspense fallback="Masa açılıyor…">
                 <Arena
+                  openChat={openChat}
                   v={v}
                   send={send}
                   profile={(id) => {

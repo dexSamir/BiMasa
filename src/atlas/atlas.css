@@ -1553,3 +1553,15 @@
   border-radius: 0 6px 6px 0;
   padding-right: 6px;
 }
+.atlasPawn .atlasSleep {
+  position: absolute;
+  bottom: 86%;
+  left: 45%;
+  padding: 2px 5px;
+  border-radius: 8px;
+  background: #232452;
+  color: white;
+  font: bold 13px/1.1 system-ui;
+  transform: rotate(-12deg);
+  box-shadow: 0 1px 3px #0005;
+}

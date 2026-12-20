@@ -742,3 +742,40 @@ test("mortgages travel with trades and changes invalidate open terms", () => {
     }
   }
 });
+
+test("vacation cancels a double and skips exactly the next turn", () => {
+  const game = new Atlas({...defaults(4), count:2}, () => 0), v = game.v;
+  v.players[0].at = 18;
+  game.act(0, { type: "roll" });
+  expect(v.players[0].sleeping).toBe(true);
+  expect(v.bonus).toBe(false);
+  for (const [actor, next] of [[0,1],[1,1],[1,0]]) {
+    v.phase = "manage";
+    expect(game.act(actor, {type:"end"})).toBe(true);
+    expect(v.turn).toBe(next);
+  }
+  expect(v.players[0].sleeping).toBe(false);
+});
+
+test("failed jail rolls never release, payment ends turn and doubles move", () => {
+  let die = 0;
+  const game = new Atlas({...defaults(4), count:2}, () => die++ % 2);
+  const v = game.v, p = v.players[0];
+  p.held = 2;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    v.phase = "roll";
+    game.act(0,{type:"roll"});
+    expect(p.held).toBeTruthy();
+  }
+  v.phase = "roll";
+  const cash = p.cash;
+  expect(game.act(0,{type:"release"})).toBe(true);
+  expect(p.cash).toBe(cash-60);
+  expect(v.turn).toBe(1);
+  expect(game.act(0,{type:"roll"})).toBe(false);
+  const doubles = setup();
+  doubles.v.players[0].held = 2;
+  doubles.act(0,{type:"roll"});
+  expect(doubles.v.players[0].held).toBe(0);
+  expect(doubles.v.players[0].at).toBe(2);
+});

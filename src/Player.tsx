@@ -36,12 +36,16 @@ export function PlayerFace({
   p,
   v,
   active,
-  follow,
+  send,
+  chat,
+  named,
 }: {
   p: Person;
   v: View;
   active: boolean;
-  follow: () => void;
+  send: (cmd: string, id: string) => void;
+  chat: () => void;
+  named?: boolean;
 }) {
   const id = useId(),
     panel = useRef<HTMLDivElement>(null),
@@ -95,12 +99,13 @@ export function PlayerFace({
     <>
       <button
         ref={anchor}
-        className="playerHit"
+        className={named ? "peerProfile" : "playerHit"}
         aria-label={p.name + " · Oyuncu bilgileri"}
         popoverTarget={id}
         onClick={position}
       >
         <Avatar n={p.avatar} size={42} />
+        {named && <b>{p.name}</b>}
         {active && b.duration > 0 && b.deadline > 0 && (
           <Countdown key={b.deadline} end={b.deadline} duration={b.duration} />
         )}
@@ -153,22 +158,51 @@ export function PlayerFace({
                   kazanma
                 </span>
               </div>
+              {p.stats.results?.map(({ name, wins, count }) => (
+                <small className="gameRecord" key={name}>
+                  <b>{name}</b>
+                  {wins} galibiyet / {count} oyun
+                </small>
+              ))}
               {p.stats.favorite && <small>Favori · {p.stats.favorite}</small>}
             </>
           ) : (
             <p>{bot ? "Botlar için karne tutulmaz." : "Gizli profil"}</p>
           )}
-          {v.following &&
-            !self &&
+          {v.following && !self && !bot && (
+            <button
+              className="primary"
+              aria-pressed={following}
+              onClick={() => send("follow", p.id)}
+            >
+              {following ? <UserCheck /> : <UserPlus />}
+              {following ? "Takibi bırak" : "Takip et"}
+            </button>
+          )}
+          {!self &&
             !bot &&
-            (p.discoverable || friend || following) && (
+            !friend &&
+            (v.requests.includes(p.id) ? (
+              <button onClick={() => send("accept", p.id)}>Kabul et</button>
+            ) : (
               <button
-                className="primary"
-                aria-pressed={following}
-                onClick={follow}
+                disabled={v.sent.includes(p.id)}
+                onClick={() => send("request", p.id)}
               >
-                {following ? <UserCheck /> : <UserPlus />}
-                {following ? "Takibi bırak" : "Takip et"}
+                {v.sent.includes(p.id) ? "İstek gönderildi" : "Arkadaş ekle"}
+              </button>
+            ))}
+          {!self &&
+            !bot &&
+            !v.quiet &&
+            (friend || (following && v.followers?.includes(p.id))) && (
+              <button
+                onClick={() => {
+                  panel.current?.hidePopover();
+                  chat();
+                }}
+              >
+                Özel mesaj
               </button>
             )}
         </div>,

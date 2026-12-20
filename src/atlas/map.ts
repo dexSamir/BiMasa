@@ -215,7 +215,7 @@ export type Traveler = {
   at: number;
   out: boolean;
   held: number;
-  passes: number;
+  sleeping: boolean;
   stamps: number[];
 };
 export type Deal = {

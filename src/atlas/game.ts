@@ -101,7 +101,7 @@ export class Atlas {
         at: 0,
         out: false,
         held: 0,
-        passes: 0,
+        sleeping: false,
         stamps: [],
       })),
       lots: (config.board === "coast" ? coastal : route).map(empty),
@@ -178,10 +178,14 @@ export class Atlas {
       return;
     }
     let index = v.order.indexOf(v.turn);
-    do {
+    while (true) {
       index = (index + 1) % v.order.length;
       if (index === 0) v.round++;
-    } while (v.players[v.order[index]].out);
+      const candidate = v.players[v.order[index]];
+      if (candidate.out) continue;
+      if (!candidate.sleeping) break;
+      candidate.sleeping = false;
+    }
     const i = v.order[index];
     v.turn = v.actor = i;
     v.phase = "roll";
@@ -309,8 +313,7 @@ export class Atlas {
         return this.move(board.length - k);
       }
       if (card === 1) {
-        p.passes++;
-        this.note("Sürpriz · Hapisten çıkış kartı", "surprise");
+        this.reward("Sürpriz", 60);
       } else if (card === 2) {
         this.note("Sürpriz · Hapse git", "surprise");
         return this.customs();
@@ -331,6 +334,8 @@ export class Atlas {
         }
       }
     } else if (s.kind === "rest") {
+      v.players[v.turn].sleeping = true;
+      v.bonus = false;
       this.credit(v.turn, v.pot);
       this.note(
         "Tatil" + (v.rules.vacation ? " · +" + dollars(v.pot) : ""),
@@ -354,7 +359,7 @@ export class Atlas {
 
     if (p.held) {
       if (a === b) p.held = 0;
-      else if (--p.held) {
+      else {
         v.phase = "manage";
         this.note("Hapiste kaldı", "jail");
         return;
@@ -544,14 +549,12 @@ export class Atlas {
       a.type === "release" &&
       v.phase === "roll" &&
       p.held &&
-      (p.passes || p.cash >= 60)
+      p.cash >= 60
     ) {
-      if (p.passes) p.passes--;
-      else {
-        this.credit(v.turn, -60);
-      }
+      this.credit(v.turn, -60);
       p.held = 0;
-      this.note("Hapisten çıktı", "freedom");
+      this.note("$60 ödeyip hapisten çıktı", "freedom");
+      this.next();
     } else if (a.type === "end" && v.phase === "manage") this.next();
     else if (
       a.type === "bankrupt" &&
@@ -636,6 +639,7 @@ export class Atlas {
     }
     switch (v.phase) {
       case "roll":
+        if (!expired && p.held && p.cash >= 60) return { type: "release" };
         return { type: "roll" };
       case "buy":
         return {

@@ -27,7 +27,7 @@ export const games = [
     name: "Atlas",
     count: 2,
     time:"Sınırsız",
-rule:"Şehir satın al, kira topla ve aynı ülkedeki tüm şehirleri edinerek ev kur. Dört evden sonra otel kurabilirsin. Mülklerini yönetmek için bir kareye dokun. Havalimanların arasında uç. Tüm ülkeleri gezerek $360 kazan. Başlangıçtan geçince $200, zarla tam üstüne gelince $300 kazan. Hapisten çift atarak, iki denemeyle, kartla veya $60 ödeyerek çık. Artan kira açıksa 12. turdan sonra kiralar kademeli artar. Son kalan kazanır.",
+rule:"Şehir satın al, kira topla ve aynı ülkedeki tüm şehirleri edinerek ev kur. Dört evden sonra otel kurabilirsin. Mülklerini yönetmek için bir kareye dokun. Havalimanların arasında uç. Tüm ülkeleri gezerek $360 kazan. Başlangıçtan geçince $200, zarla tam üstüne gelince $300 kazan. Tatilde bir tur beklersin. Hapisten çift atarak ilerle veya $60 ödeyip sıranı bitir. Artan kira açıksa 12. turdan sonra kiralar kademeli artar. Son kalan kazanır.",
   },
 ];
 export const phrases = [
@@ -64,7 +64,7 @@ export type Person = {
   online: boolean;
   discoverable?: boolean;
   game?: number;
-  stats?: { count: number; rate: number | null; favorite?: string };
+  stats?: { count: number; rate: number | null; favorite?: string; results?: { name: string; wins: number; count: number }[] };
 };
 export type Result = {
   game: number;
@@ -189,6 +189,7 @@ export type Social = {
   mail: Message[];
 };
 export type View = Social & {
+  followers?: string[];
   spaces?: import("./living").Summary[];
   live?: import("./living").Living;
   protocol?: number;

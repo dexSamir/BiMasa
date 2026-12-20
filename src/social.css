@@ -1,0 +1,58 @@
+.socialDialog {
+  width: min(440px, 96vw);
+  max-height: 92dvh;
+  padding: 16px;
+  margin: auto;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 22px;
+}
+.socialDialog::backdrop {
+  background: #11173066;
+}
+.socialDialog .title {
+  margin: 0 0 12px;
+}
+.socialDialog .talk {
+  height: min(70dvh, 600px);
+  margin: 0;
+}
+.socialDialog .row {
+  flex-wrap: wrap;
+}
+.messageAlert {
+  position: fixed;
+  z-index: 500;
+  top: max(12px, env(safe-area-inset-top));
+  right: 12px;
+  display: flex;
+  align-items: center;
+  width: min(330px, 94vw);
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 6px 30px #13234026;
+}
+.messageAlert button {
+  background: transparent;
+  color: inherit;
+}
+.messageAlert button:first-child {
+  display: grid;
+  flex: 1;
+  text-align: left;
+  justify-content: stretch;
+  min-width: 0;
+}
+.messageAlert span,
+.messageAlert strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.messageAlert span {
+  font-weight: 500;
+}

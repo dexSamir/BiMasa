@@ -436,8 +436,8 @@ const info: Record<string, string> = {
   treasure: "Kasadan $50, $100 veya $150 al.",
   start: "Geçince $200, zarla tam üzerine gelince $300 kazanırsın.",
   inspection: "Doğrudan hapse git.",
-  customs: "Çift at, iki atış bekle veya kart ya da $60 ile çık.",
-  post: "Sürpriz bir yolculuk, geçiş kartı, gelir veya ceza.",
+  customs: "Çift atarak ilerle veya $60 ödeyip sıranı bitir.",
+  post: "Sürpriz bir yolculuk, gelir veya ceza.",
 };
 function PropertyRates({
   v,
@@ -576,7 +576,7 @@ function Journal({
     </div>
   );
 }
-export default function AtlasTable({ r, i, names, avatars }: Props) {
+export default function AtlasTable({ r, i, names, avatars, profiles }: Props) {
   useEffect(() => {
     void preloadCoins();
   }, []);
@@ -692,8 +692,11 @@ export default function AtlasTable({ r, i, names, avatars }: Props) {
               data-active={(v.actor === j && phase !== "end") || undefined}
               style={{ "--pawn": colors[j] } as CSSProperties}
             >
-              <Avatar n={avatars?.[j]} size={34} />
-              <b>{j === i ? "Sen" : names[j]}</b>
+              {x.sleeping && <strong aria-label="Tatilde">Zz</strong>}
+              {profiles?.[j] ?? <>
+                <Avatar n={avatars?.[j]} size={34} />
+                <b>{j === i ? "Sen" : names[j]}</b>
+              </>}
               <div className="atlasBalance">
                 <span data-out={x.out || undefined}>
                   {x.out ? "Elendi" : money(x.cash)}
@@ -823,6 +826,7 @@ export default function AtlasTable({ r, i, names, avatars }: Props) {
                   style={pawnPoint(v, j, x.at, true)}
                 >
                   <Avatar n={avatars?.[j]} size={22} />
+                  {x.sleeping && <strong className="atlasSleep" aria-label="Tatilde">Zz</strong>}
                 </span>
               )
             );
@@ -867,7 +871,7 @@ export default function AtlasTable({ r, i, names, avatars }: Props) {
                   ? "İlk teklif $10"
                   : "Lider · " + names[q.leader]
                 : current.held && phase === "roll"
-                  ? "Hapis · " + current.held + " deneme"
+                  ? "Hapis · Çift at veya $60 öde"
                   : null}
             </div>
             {mine && (
@@ -876,10 +880,10 @@ export default function AtlasTable({ r, i, names, avatars }: Props) {
                   <>
                     {!!p.held && (
                       <button
-                        disabled={!p.passes && p.cash < 60}
+                        disabled={p.cash < 60}
                         onClick={() => send({ type: "release" })}
                       >
-                        {p.passes ? "Kart kullan" : "Çık · $60"}
+                        Çık · $60 (sıra biter)
                       </button>
                     )}
                     <button
@@ -1080,7 +1084,7 @@ export default function AtlasTable({ r, i, names, avatars }: Props) {
                 gerekmez. Tüm ülkeleri gezince $360 kazanırsın ve damgalar
                 sıfırlanır.
               </small>
-              <div>Hapisten çıkış kartı · {p.passes}</div>
+
             </>
           ) : (
             <>
@@ -1088,8 +1092,8 @@ export default function AtlasTable({ r, i, names, avatars }: Props) {
                 <div>
                   {s.kind === "rest"
                     ? v.rules.vacation
-                      ? "Tatil kasası · " + money(v.pot)
-                      : "Dinlenme molası. Tatil kasası kapalı."
+                      ? "Bir tur dinlenirsin. Tatil kasası · " + money(v.pot)
+                      : "Bir tur dinlenirsin."
                     : s.kind === "tax"
                       ? s.tax === "income"
                         ? "Nakit bakiyenin %10’unu öde."

@@ -26,10 +26,11 @@ import { configFor, specFor, type Config } from "./src/modes";
 import { Match } from "./engine";
 import { indicator, physical } from "./src/original/numbers";
 const production = process.env.NODE_ENV === "production" || process.env.RENDER === "true";
-const port = production ? Number(process.env.PORT ?? 10000) : 4292;
+const qa = process.env.FAMILY_QA === "1";
+const port = production ? Number(process.env.PORT ?? 10000) : qa ? Number(process.env.BM_TEST_PORT ?? 4292) : 4292;
 const host = production
   ? process.env.RENDER_EXTERNAL_HOSTNAME
-  : "127.0.0.1:4292";
+  : `127.0.0.1:${port}`;
 if (
   production &&
   (!host ||
@@ -192,7 +193,6 @@ type Space = {
 };
 const spaces = new Map<string, Space>();
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
-const qa = process.env.FAMILY_QA === "1";
 const file = production
   ? ".family-render.json"
   : qa
@@ -588,7 +588,7 @@ const connected = (r: Room) =>
 const reports: { by: string; target: string; at: number }[] = [];
 const user = (id: string) => users.get(id)!;
 function allowed(a: string, b: string) {
-  return !user(a).data.blocked.includes(b) && !user(b).data.blocked.includes(a);
+  return robot(b) || !user(a).data.blocked.includes(b) && !user(b).data.blocked.includes(a);
 }
 function visible(a: string, b: string) {
   const p = user(b);
@@ -600,6 +600,8 @@ function visible(a: string, b: string) {
         p.data.friends.includes(a) ||
         user(a).space?.members.includes(b) ||
         p.room?.players.includes(a) ||
+        p.data.following.includes(a) ||
+        user(a).data.following.includes(b) ||
         user(a).data.requests.includes(b)))
   );
 }
@@ -616,8 +618,11 @@ function available(r: Room, id: string, token?: unknown) {
   );
 }
 function publicStats(history: Social["history"]) {
-  const { count, rate, favorite } = summary(history);
-  return { count, rate, favorite: favorite?.name };
+  const { count, rate, favorite, byGame } = summary(history);
+  return {
+    count, rate, favorite: favorite?.name,
+    results: byGame.filter(game => game.count).map(({name, wins, count}) => ({name, wins, count})),
+  };
 }
 function sync(p: Player) {
   if (!p.socket) return;
@@ -629,8 +634,7 @@ function sync(p: Player) {
       ...q.info,
       discoverable: !q.data.hidden,
       stats:
-        p.room?.players.includes(q.info.id) &&
-        (!q.data.hidden || q.data.friends.includes(id) || id === q.info.id)
+        p.room?.players.includes(q.info.id)
           ? publicStats(q.data.history)
           : undefined,
       game:
@@ -642,6 +646,7 @@ function sync(p: Player) {
   const view: View = {
     ...p.data,
     protocol: 31,
+    followers: people.filter(q => user(q.id).data.following.includes(id)).map(q => q.id),
     onlineCount: [...users.values()].filter(
       (u) => u.links?.size && !robot(u.info.id),
     ).length,
@@ -702,7 +707,7 @@ function join(p: Player, r: Room) {
   r.players.push(p.info.id);
   p.room = r;
   invites.get(r)?.delete(p.info.id);
-  if (full(r)) invites.delete(r);
+  if (full(r)) invites.get(r)?.clear();
   r.notice = "";
 }
 function start(p: Player, game: number, mode: Table["mode"], config: Config) {
@@ -844,7 +849,8 @@ function unlink(a: string, b: string) {
       d = p.data;
     d.friends = d.friends.filter((x) => x !== target);
     d.requests = d.requests.filter((x) => x !== target);
-    d.mail = d.mail.filter((x) => x.from !== target && x.to !== target);
+    if (!d.following.includes(target) || !user(target).data.following.includes(id))
+      d.mail = d.mail.filter((x) => x.from !== target && x.to !== target);
     if (p.room) invites.get(p.room)?.delete(target);
     for (const s of spaces.values())
       if (
@@ -911,8 +917,8 @@ io.on("connection", (socket) => {
     if (peer) {
       if (
         x.room !== undefined ||
-        !d.friends.includes(peer.info.id) ||
-        !peer.data.friends.includes(id) ||
+        !(doublyLinked(id, peer.info.id) ||
+          (d.following.includes(peer.info.id) && peer.data.following.includes(id))) ||
         peer.data.quiet ||
         !allowed(id, peer.info.id)
       )
@@ -1010,7 +1016,7 @@ io.on("connection", (socket) => {
     const r = p.room;
     if (
       p.space &&
-      ["start", "join", "again", "ready", "fill", "invite"].includes(cmd)
+      ["start", "join", "again", "ready", "fill", "addBot", "kick", "invite"].includes(cmd)
     )
       return fail();
     if (cmd === "artReport") {
@@ -1083,7 +1089,7 @@ io.on("connection", (socket) => {
       leave(p);
       start(p, x, y, config);
     } else if (
-      cmd === "fill" &&
+      (cmd === "fill" || cmd === "addBot") &&
       r &&
       r.config &&
       specFor(r.config).bots && r.config.allowBots!==false &&
@@ -1092,11 +1098,22 @@ io.on("connection", (socket) => {
       r.id === x &&
       connected(r)
     ) {
-      for (const b of bots.slice(0, capacity(r) - r.players.length)) {
+      const count = cmd === "addBot" ? 1 : capacity(r) - r.players.length;
+      for (const b of bots.filter(b => !r.players.includes(b.id)).slice(0, count)) {
         r.players.push(b.id);
         r.ready.push(b.id);
       }
-      invites.delete(r);
+      if (full(r)) invites.get(r)?.clear();
+    } else if (cmd === "kick" && r && r.id === x && r.host === id &&
+      y !== id && r.players.includes(y) && !matches.has(r)) {
+      r.players = r.players.filter(seat => seat !== y);
+      r.ready = r.players.filter(robot);
+      if (!robot(y)) {
+        const removed = user(y);
+        removed.room = undefined;
+        for (const link of removed.links ?? []) link.emit("notice", "Masa sahibi seni masadan çıkardı.");
+      }
+      r.notice = "";
     } else if (cmd === "join" && !r) {
       const t = [...rooms].find((t) => t.id === x && available(t, id, y));
       if (!t && typeof y === "string")
@@ -1113,21 +1130,21 @@ io.on("connection", (socket) => {
       const q = user(x);
       if (
         cmd === "follow" &&
-        (!q.data.hidden || d.friends.includes(x) || d.following.includes(x))
+        (!q.data.hidden || r?.players.includes(x) || q.data.following.includes(id) || d.friends.includes(x) || d.following.includes(x))
       )
         d.following = d.following.includes(x)
           ? d.following.filter((a) => a !== x)
           : [...d.following, x];
       else if (
         cmd === "request" &&
-        !q.data.hidden &&
+        (!q.data.hidden || r?.players.includes(x)) &&
         !d.friends.includes(x) &&
         !d.requests.includes(x) &&
         !q.data.requests.includes(id)
       )
         q.data.requests.push(id);
       else if (cmd === "accept" && d.requests.includes(x)) {
-        unlink(id, x);
+        d.requests = d.requests.filter(a => a !== x);
         d.friends.push(x);
         q.data.friends.push(id);
       } else if (cmd === "remove") unlink(id, x);
@@ -1139,9 +1156,9 @@ io.on("connection", (socket) => {
             "Yerel bildirim kaydedildi ve oyuncu engellendi.",
           );
         }
-        unlink(id, x);
         d.following = d.following.filter((a) => a !== x);
         q.data.following = q.data.following.filter((a) => a !== id);
+        unlink(id, x);
         d.blocked.push(x);
         for (const s of spaces.values())
           if (s.members.includes(id) && s.members.includes(x))

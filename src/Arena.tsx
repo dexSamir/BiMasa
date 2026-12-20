@@ -3,7 +3,7 @@ import { PlayerFace } from "./Player";
 import Chat from "./Chat";
 import { lazy, Suspense, useRef, type ReactNode } from "react";
 import { m } from "framer-motion";
-import { LogOut, MessageCircle, RotateCw, Trophy } from "lucide-react";
+import { X, LogOut, MessageCircle, RotateCw, Trophy } from "lucide-react";
 import { Mute } from "./Sound";
 import { games, type View, type Room, type Move } from "./model";
 import { Avatar, Art } from "./art";
@@ -21,6 +21,7 @@ import { OpponentHand } from "./original/OpponentHand";
 export type Props = {
   r: Room;
   seats: ReactNode;
+  profiles?: ReactNode[];
   avatars?: number[];
   i: number;
   names: string[];
@@ -30,10 +31,12 @@ export type Props = {
 export default function Arena({
   v,
   send,
+  openChat,
   profile,
 }: {
   v: View;
   send: (cmd: string, ...args: unknown[]) => void;
+  openChat: (id: string) => void;
   profile: (id: string) => void;
 }) {
   const dragged = useRef(-1);
@@ -114,10 +117,17 @@ export default function Arena({
                 p={p}
                 v={v}
                 active={active}
-                follow={() => send("follow", p.id)}
+                send={send}
+                chat={() => openChat(p.id)}
               />
             ) : (
               <div className="slot">?</div>
+            )}
+            {p && !playing && !v.live && r.host === me && id !== me && (
+              <button className="removeSeat" aria-label={p.name + " · Masadan çıkar"}
+                onClick={() => {
+                  if (id.startsWith("bot") || confirm(p.name + " masadan çıkarılsın mı?")) send("kick", r.id, id);
+                }}><X size={16}/></button>
             )}
             <b>
               {g === 1 && k + 1 + ". "}
@@ -244,7 +254,10 @@ export default function Arena({
                       token={r.inviteToken}
                     />
                   )}
-                  {bots && r.host === me && (
+                  {bots && r.host === me && !v.live && (
+                    <button disabled={away} onClick={() => send("addBot", r.id)}>Bir bot ekle</button>
+                  )}
+                  {bots && r.host === me && !v.live && (
                     <button
                       className="primary"
                       disabled={away}
@@ -347,6 +360,10 @@ export default function Arena({
                     dragged={dragged}
                     avatars={players.map((id) => person(id)?.avatar ?? 0)}
                     seats={seats}
+                    profiles={g === 4 ? players.map(id => {
+                      const p = peers.find(peer => peer.id === id);
+                      return p && <PlayerFace key={id} p={p} v={v} active={false} named send={send} chat={() => openChat(id)} />;
+                    }) : undefined}
                     key={r.round + ":" + (g < 2 ? b.roundNumber : 0)}
                     r={r}
                     i={i}
@@ -402,6 +419,9 @@ export default function Arena({
             </section>
           )}
           <Chat key={r.id} v={v} />
+          {playing && g === 2 && peers.map((p) => (
+            <PlayerFace key={"peer-"+p.id} p={p} v={v} active={false} named send={send} chat={() => openChat(p.id)} />
+          ))}
           {peers.map((p) => (
             <details className="safety" key={p.id}>
               <summary>{p.name} · Oyuncu seçenekleri</summary>

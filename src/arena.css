@@ -2047,3 +2047,35 @@
 .invitePanel summary,.invitePanel a,.invitePanel button {display:flex;align-items:center;justify-content:center;gap:8px;margin:6px auto;min-height:44px;color:var(--blue)}
 .invitePanel input {width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--paper)}
 @media(max-width:550px){.game.live .rules:not([open]) summary{font-size:12px}}
+.game .seats button.removeSeat {
+  position: absolute;
+  z-index: 2;
+  top: -5px;
+  right: -4px;
+  padding: 0;
+  min-height: 32px;
+  width: 32px;
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.playerInfo { max-height: calc(100dvh - 16px); overflow: auto; }
+.playerInfo > button { width: 100%; margin-top: 6px; }
+.peerProfile { margin: 4px; }
+.playerInfo .gameRecord { display: flex; justify-content: space-between; margin: 5px 0; }
+.atlasPlayers > div:has(.peerProfile) { position: relative; }
+.atlasPlayers button.peerProfile::after { content: ""; position: absolute; inset: 0; }
+.atlasPlayers button.peerProfile {
+  min-height: 0;
+  position: static;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  gap: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+}
+.atlasPlayers button.peerProfile svg { width: 34px; flex-shrink: 0; }
