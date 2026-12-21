@@ -1,3 +1,8 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { loadSnapshot } from "./snapshot";
+import { prompts, nextPrompt } from "./src/prompts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Match } from "./engine";
@@ -217,4 +222,85 @@ test("human score game choices, private answer, drawing, scoring and rotation", 
   }
   assert(m.finished);
   assert(Math.max(...m.b.scores) >= 50);
+});
+
+test("v3 snapshot upgrades all six memory positions without changing guests or membership", () => {
+  const dir = mkdtempSync(join(tmpdir(), "bimasa-v3-"));
+  try {
+    const file = join(dir, "state.json");
+    const users = ["a", "b"].map((id, i) => ({
+      info: { id, online: false },
+      data: { friends: [i ? "a" : "b"], following: [], history: [], mail: [] },
+      last: 0,
+    }));
+    const space = {
+      id: "s",
+      owner: "a",
+      name: "Film",
+      members: ["a", "b"],
+      pending: [],
+      messages: [],
+      results: ["UNO"],
+    };
+    const old = {
+      version: 3,
+      until: Date.now() + 60000,
+      users,
+      keys: [["digest", "a"]],
+      spaces: [
+        { ...space, memory: [4, 0, 2, 1, 3, 5] },
+        { ...space, id: "empty", memory: [] },
+      ],
+    };
+    writeFileSync(file, JSON.stringify(old));
+    const expected = {
+      ...old,
+      version: 4,
+      spaces: [
+        {
+          ...space,
+          memory: [
+            "Bir kitaba yeni bir son yazsan ne değişirdi?",
+            "Hangi dünyayı keşfedelim?",
+            "Bir hikâye nerede başlasın?",
+            "Birlikte ne tasarlayalım?",
+            "Hangi icat günlük hayatı kolaylaştırır?",
+            "Üç İz · Birlikte tahmin et",
+          ],
+        },
+        old.spaces[1],
+      ],
+    };
+    assert.deepEqual(loadSnapshot(file), expected);
+    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), expected);
+    assert.deepEqual(loadSnapshot(file), expected);
+    const invalid = JSON.stringify({
+      ...old,
+      spaces: [{ ...space, memory: [9] }],
+    });
+    writeFileSync(file, invalid);
+    assert.throws(() => loadSnapshot(file), /Invalid v3/);
+    assert.equal(readFileSync(file, "utf8"), invalid);
+    writeFileSync(file, JSON.stringify({ ...old, version: 5 }));
+    assert.throws(() => loadSnapshot(file), /storage version/);
+    writeFileSync(file, JSON.stringify({ ...old, until: 1 }));
+    assert.equal(loadSnapshot(file), undefined);
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).version, 3);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the prompt cycle visits every distinct card once, excluding Üç İz", () => {
+  assert.equal(new Set(prompts.map((p) => p.category)).size, 8);
+  assert.equal(new Set(prompts.map((p) => p.text)).size, 40);
+  const seen = new Set<string>();
+  let card = prompts[0];
+  for (const _ of prompts) {
+    assert(!card.text.includes("Üç İz"));
+    seen.add(card.id);
+    card = nextPrompt(card);
+  }
+  assert.equal(card.id, prompts[0].id);
+  assert.equal(seen.size, prompts.length);
 });
