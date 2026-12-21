@@ -1,3 +1,4 @@
+import { continuation, endActivity, quickTable } from "./quickTable";
 import { summary } from "./src/metrics";
 import {journey} from "./src/atlas/journey";
 import { cleanText, limit, emoji, type Payload } from "./src/messages";
@@ -169,6 +170,7 @@ const puzzles = [
   },
 ];
 const spaces = new Map<string, Space>();
+const acceptedProposal = new WeakMap<Room, string>();
 const tableReports: TableReport[] = [];
 function permit(p: Player, name: string, ms: number) {
   return throttle(p.tableTimes ??= new Map(), name, Date.now(), ms);
@@ -207,7 +209,10 @@ if (file && existsSync(file)) {
 seedTables(spaces, Date.now());
 expireEmpty(spaces, Date.now());
 setInterval(() => {
-  if (expireEmpty(spaces, Date.now())) {
+  let changed = expireEmpty(spaces, Date.now());
+  for (const s of spaces.values())
+    if (s.quick && settle(s)) changed = true;
+  if (changed) {
     save();
     broadcast();
   }
@@ -224,8 +229,8 @@ function save() {
       data: { ...data, mail: [], history: data.history.slice(0, 50) },
       last: 0,
     })),
-    spaces: [...spaces.values()].map(
-      ({ activity, proposal, prompt, puzzle, messages, ...s }) => ({
+    spaces: [...spaces.values()].filter(s => !s.quick).map(
+      ({ lastGame, activity, proposal, prompt, puzzle, messages, ...s }) => ({
         ...s,
         messages: [],
       }),
@@ -278,6 +283,8 @@ function projection(s: Space, p: Player): Living {
     entry = puzzle && puzzles[puzzle.number];
   return {
     ...describe(s, i),
+    continuation: s.quick && { expires: s.quick.expires, mine: s.quick.decisions[i] },
+    repeatable: !!s.lastGame,
     pending: s.owner === i ? s.pending : [],
     owner: s.owner,
     memory: s.memory,
@@ -304,7 +311,7 @@ function projection(s: Space, p: Player): Living {
     } : undefined,
     proposal: q && { ...q, ready: q.ready.length, mine: q.ready.includes(i) },
     playing: a && {
-      names: a.players.map((j) => user(j).info.name),
+      names: a.players.map(playerName),
       round: matches.get(a)?.b.roundNumber ?? a.round,
     },
   };
@@ -312,14 +319,26 @@ function projection(s: Space, p: Player): Living {
 function refresh(s: Space) {
   for (const i of s.members) if (user(i).space === s) sync(user(i));
 }
+function settle(s: Space) {
+  const keep = continuation(s, Date.now(), allowed);
+  if (!keep) return false;
+  for (const id of [...s.members])
+    if (!keep.includes(id)) removeMember(s, id);
+  if (keep.length) {
+    delete s.quick;
+    delete s.temporary;
+    s.owner = keep[0];
+  }
+  return true;
+}
+
 function finish(s: Space, result: string) {
   const a = s.activity!;
   s.results = [games[a.game].name + " · " + result, ...s.results].slice(0, 5);
-  for (const i of a.players) user(i).room = undefined;
+  for (const i of a.players) if (!robot(i)) user(i).room = undefined;
   rooms.delete(a);
   invites.delete(a);
-  s.activity = undefined;
-  s.lastActive = Date.now();
+  endActivity(s, Date.now(), a.players.filter(robot).length);
   save();
   broadcast();
 }
@@ -343,7 +362,7 @@ function removeMember(s: Space, i: string) {
     return;
   }
   s.members = s.members.filter((j) => j !== i);
-  s.results = [];
+  if (!s.quick) s.results = [];
   s.messages = s.messages.filter((m) => m.from !== i);
   for (const m of s.messages) delete m.reactions[i];
   if (s.duo) {
@@ -447,7 +466,7 @@ function social(p: Player, cmd: string, x: any, y: any, z: any) {
       p.space = t;
     } else {
       const t = spaces.get(x);
-      if (!t) return false;
+      if (!t || t.quick) return false;
       if (cmd === "ignore" && t.pending.includes(i)) {
         t.pending = t.pending.filter((j) => j !== i);
         if (t.duo && cmd === "ignore") removeMember(t, t.owner);
@@ -466,10 +485,18 @@ function social(p: Player, cmd: string, x: any, y: any, z: any) {
   } else {
     if (x !== s.id) return false;
     const q = s.proposal;
-    if (cmd === "removeMember" && permit(p, "removeMember", 1000) && ban(s, i, y)) {
+    // A retry from the final seat can arrive just after the match starts.
+    if (cmd === "yes" && typeof y === "string" && p.room &&
+        acceptedProposal.get(p.room) === y) return true;
+    if (s.quick?.expires && now >= s.quick.expires) return false;
+    if (cmd === "continueTable" && s.quick?.expires && typeof y === "boolean" &&
+        permit(p, "continueTable", 500)) {
+      s.quick.decisions[i] = y;
+      settle(s);
+    } else if (cmd === "removeMember" && permit(p, "removeMember", 1000) && ban(s, i, y)) {
       removeMember(s, y);
       for (const link of user(y).links ?? []) link.emit("notice", "Masa sahibi seni masadan çıkardı.");
-    } else if (cmd === "back" && s.visibility === "public") {
+    } else if (cmd === "back" && (s.quick || s.visibility === "public")) {
       removeMember(s, i);
     } else if (cmd === "back") {
       leave(p);
@@ -493,17 +520,20 @@ function social(p: Player, cmd: string, x: any, y: any, z: any) {
       cmd === "suggest" &&
       !q &&
       !s.activity &&
-      valid(y, games.length) &&
+      (valid(y, games.length) || (y === "repeat" && s.lastGame)) &&
       now - (p.proposed ?? 0) >= 5000
     ) {
-      const config = configFor(y, z);
+      const repeat = y === "repeat" ? s.lastGame : undefined;
+      const game = repeat?.game ?? y;
+      const config = repeat?.config ?? configFor(game, z);
       if (!config || config.count > s.capacity) return false;
       p.proposed = now;
       const id = randomUUID();
       s.proposal = {
         id,
         by: i,
-        game: y,
+        game,
+        bots: repeat?.bots,
         config,
         expires: now + 90000,
         ready: [],
@@ -519,14 +549,18 @@ function social(p: Player, cmd: string, x: any, y: any, z: any) {
     } else if (q && q.id === y && now < q.expires) {
       if (cmd === "cancel" && q.by === i) s.proposal = undefined;
       else if (cmd === "pass") q.ready = q.ready.filter((j) => j !== i);
-      else if (cmd === "yes" && !q.ready.includes(i)) {
+      else if (cmd === "yes") {
+        if (q.ready.includes(i)) return true;
         q.ready.push(i);
-        if (q.ready.length === q.config.count) {
+        if (q.ready.length + (q.bots ?? 0) === q.config.count) {
           const [first, ...rest] = q.ready;
           start(user(first), q.game, "private", q.config);
           const a = (s.activity = user(first).room!);
           for (const j of rest) join(user(j), a);
-          a.ready = [...q.ready];
+          for (const b of bots.slice(0, q.bots ?? 0)) a.players.push(b.id);
+          a.ready = [...a.players];
+          acceptedProposal.set(a, q.id);
+          if (s.quick) delete s.quick.expires;
           s.proposal = undefined;
           const m = new Match(a.game, a.config);
           matches.set(a, m);
@@ -605,6 +639,7 @@ const bots = [
   })),
 ];
 const robot = (id: string) => bots.some((b) => b.id === id);
+const playerName = (id: string) => bots.find(b => b.id === id)?.name ?? user(id).info.name;
 const matches = new WeakMap<Room, Match>();
 const capacity = (r: Room) => r.config?.count ?? games[r.game].count;
 const full = (r: Room) => r.players.length === capacity(r);
@@ -676,7 +711,7 @@ function sync(p: Player) {
       (u) => u.links?.size && !robot(u.info.id),
     ).length,
     spaces: [...spaces.values()]
-      .filter((s) => s.visibility === "private" && (s.members.includes(id) || eligible(s, id)))
+      .filter((s) => !s.quick && s.visibility === "private" && (s.members.includes(id) || eligible(s, id)))
       .map((s) => describe(s, id)),
     live: p.space && projection(p.space, p),
     mail: p.data.quiet ? [] : p.data.mail,
@@ -688,7 +723,7 @@ function sync(p: Player) {
     room: p.room && {
       ...p.room,
       inviteToken: p.room.host === id && !full(p.room) ? inviteTokens.get(p.room) : undefined,
-      messages: p.data.quiet ? [] : p.room.messages,
+      messages: p.data.quiet ? [] : p.room.mode === "quick" && p.space ? p.space.messages : p.room.messages,
       board: matches.get(p.room)?.view(p.room.players.indexOf(id)) ?? blank(),
     },
     tables: directory(spaces, id, allowed, present),
@@ -815,7 +850,7 @@ function update(r: Room, m: Match) {
           ? "Hikâye tamamlandı"
           : winners.length
             ? "Kazanan · " +
-              winners.map((n) => user(r.players[n]).info.name).join(", ")
+              winners.map((n) => playerName(r.players[n])).join(", ")
             : "Beraberlik";
       setTimeout(
         () => {
@@ -1263,6 +1298,11 @@ io.on("connection", (socket) => {
             m.tiles.stock = pool;
             m.syncTiles(m.tiles);
           }
+          if (r.mode === "quick") {
+            const s = quickTable(r, r.players.filter(id => !robot(id)), Date.now());
+            spaces.set(s.id, s);
+            for (const member of s.members) user(member).space = s;
+          }
           matches.set(r, m);
           scheduleTick(r, m);
         }
@@ -1336,7 +1376,7 @@ io.on("connection", (socket) => {
     p.last = since;
     setTimeout(() => {
       if (!p.socket && p.last === since) {
-        if (p.space?.visibility === "public") {
+        if (p.space?.quick || p.space?.visibility === "public") {
           removeMember(p.space, id);
           save();
         } else {

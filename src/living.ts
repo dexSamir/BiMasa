@@ -19,6 +19,8 @@ export type Summary = {
   when?: number;
 };
 export type Living = Summary & {
+  continuation?: { expires?: number; mine?: boolean };
+  repeatable?: boolean;
   pending: string[];
   owner: string;
   messages: Message[];
@@ -44,6 +46,7 @@ export type Living = Summary & {
     game: number;
     config: Config;
     expires: number;
+    bots?: number;
     ready: number;
     mine: boolean;
   };

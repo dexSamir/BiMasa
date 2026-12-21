@@ -238,3 +238,52 @@ console.log("20 mode and chat checks passed");
     for (const u of [a, b, c]) u.s.disconnect();
   }
 }
+{
+  const trio = await Promise.all([client(), client(), client()]);
+  const [a, b, c] = trio;
+  const config = {
+    id: "classic", count: 3, length: "quick", pace: "normal", target: 100,
+  };
+  try {
+    for (const p of trio) p.send("start", 0, "quick", config);
+    await until(() => trio.every(p => p.v.room?.players.length === 3));
+    for (const p of trio) p.send("ready");
+    await until(() => trio.every(p => p.v.live?.playing));
+    const id = a.v.live.id;
+    a.send("leave");
+    await until(() => trio.every(p => p.v.live?.continuation?.expires));
+    for (const p of [a, b]) p.s.emit("living", "continueTable", id, true);
+    await until(() => a.v.live.continuation.mine && b.v.live.continuation.mine);
+    assert.deepEqual(Object.keys(c.v.live.continuation), ["expires"]);
+    c.s.emit("living", "continueTable", id, false);
+    await until(() => !c.v.live && [a, b].every(p => !p.v.live.continuation));
+    for (const p of [a, b]) {
+      assert.equal(p.v.live.id, id);
+      assert.deepEqual([...p.v.live.members].sort(), [a.v.me.id, b.v.me.id].sort());
+      assert.equal(p.v.spaces.length, 1);
+      assert.equal(p.v.friends.length, 0);
+    }
+    assert.equal(c.v.spaces.length, 0);
+    assert.equal(c.v.history.length, 0);
+    console.log("Three guests, private choices and exactly two continuing members passed");
+    a.s.emit("living", "suggest", id, 0);
+    await until(() => a.v.live.proposal);
+    const token = a.v.live.proposal.id;
+    for (const p of [a, b]) {
+      p.notice = null;
+      p.s.emit("living", "yes", id, token);
+      p.s.emit("living", "yes", id, token);
+      if (p === a) await until(() => b.v.live.proposal?.ready === 1);
+    }
+    await until(() => a.v.room && b.v.room);
+    // A subsequent per-socket view ensures both retries have been processed.
+    for (const p of [a, b]) p.send("quiet");
+    await until(() => a.v.quiet && b.v.quiet);
+    assert.equal(a.v.room.id, b.v.room.id);
+    assert.equal(a.v.room.players.length, 2);
+    assert(!a.notice && !b.notice);
+    console.log("Duplicate consent before and after the final seat passed");
+  } finally {
+    for (const p of trio) p.s.disconnect();
+  }
+}
