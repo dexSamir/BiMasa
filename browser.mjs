@@ -576,6 +576,7 @@ try {
   await click(a, "Sayı");
   await tile(a, 0).click();
   await click(a, "Taşı at");
+  await b.locator("[data-source=take]:enabled").waitFor();
   await btn(b, "Soldan al").press("Enter");
   await wait(b, "Bir taş seç ve at");
   await b.locator(".rackOptions summary").click();
