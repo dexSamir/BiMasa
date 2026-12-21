@@ -10,7 +10,7 @@ const legacyTitles = [
   "Üç İz · Birlikte tahmin et",
 ];
 
-export const storageVersion = 4;
+export const storageVersion = 5;
 
 export function writeSnapshot(file: string, snapshot: unknown) {
   writeFileSync(file + ".tmp", JSON.stringify(snapshot), { mode: 0o600 });
@@ -19,7 +19,7 @@ export function writeSnapshot(file: string, snapshot: unknown) {
 
 export function loadSnapshot(file: string) {
   const state = JSON.parse(readFileSync(file, "utf8"));
-  if (state.version !== 3 && state.version !== storageVersion)
+  if (![3, 4, storageVersion].includes(state.version))
     throw Error("Family storage version");
   if (!(state.until > Date.now())) return;
   if (state.version === 3) {
@@ -30,6 +30,20 @@ export function loadSnapshot(file: string) {
         return legacyTitles[index];
       });
     }
+    state.version = 4;
+  }
+  if (state.version === 4) {
+    for (const space of state.spaces) {
+      Object.assign(space, {
+        visibility: "private",
+        theme: "sohbet",
+        capacity: space.duo ? 2 : 6,
+        lastActive: 0,
+        bans: [],
+        savedBy: [],
+      });
+    }
+    state.tableReports = [];
     state.version = storageVersion;
     writeSnapshot(file, state);
   }

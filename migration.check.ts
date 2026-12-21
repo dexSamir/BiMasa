@@ -253,12 +253,14 @@ test("v3 snapshot upgrades all six memory positions without changing guests or m
       ],
     };
     writeFileSync(file, JSON.stringify(old));
+    const defaults = { visibility: "private", theme: "sohbet", capacity: 6,
+      lastActive: 0, bans: [], savedBy: [] };
     const expected = {
       ...old,
-      version: 4,
+      version: 5, tableReports: [],
       spaces: [
         {
-          ...space,
+          ...space, ...defaults,
           memory: [
             "Bir kitaba yeni bir son yazsan ne değişirdi?",
             "Hangi dünyayı keşfedelim?",
@@ -268,12 +270,17 @@ test("v3 snapshot upgrades all six memory positions without changing guests or m
             "Üç İz · Birlikte tahmin et",
           ],
         },
-        old.spaces[1],
+        { ...old.spaces[1], ...defaults },
       ],
     };
     assert.deepEqual(loadSnapshot(file), expected);
     assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), expected);
     assert.deepEqual(loadSnapshot(file), expected);
+    const duo = { ...space, duo: true, memory: ["Kaydedilmiş soru"] };
+    writeFileSync(file, JSON.stringify({ ...old, version: 4, spaces: [duo] }));
+    assert.deepEqual(loadSnapshot(file), { ...expected, spaces: [
+      { ...duo, ...defaults, capacity: 2 },
+    ] });
     const invalid = JSON.stringify({
       ...old,
       spaces: [{ ...space, memory: [9] }],
@@ -281,7 +288,7 @@ test("v3 snapshot upgrades all six memory positions without changing guests or m
     writeFileSync(file, invalid);
     assert.throws(() => loadSnapshot(file), /Invalid v3/);
     assert.equal(readFileSync(file, "utf8"), invalid);
-    writeFileSync(file, JSON.stringify({ ...old, version: 5 }));
+    writeFileSync(file, JSON.stringify({ ...old, version: 6 }));
     assert.throws(() => loadSnapshot(file), /storage version/);
     writeFileSync(file, JSON.stringify({ ...old, until: 1 }));
     assert.equal(loadSnapshot(file), undefined);
