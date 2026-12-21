@@ -446,6 +446,8 @@ try {
     const t = Date.now();
     const active = p.locator(".card-hand .playable").first();
     if (await active.count()) {
+      const declare = p.locator(".uno-controls button[aria-pressed=false]").filter({ hasText: "UNO!" });
+      if (await declare.count()) await declare.click();
       await active.click();
       await click(p, "Oyna");
     } else if (await p.locator(".stock-card:enabled").count())
@@ -473,7 +475,7 @@ try {
   await wait(b, "Oyun sonrası sohbet");
   await b.getByLabel("Mesaj yaz").fill("Güzel oyundu, bir tur daha? 🎯");
   await click(b, "Gönder");
-  await a.getByText("Güzel oyundu, bir tur daha? 🎯").waitFor();
+  await a.getByRole("log").getByText("Güzel oyundu, bir tur daha? 🎯").waitFor();
   await chatShot("after-game");
   await click(b, "Sohbeti kapat");
   await a.locator(".bubble").waitFor();

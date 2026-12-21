@@ -17,7 +17,7 @@ async function boot() {
 }
 let server = await boot();
 const browser = await chromium.launch();
-const url = "http://127.0.0.1:4292";
+const url = "http://127.0.0.1:" + (process.env.BM_TEST_PORT || 4292);
 const pages = [];
 const click = (p, name) =>
   p
