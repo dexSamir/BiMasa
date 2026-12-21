@@ -1,13 +1,13 @@
-# BiMasa Family 3.1 · Phase 0 baseline
+# BiMasa Family 3.1 · Phase 1 table model
 
-Observed at `572726b` in `bimasa-family` on Node 22.14.0. This describes the running model before the vocabulary and public table work. Command names and Turkish labels below are the ones in the current source.
+Current social table model in `bimasa-family` on Node 22.14.0. The Phase 0 verification record at the end describes the earlier baseline at `572726b`.
 
 ## Which table is which?
 
 | Product concept | Current source and UI | Who sees it |
 | --- | --- | --- |
 | Masa | `server.ts` keeps a `Map<string, Space>`. The client receives summaries in `View.spaces` and its current table in `View.live`. A table has a name and optional meeting time. There is no separate theme, visibility, capacity setting, pin list or public directory. | Members and eligible invitees get summaries. Only a guest currently at the table gets its live projection. |
-| Sual kartı | `src/living.ts` exports `topics`. **Konu aç** in `src/Workspace.tsx` selects one shared `Space.topic`. | Chat-enabled participants see the active card. The summary can also disclose its title to eligible invitees. |
+| Sual kartı | `src/prompts.ts` exports `prompts`. **Sual kartı** in `src/Workspace.tsx` selects one shared `Space.prompt`. | Chat-enabled participants see the active card. The summary can also disclose its title to eligible invitees. |
 | Etkinlik/Oyun | A proposal can create a private `Space.activity` pointing to a `Room`. A guest can have both `Player.space` and `Player.room`. | Players get their seat view. Other guests at the table get activity metadata and retain chat. |
 | Standalone game room | `View.tables` already holds open game room summaries. `View.invites` holds game invitations. **Açık masalar** uses `listing()` in `src/main.tsx`. | Available open rooms appear under **Etkinlikler** and in game selection. Quick matching, bot practice, open rooms and private rooms do not create a Space. |
 
@@ -34,12 +34,13 @@ Tabs sharing a guest key share server state. On the last socket disconnect the s
 
 ## Cards and Hafıza
 
-There are six entries, three two-choice cards, two open questions and **Üç İz** at `puzzleIndex = topics.length - 1`. The four puzzle definitions live in `server.ts`. The puzzle shares the active card slot.
+The picker groups 40 Turkish cards into eight categories. A card has a stable string ID, text and optionally two choices and a follow-up question. A separate random instance ID prevents a late vote from affecting the next card, even when the same card is opened again.
 
-- Any current member with chat enabled can use `topic` with a valid array index more than 2,000 ms after their previous successful opening. This replaces any existing card, generates a fresh ID and resets votes. The state has no automatic expiration.
-- `vote` uses the active ID and overwrites that member's choice. The projection contains the caller's choice and aggregate counts. Open questions use chat.
-- `hint` advances the shared clue count up to three. `guess` records distinct misses, reveals clues or solves the puzzle. The projection supplies revealed clues, choices and misses, with the solution only after success.
-- `pin` saves a non-puzzle index once. `close` removes the current card. `unpin` removes a remembered index and has no owner or quiet-mode check. **Hafıza** resolves each saved index against the current array. No text or vote counts are stored. Reordering that array without mapping the old indices would change existing memories.
+- Any current member with chat enabled can send `prompt` with a card ID or `nextPrompt` with the current instance ID. The commands share a per-guest cooldown of more than 2,000 ms. **Sıradaki kart** cycles through the whole bank and wraps around. Both operations reset votes. Skipping needs no answer.
+- `vote` replaces the caller's choice. The server returns personal choice and aggregate counts. **Seçimini anlat** can prefill a private draft before the first chat message. Open questions use chat. `close` clears only the current card.
+- `pin` stores the exact question text once. **Hafıza** displays saved text directly and can reopen matching cards by ID. Even if a question leaves the bank, its text remains readable and removable via `unpin`. Votes are ephemeral.
+- **Birlikte tapmaca** starts **Üç İz** via `puzzle` with a separate per-guest cooldown of more than 2,000 ms. A second start cannot replace a live puzzle. `Space.puzzle` has its own instance ID. `hint` advances to at most three clues, `guess` records distinct misses or solves, and `closePuzzle` ends it. Clients receive the solution only after success. The puzzle can run alongside the card. Neither tool replaces the other.
+- The shared limit of 16 attempts per socket per two seconds also applies to all these commands. Quiet mode hides the two active tools. The table summary uses `promptText` for the card, separate from the table name.
 
 ## Consent, play and return
 
@@ -58,9 +59,9 @@ The `message23` handler selects the Space before the Room. Chat history is cappe
 
 ## Snapshot and checks
 
-`server.ts` reads `.family31.json` locally, `.family-render.json` in production and the optional `BM_TEST_FILE` in QA. A version other than 3 throws. An expired snapshot is skipped at startup. Each save sets a seven-day expiry and writes a temporary file before renaming it.
+`server.ts` reads `.family31.json` locally, `.family-render.json` in production and the optional `BM_TEST_FILE` in QA. The current format is version 4. At startup `snapshot.ts` upgrades unexpired v3 snapshots atomically using the frozen six original titles, preserving order, session keys, users, friendships, table membership and expiry. Unknown versions or invalid legacy indices fail before writing. An expired snapshot is skipped at startup. Each save sets a seven-day expiry and writes a temporary file before renaming it.
 
-Guests, session key digests, social relationships, blocks, up to 50 history entries per guest, table membership, pending invitations, meeting times, memory indices and results survive a valid reload. Presence, live rooms, matches, active cards, proposals, chat, private mail and reports do not. The current `migration.check.ts` exercises game behavior. It does not prove a storage migration. Seeded parity checks live in `regression/parity.test.ts`.
+Guests, session key digests, social relationships, blocks, up to 50 history entries per guest, table membership, pending invitations, meeting times, saved question texts and results survive a valid reload. Presence, live rooms, matches, active cards, puzzles, proposals, chat, private mail and reports do not. `migration.check.ts` verifies conversion, repeat loads, invalid input, expiry and the full card cycle. `social.qa.mjs` restarts the server with a temporary v3 fixture and checks the displayed memory. Seeded parity checks live in `regression/parity.test.ts`.
 
 ## Phase 0 verification record
 
@@ -75,4 +76,10 @@ Guests, session key digests, social relationships, blocks, up to 50 history entr
 | `MATRIX_ONLY=1 npm run qa` | Passed separately. Covered 20 mode and chat combinations, room isolation, private hands and command validation. |
 | `regression/family24.mjs` | Failed separately on QA port 4398 at line 57. The 2×2 UNO check expects three opponent hands. `src/Arena.tsx` excludes the partner and displays two. If this presentation is intended, assert two opponents and one partner separately while retaining the private-card check. |
 
-No application code, storage schema, engine or test was changed in this phase.
+Phase 0 made no application changes.
+
+## Phase 1 verification record
+
+The build, 46 Node tests, 88 Vitest tests, full browser QA, server matrix, Family24, five-session social cycle and isolated social-table regression passed. The social cycle covers category selection, voting, independent puzzle state, next-card throttling, stale votes, reopening a saved question and rendering its text after a v3 restart. It uses a temporary snapshot. Set `BM_TEST_PORT` to select the same loopback port for its server and browser clients.
+
+The baseline follow-up made mobile notifications compact and moved home notifications clear of navigation. The team test checks the two opponent hands and the separate partner hand. Browser checks now scope message text to the chat log, declare UNO and wait for the Okey draw control to become enabled. The Mafya screen displays the server's existing phase timer and uses the same visible and accessible reveal label. No game rules or engines changed.
