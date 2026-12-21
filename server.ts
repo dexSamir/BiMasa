@@ -3,7 +3,12 @@ import {journey} from "./src/atlas/journey";
 import { cleanText, limit, emoji, type Payload } from "./src/messages";
 import { createServer } from "node:http";
 import type { Living } from "./src/living";
-import { prompts, nextPrompt, type Prompt } from "./src/prompts";
+import {
+  type Space, type TableReport, ban, createPublic, depart, directory,
+  expireEmpty, peek, seedTables, sit, throttle,
+} from "./publicTables";
+import { capacities, themeKeys, themes, type Theme } from "./src/tableThemes";
+import { prompts, nextPrompt } from "./src/prompts";
 import { loadSnapshot, storageVersion, writeSnapshot } from "./snapshot";
 import { existsSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
@@ -117,6 +122,7 @@ type Player = {
   last: number;
   space?: Space;
   proposed?: number;
+  tableTimes?: Map<string, number>;
   prompted?: number;
   puzzleStarted?: number;
 };
@@ -162,40 +168,11 @@ const puzzles = [
     answer: 0,
   },
 ];
-type Space = {
-  id: string;
-  name: string;
-  owner: string;
-  members: string[];
-  pending: string[];
-  duo?: boolean;
-  when?: number;
-  messages: Room["messages"];
-  memory: string[];
-  results: string[];
-  prompt?: {
-    id: string;
-    card: Prompt;
-    votes: Record<string, number>;
-  };
-  puzzle?: {
-    id: string;
-    number: number;
-    shown: number;
-    misses: number[];
-    solved: boolean;
-  };
-  proposal?: {
-    id: string;
-    by: string;
-    game: number;
-    config: Config;
-    expires: number;
-    ready: string[];
-  };
-  activity?: Room;
-};
 const spaces = new Map<string, Space>();
+const tableReports: TableReport[] = [];
+function permit(p: Player, name: string, ms: number) {
+  return throttle(p.tableTimes ??= new Map(), name, Date.now(), ms);
+}
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 const file = production
   ? ".family-render.json"
@@ -207,13 +184,39 @@ if (file && existsSync(file)) {
   if (state) {
     for (const p of state.users) users.set(p.info.id, p);
     for (const [k, v] of state.keys) sessions.set(k, v);
-    for (const s of state.spaces) spaces.set(s.id, s);
+    for (const report of state.tableReports) tableReports.push(report);
+    for (const s of state.spaces) {
+      spaces.set(s.id, s);
+      if (s.visibility === "public") {
+        for (const id of s.members) {
+          const p = users.get(id)!;
+          p.space = s;
+          // Give sessions present at shutdown the normal reconnect window.
+          setTimeout(() => {
+            if (p.space === s && !p.socket && p.last === 0) {
+              removeMember(s, id);
+              save();
+              broadcast();
+            }
+          }, 60000).unref();
+        }
+      }
+    }
   }
 }
+seedTables(spaces, Date.now());
+expireEmpty(spaces, Date.now());
+setInterval(() => {
+  if (expireEmpty(spaces, Date.now())) {
+    save();
+    broadcast();
+  }
+}, 1000).unref();
 function save() {
   if (!file) return;
   const snapshot = {
     version: storageVersion,
+    tableReports,
     until: Date.now() + 7 * 86400000,
     keys: [...sessions],
     users: [...users.values()].map(({ info, data }) => ({
@@ -242,6 +245,10 @@ function describe(s: Space, i: string) {
   return {
     id: s.id,
     name: s.name,
+    visibility: s.visibility,
+    theme: s.theme,
+    capacity: s.capacity,
+    saved: s.savedBy.includes(i),
     duo: s.duo,
     partner: s.duo && i === s.owner ? s.pending[0] : undefined,
     when: s.when,
@@ -264,6 +271,9 @@ function projection(s: Space, p: Player): Living {
     prompt = s.prompt,
     a = s.activity,
     q = s.proposal;
+  const publicChat = s.visibility === "public";
+  const messages = p.data.quiet ? [] : publicChat
+    ? s.messages.filter(m => allowed(i, m.from)) : s.messages;
   const puzzle = s.puzzle,
     entry = puzzle && puzzles[puzzle.number];
   return {
@@ -272,7 +282,12 @@ function projection(s: Space, p: Player): Living {
     owner: s.owner,
     memory: s.memory,
     results: s.results,
-    messages: p.data.quiet ? [] : s.messages,
+    messages,
+    authors: publicChat ? Object.fromEntries([...new Set(messages.map(m=>m.from))]
+      .filter(id=>!s.members.includes(id)).map(id=>{
+        const {name,avatar} = user(id).info;
+        return [id,{name,avatar}];
+      })) : undefined,
     prompt: prompt && !p.data.quiet ? {
       id: prompt.id,
       card: prompt.card,
@@ -304,6 +319,7 @@ function finish(s: Space, result: string) {
   rooms.delete(a);
   invites.delete(a);
   s.activity = undefined;
+  s.lastActive = Date.now();
   save();
   broadcast();
 }
@@ -321,8 +337,12 @@ function removeMember(s: Space, i: string) {
     withdraw(p);
     p.space = undefined;
   }
-  s.members = s.members.filter((j) => j !== i);
   if (s.prompt) delete s.prompt.votes[i];
+  if (s.visibility === "public") {
+    depart(s, i, Date.now());
+    return;
+  }
+  s.members = s.members.filter((j) => j !== i);
   s.results = [];
   s.messages = s.messages.filter((m) => m.from !== i);
   for (const m of s.messages) delete m.reactions[i];
@@ -349,6 +369,16 @@ function social(p: Player, cmd: string, x: any, y: any, z: any) {
     now = Date.now();
   if (!s) {
     if (p.room) return false;
+    if (cmd === "createPublic") {
+      if (!permit(p, "createPublic", 5000) ||
+          [...spaces.values()].filter(t => t.owner === i).length >= 10) return false;
+      const created = createPublic(spaces, i, x, now);
+      if (!created) return false;
+      p.space = created;
+      save();
+      broadcast();
+      return true;
+    }
     if (cmd === "meet") {
       if (!doublyLinked(i, x) || p.data.quiet || user(x).data.quiet)
         return false;
@@ -380,12 +410,16 @@ function social(p: Player, cmd: string, x: any, y: any, z: any) {
         " ve " +
         user(z.guest).info.name.split(" ")[0];
       y = null;
-    } else z = undefined;
+    }
     if (cmd === "create" || cmd === "meet") {
-      const name = cleanText(x);
+      const duo = cmd === "meet";
+      const theme: Theme = duo ? "sohbet" : z?.theme ?? "sohbet";
+      const seats = duo ? 2 : z?.capacity ?? 6;
+      if (!themeKeys.includes(theme) || (!duo && !capacities.includes(seats))) return false;
+      const name = x === "" ? themes[theme] + " Masası" : cleanText(x);
       if (
         !name ||
-        name.length > 36 ||
+        [...name].length > 40 ||
         [...spaces.values()].filter((t) => t.owner === i).length >= 10
       )
         return false;
@@ -400,8 +434,10 @@ function social(p: Player, cmd: string, x: any, y: any, z: any) {
         when: y,
         owner: i,
         members: [i],
-        pending: z?.guest ? [z.guest] : [],
-        duo: !!z?.guest,
+        visibility: "private", theme, capacity: seats,
+        lastActive: now, bans: [], savedBy: [],
+        pending: duo ? [z.guest] : [],
+        duo,
 
         messages: [],
         results: [],
@@ -416,11 +452,13 @@ function social(p: Player, cmd: string, x: any, y: any, z: any) {
         t.pending = t.pending.filter((j) => j !== i);
         if (t.duo && cmd === "ignore") removeMember(t, t.owner);
       } else if (cmd === "enter") {
-        if (!t.members.includes(i)) {
-          if (!eligible(t, i) || t.members.length >= 6) return false;
+        if (t.visibility === "public") {
+          if (!permit(p, "enter", 1000) || !sit(spaces, t, i, allowed, now)) return false;
+        } else if (!t.members.includes(i)) {
+          if (!eligible(t, i) || t.members.length >= t.capacity) return false;
           t.pending = t.pending.filter((j) => j !== i);
           t.members.push(i);
-          if (t.members.length === 6) t.pending = [];
+          if (t.members.length === t.capacity) t.pending = [];
         }
         p.space = t;
       } else return false;
@@ -428,20 +466,25 @@ function social(p: Player, cmd: string, x: any, y: any, z: any) {
   } else {
     if (x !== s.id) return false;
     const q = s.proposal;
-    if (cmd === "back") {
+    if (cmd === "removeMember" && permit(p, "removeMember", 1000) && ban(s, i, y)) {
+      removeMember(s, y);
+      for (const link of user(y).links ?? []) link.emit("notice", "Masa sahibi seni masadan çıkardı.");
+    } else if (cmd === "back" && s.visibility === "public") {
+      removeMember(s, i);
+    } else if (cmd === "back") {
       leave(p);
       withdraw(p);
       p.space = undefined;
     } else if (cmd === "forget") removeMember(s, i);
-    else if (cmd === "delete" && s.owner === i) {
+    else if (cmd === "delete" && s.visibility === "private" && s.owner === i) {
       for (const j of [...s.members]) removeMember(s, j);
     } else if (
-      cmd === "offer" &&
+      cmd === "offer" && s.visibility === "private" &&
       !s.duo &&
       s.owner === i &&
       p.data.friends.includes(y) &&
       !s.members.includes(y) &&
-      s.members.length < 6 &&
+      s.members.length < s.capacity &&
       !s.pending.includes(y) &&
       s.members.every((j) => allowed(j, y))
     )
@@ -454,7 +497,7 @@ function social(p: Player, cmd: string, x: any, y: any, z: any) {
       now - (p.proposed ?? 0) >= 5000
     ) {
       const config = configFor(y, z);
-      if (!config || config.count > (s.duo ? 2 : 6)) return false;
+      if (!config || config.count > s.capacity) return false;
       p.proposed = now;
       const id = randomUUID();
       s.proposal = {
@@ -531,8 +574,10 @@ function social(p: Player, cmd: string, x: any, y: any, z: any) {
       s.memory = s.memory.filter((n) => n !== y);
     else return false;
   }
+  if (s?.visibility === "public") s.lastActive = now;
   if (s && ["vote", "guess", "hint", "pass"].includes(cmd)) {
-    refresh(s);
+    if (s.visibility === "public") broadcast();
+    else refresh(s);
     return true;
   }
   if (!["prompt", "nextPrompt", "puzzle", "closePuzzle", "close", "suggest", "cancel", "yes"].includes(cmd)) save();
@@ -631,7 +676,7 @@ function sync(p: Player) {
       (u) => u.links?.size && !robot(u.info.id),
     ).length,
     spaces: [...spaces.values()]
-      .filter((s) => s.members.includes(id) || eligible(s, id))
+      .filter((s) => s.visibility === "private" && (s.members.includes(id) || eligible(s, id)))
       .map((s) => describe(s, id)),
     live: p.space && projection(p.space, p),
     mail: p.data.quiet ? [] : p.data.mail,
@@ -646,7 +691,8 @@ function sync(p: Player) {
       messages: p.data.quiet ? [] : p.room.messages,
       board: matches.get(p.room)?.view(p.room.players.indexOf(id)) ?? blank(),
     },
-    tables: open.filter((r) => r.mode === "open").map(table),
+    tables: directory(spaces, id, allowed, present),
+    gameRooms: open.filter((r) => r.mode === "open").map(table),
     invites: open.filter((r) => invites.get(r)?.has(id)).map(table),
   };
   if (p.room)
@@ -974,6 +1020,9 @@ io.on("connection", (socket) => {
     if (peer) {
       sync(peer);
       sync(p);
+    } else if (p.space?.visibility === "public") {
+      p.space.lastActive = now;
+      broadcast();
     } else if (p.space) refresh(p.space);
     else local(p.room!);
     return true;
@@ -986,9 +1035,27 @@ io.on("connection", (socket) => {
   socket.on("living", (cmd, x, y, z) => {
     const now = Date.now();
     recent = recent.filter((t) => now - t < 2000);
-    if (recent.length >= 16) return fail();
+    if (recent.length >= 16 || !p.links?.has(socket)) {
+      if (cmd === "peek" && typeof y === "function") y(null);
+      return fail();
+    }
     recent.push(now);
-    if (!p.links?.has(socket) || !social(p, cmd, x, y, z)) fail();
+    if (cmd === "peek") {
+      if (typeof y !== "function") return fail();
+      if (!permit(p, "peek", 500)) return y(null);
+      return y(peek(spaces.get(x), id, allowed, member => user(member).info, d.quiet));
+    }
+    if (cmd === "saveTable") {
+      const t = spaces.get(x);
+      if (!permit(p, "saveTable", 500) || t?.visibility !== "public" ||
+          typeof y !== "boolean" || (y && p.space !== t)) return fail();
+      t.savedBy = t.savedBy.filter(member => member !== id);
+      if (y) t.savedBy.push(id);
+      save();
+      sync(p);
+      return;
+    }
+    if (!social(p, cmd, x, y, z)) fail();
   });
   let lastInk = 0,
     lastGuess = 0;
@@ -1110,14 +1177,14 @@ io.on("connection", (socket) => {
       const q = user(x);
       if (
         cmd === "follow" &&
-        (!q.data.hidden || r?.players.includes(x) || q.data.following.includes(id) || d.friends.includes(x) || d.following.includes(x))
+        (!q.data.hidden || p.space?.members.includes(x) || r?.players.includes(x) || q.data.following.includes(id) || d.friends.includes(x) || d.following.includes(x))
       )
         d.following = d.following.includes(x)
           ? d.following.filter((a) => a !== x)
           : [...d.following, x];
       else if (
         cmd === "request" &&
-        (!q.data.hidden || r?.players.includes(x)) &&
+        (!q.data.hidden || p.space?.members.includes(x) || r?.players.includes(x)) &&
         !d.friends.includes(x) &&
         !d.requests.includes(x) &&
         !q.data.requests.includes(id)
@@ -1130,11 +1197,16 @@ io.on("connection", (socket) => {
       } else if (cmd === "remove") unlink(id, x);
       else if (cmd === "block" || cmd === "report") {
         if (cmd === "report") {
-          reports.push({ by: id, target: x, at: Date.now() });
-          socket.emit(
-            "notice",
-            "Yerel bildirim kaydedildi ve oyuncu engellendi.",
-          );
+          const table = p.space;
+          if (table?.visibility === "public" && table.members.includes(x)) {
+            const reason = y === undefined ? "Oyuncu davranışı" : cleanText(y);
+            if (!reason || [...reason].length > 120 || !permit(p, "report", 1000)) return fail();
+            tableReports.push({ reporter: id, target: x, table: table.id, time: Date.now(), reason });
+            socket.emit("notice", "Şikâyet kaydedildi ve oyuncu engellendi.");
+          } else {
+            reports.push({ by: id, target: x, at: Date.now() });
+            socket.emit("notice", "Yerel bildirim kaydedildi ve oyuncu engellendi.");
+          }
         }
         d.following = d.following.filter((a) => a !== x);
         q.data.following = q.data.following.filter((a) => a !== id);
@@ -1264,8 +1336,13 @@ io.on("connection", (socket) => {
     p.last = since;
     setTimeout(() => {
       if (!p.socket && p.last === since) {
-        leave(p, true);
-        p.space = undefined;
+        if (p.space?.visibility === "public") {
+          removeMember(p.space, id);
+          save();
+        } else {
+          leave(p, true);
+          p.space = undefined;
+        }
         broadcast();
       }
     }, 60000).unref();

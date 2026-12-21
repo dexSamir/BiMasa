@@ -2,6 +2,10 @@ import type { Message } from "./model";
 import type { Config } from "./modes";
 import type { Prompt } from "./prompts";
 export type Summary = {
+  visibility: "private" | "public";
+  theme: import("./tableThemes").Theme;
+  capacity: number;
+  saved: boolean;
   duo?: boolean;
   partner?: string;
   promptText?: string;
@@ -18,6 +22,7 @@ export type Living = Summary & {
   pending: string[];
   owner: string;
   messages: Message[];
+  authors?: Record<string,{name:string;avatar:number}>;
   memory: string[];
   results: string[];
   prompt?: {

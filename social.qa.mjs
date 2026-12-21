@@ -111,8 +111,8 @@ try {
   await peer.getByLabel("Mesaj yaz").fill("Ormanda hangi ağaç konuşurdu?");
   await click(peer, "Gönder");
   await a.getByText("Ormanda hangi ağaç konuşurdu?").waitFor();
-  await click(a, "Masalarıma dön");
-  await click(peer, "Masalarıma dön");
+  await click(a, "Çık");
+  await click(peer, "Çık");
   await click(a, "Buluş");
   await wait(a, () => v.live?.prompt?.counts[1] === 1);
   await emit(a, "living", "delete", await a.evaluate(() => v.live.id));
@@ -340,16 +340,17 @@ try {
   await e.waitForFunction(() => !v.live.proposal, null, { timeout: 96000 });
   assert(!(await e.evaluate(() => v.room)));
   console.log("unfilled proposal expired without starting");
-  await click(a, "Masalarıma dön");
+  await click(a, "Çık");
   await snap(a, "saved");
   server.kill();
   await once(server, "exit");
   // Recreate a v3 snapshot in the temporary QA directory, with real guest keys.
   const snapshot = JSON.parse(readFileSync(file, "utf8"));
-  assert.equal(snapshot.version, 4);
+  assert.equal(snapshot.version, 5);
   const saved = snapshot.spaces.find(s => s.id === sid);
   assert.deepEqual(saved.memory, ["Hangi dünyayı keşfedelim?"]);
   assert(!("prompt" in saved || "puzzle" in saved));
+  snapshot.spaces = snapshot.spaces.filter(s => s.visibility === "private");
   snapshot.version = 3;
   saved.memory = [0];
   writeFileSync(file, JSON.stringify(snapshot));
@@ -370,7 +371,7 @@ try {
   await click(a, /Hafıza/);
   await a.getByText("Hangi dünyayı keşfedelim?", { exact: true }).waitFor();
   await click(a, /Hafıza/);
-  assert.equal(JSON.parse(readFileSync(file, "utf8")).version, 4);
+  assert.equal(JSON.parse(readFileSync(file, "utf8")).version, 5);
   console.log("restart and migrated v3 memory passed");
   await emit(a, "living", "suggest", sid, 0);
   await wait(a, () => v.live.proposal);
@@ -396,6 +397,24 @@ try {
   console.log(
     "conflict, duplicate, stale, throttle, block and deletion passed",
   );
+  await e.reload();
+  await wait(e, () => window.v && !v.live);
+  await emit(a, "living", "createPublic", {
+    title: "Yazılım", theme: "teknoloji", capacity: 4,
+  });
+  await wait(a, () => v.live?.visibility === "public");
+  const table = await a.evaluate(() => v.live.id);
+  await emit(e, "living", "enter", table);
+  await wait(a, () => v.live.members.length === 2);
+  const target = await id(e);
+  await emit(a, "action", "report", target, "Spam");
+  await wait(a, () => v.live.members.length === 1);
+  const report = JSON.parse(readFileSync(file, "utf8")).tableReports.at(-1);
+  assert(report.time > 0);
+  assert.deepEqual(report, {
+    reporter: await id(a), target, table, time: report.time, reason: "Spam",
+  });
+  console.log("public table report persisted and members separated");
 } finally {
   await browser.close();
   server.kill();

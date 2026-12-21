@@ -197,7 +197,8 @@ export type View = Social & {
   me: Person;
   people: Person[];
   sent: string[];
-  tables: Table[];
+  tables: import("./tableThemes").PublicSummary[];
+  gameRooms: Table[];
   invites: Table[];
   room?: Room;
 };

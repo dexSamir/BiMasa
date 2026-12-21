@@ -143,6 +143,7 @@ function sample(game: number): View {
     quiet: false,
     hidden: true,
     tables: [],
+    gameRooms: [],
     invites: [],
     following: [],
     friends: [],
