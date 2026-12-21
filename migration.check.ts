@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -257,7 +258,7 @@ test("v3 snapshot upgrades all six memory positions without changing guests or m
       lastActive: 0, bans: [], savedBy: [] };
     const expected = {
       ...old,
-      version: 5, tableReports: [],
+      version: 6, tableReports: [],
       spaces: [
         {
           ...space, ...defaults,
@@ -288,7 +289,7 @@ test("v3 snapshot upgrades all six memory positions without changing guests or m
     writeFileSync(file, invalid);
     assert.throws(() => loadSnapshot(file), /Invalid v3/);
     assert.equal(readFileSync(file, "utf8"), invalid);
-    writeFileSync(file, JSON.stringify({ ...old, version: 6 }));
+    writeFileSync(file, JSON.stringify({ ...old, version: 7 }));
     assert.throws(() => loadSnapshot(file), /storage version/);
     writeFileSync(file, JSON.stringify({ ...old, until: 1 }));
     assert.equal(loadSnapshot(file), undefined);
@@ -310,4 +311,53 @@ test("the prompt cycle visits every distinct card once, excluding Üç İz", () 
   }
   assert.equal(card.id, prompts[0].id);
   assert.equal(seen.size, prompts.length);
+});
+
+test("v5 preserves moderation records and never infers a guest declaration", () => {
+  const dir = mkdtempSync(join(tmpdir(), "bimasa-v5-"));
+  try {
+    const file = join(dir, "state.json");
+    const old = {
+      version: 5,
+      until: Date.now() + 60000,
+      users: [{ info: { id: "a" }, data: { friends: ["b"], blocked: ["c"] } }],
+      keys: [["private-session-digest", "a"]],
+      spaces: [{
+        id: "t", name: "Film", theme: "film-dizi", visibility: "public",
+        members: ["a"], bans: ["b", "c"], savedBy: ["a"], memory: ["Soru"],
+      }],
+      tableReports: ["b", "c"].map(target => ({
+        reporter: "a", target, reason: "Spam", table: "t", time: Date.now(),
+      })),
+    };
+    writeFileSync(file, JSON.stringify(old));
+    const state = loadSnapshot(file);
+    assert.equal(state.version, 6);
+    assert.deepEqual(state.users, old.users);
+    assert.deepEqual(state.spaces, old.spaces);
+    assert.deepEqual(state.keys, old.keys);
+    const [first, second] = state.tableReports;
+    assert(first.id && second.id && first.id !== second.id);
+    assert.deepEqual(first, { ...old.tableReports[0], id: first.id });
+    assert.deepEqual(loadSnapshot(file), state);
+    const run = (...args: string[]) => spawnSync(process.execPath,
+      ["--import", "tsx", "moderate.ts", file, ...args], { encoding: "utf8" });
+    const before = readFileSync(file, "utf8");
+    const list = run("list");
+    assert.equal(list.status, 0, list.stderr);
+    assert(!list.stdout.includes("private-session-digest"));
+    assert.deepEqual(JSON.parse(list.stdout).bans, ["b", "c"].map(guest => ({
+      guest, table: "t", name: "Film",
+    })));
+    assert.equal(run("clear-report", "missing").status, 1);
+    assert.equal(run("clear-ban", "missing", "c").status, 1);
+    assert.equal(readFileSync(file, "utf8"), before);
+    assert.equal(run("clear-report", first.id).status, 0);
+    assert.equal(run("clear-ban", "t", "b").status, 0);
+    assert.deepEqual(loadSnapshot(file), {
+      ...state, tableReports: [second], spaces: [{ ...old.spaces[0], bans: ["c"] }],
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

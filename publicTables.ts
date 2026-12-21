@@ -58,9 +58,11 @@ export type Space = {
 };
 
 export type TableReport = {
+  id: string;
+  entry?: string;
   reporter: string;
   target: string;
-  table: string;
+  table: string | null;
   time: number;
   reason: string;
 };

@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "npm run build && npm start",
     "start": "tsx server.ts",
+    "moderate": "tsx moderate.ts",
     "build": "tsc --noEmit && vite build",
     "test": "node --import tsx --test rules.check.ts migration.check.ts && vitest run regression",
     "qa": "node qa.mjs"

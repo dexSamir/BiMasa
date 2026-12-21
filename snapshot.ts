@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 
 // Frozen v3 positions. The live card bank may be edited or rearranged.
@@ -10,7 +11,7 @@ const legacyTitles = [
   "Üç İz · Birlikte tahmin et",
 ];
 
-export const storageVersion = 5;
+export const storageVersion = 6;
 
 export function writeSnapshot(file: string, snapshot: unknown) {
   writeFileSync(file + ".tmp", JSON.stringify(snapshot), { mode: 0o600 });
@@ -19,7 +20,7 @@ export function writeSnapshot(file: string, snapshot: unknown) {
 
 export function loadSnapshot(file: string) {
   const state = JSON.parse(readFileSync(file, "utf8"));
-  if (![3, 4, storageVersion].includes(state.version))
+  if (![3, 4, 5, storageVersion].includes(state.version))
     throw Error("Family storage version");
   if (!(state.until > Date.now())) return;
   if (state.version === 3) {
@@ -44,6 +45,14 @@ export function loadSnapshot(file: string) {
       });
     }
     state.tableReports = [];
+    state.version = 5;
+  }
+  if (state.version === 5) {
+    for (const report of state.tableReports) report.id = randomUUID();
+    for (const guest of state.users) {
+      delete guest.data.adultDeclared;
+      delete guest.data.rulesRead;
+    }
     state.version = storageVersion;
     writeSnapshot(file, state);
   }
