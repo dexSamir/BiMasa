@@ -5,16 +5,19 @@ import {
   Bookmark,
   Gamepad2,
   MessageCircle,
+  Puzzle,
   Users,
 } from "lucide-react";
 import { socket } from "./connection";
 import { games, type View } from "./model";
-import { topics } from "./living";
+import { prompts } from "./prompts";
 import { defaults, label } from "./modes";
 import { ModePicker } from "./ModePicker";
 import { Art, Avatar } from "./art";
 import Chat from "./Chat";
 import "./living.css";
+const categories = [...new Set(prompts.map((card) => card.category))];
+
 export function act(...args: unknown[]) {
   if (socket.connected) socket.emit("living", ...args);
 }
@@ -35,9 +38,11 @@ export default function Living({
 }) {
   const s = v.live!,
     q = s.proposal,
-    t = s.topic,
+    prompt = s.prompt,
+    puzzle = s.puzzle,
     owner = s.owner === v.me.id;
   const [panel, set] = useState(""),
+    [category, chooseCategory] = useState(categories[0]),
     [g, game] = useState(0),
     [config, change] = useState(defaults(0));
   const run = (cmd: string, ...args: unknown[]) => act(cmd, s.id, ...args);
@@ -45,8 +50,8 @@ export default function Living({
   const available = v.people.filter(
     (p) => v.friends.includes(p.id) && !s.members.includes(p.id),
   );
-  const pick = (n: number) => {
-    run("topic", n);
+  const pick = (id: string) => {
+    run("prompt", id);
     set("");
   };
   const [passed, pass] = useState("");
@@ -72,10 +77,24 @@ export default function Living({
         <aside>
           <div className="tools30">
             {!v.quiet && (
-              <button onClick={() => toggle("topics")}>
-                <MessageCircle />
-                Konu aç
-              </button>
+              <>
+                <button
+                  aria-expanded={panel === "prompts"}
+                  onClick={() => toggle("prompts")}
+                >
+                  <MessageCircle /> Sual kartı
+                </button>
+                <button
+                  aria-pressed={!!puzzle}
+                  onClick={() => {
+                    set("");
+                    if (puzzle) run("closePuzzle", puzzle.id);
+                    else run("puzzle");
+                  }}
+                >
+                  <Puzzle /> Birlikte tapmaca
+                </button>
+              </>
             )}
             {!q && !s.playing && (
               <button className="primary" onClick={() => toggle("pick")}>
@@ -84,7 +103,7 @@ export default function Living({
               </button>
             )}
             <button
-              aria-label="Hafıza · kayıtlı konular"
+              aria-label="Hafıza · kayıtlı sual kartları"
               onClick={() => toggle("memory")}
             >
               <Bookmark />
@@ -183,13 +202,24 @@ export default function Living({
               )}
             </div>
           )}
-          {panel === "topics" && (
-            <div className="box30">
-              {topics.map(([title], i) => (
-                <button key={title} onClick={() => pick(i)}>
-                  {title}
-                </button>
-              ))}
+          {panel === "prompts" && !v.quiet && (
+            <div className="box30 promptPicker">
+              <select
+                aria-label="Sual kartı kategorisi"
+                value={category}
+                onChange={(e) => chooseCategory(e.target.value)}
+              >
+                {categories.map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+              {prompts
+                .filter((card) => card.category === category)
+                .map((card) => (
+                  <button key={card.id} onClick={() => pick(card.id)}>
+                    {card.text}
+                  </button>
+                ))}
             </div>
           )}
           {panel === "memory" && (
@@ -197,18 +227,24 @@ export default function Living({
               <b>Masa hafızası</b>
               {!s.memory.length && (
                 <small>
-                  Konu kartındaki kaydet düğmesiyle bir soruyu burada sakla.
+                  Sual kartında Kaydet düğmesine basarak soruyu burada
+                  saklayabilirsin.
                 </small>
               )}
-              {s.memory.map((i) => (
-                <div key={i}>
-                  <p>{topics[i][0]}</p>
-                  <div className="flex">
-                    {!v.quiet && <button onClick={() => pick(i)}>Aç</button>}
-                    <button onClick={() => run("unpin", i)}>Sil</button>
+              {s.memory.map((text) => {
+                const card = prompts.find((item) => item.text === text);
+                return (
+                  <div key={text}>
+                    <p>{text}</p>
+                    <div className="flex">
+                      {!v.quiet && card && (
+                        <button onClick={() => pick(card.id)}>Aç</button>
+                      )}
+                      <button onClick={() => run("unpin", text)}>Sil</button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
               {s.results.map((r, i) => (
                 <small key={i}>{r}</small>
               ))}
@@ -310,79 +346,82 @@ export default function Living({
               <p>Tur {s.playing.round}</p>
             </details>
           )}
-          {t && (
-            <div className="box30">
-              <b>{topics[t.index][0]}</b>
-              {t.puzzle && (
+          {prompt && (
+            <section className="box30" aria-label="Açık sual kartı">
+              <small>Sual kartı · {prompt.card.category}</small>
+              <b aria-live="polite">{prompt.card.text}</b>
+              {prompt.card.choices?.map((choice, i) => (
+                <button
+                  key={choice}
+                  aria-pressed={prompt.mine === i}
+                  onClick={() => run("vote", prompt.id, i)}
+                >
+                  {choice} · {prompt.counts[i]}
+                </button>
+              ))}
+              {prompt.mine !== undefined && prompt.card.followUp && (
+                <small>{prompt.card.followUp}</small>
+              )}
+              <button
+                className="primary"
+                onClick={() => run("nextPrompt", prompt.id)}
+              >
+                Sıradaki kart
+              </button>
+              <div className="flex">
+                <button
+                  disabled={s.memory.includes(prompt.card.text)}
+                  onClick={() => run("pin", prompt.id)}
+                >
+                  {s.memory.includes(prompt.card.text)
+                    ? "Kaydedildi"
+                    : "Kaydet"}
+                </button>
+                <button onClick={() => run("close", prompt.id)}>Kapat</button>
+              </div>
+            </section>
+          )}
+          {puzzle && (
+            <section className="box30" aria-label="Birlikte tapmaca">
+              <b>Üç İz</b>
+              <small>
+                İpuçlarını birlikte açın. Yanlış seçim bir ipucu daha gösterir.
+              </small>
+              {puzzle.clues.map((text, n) => (
+                <p key={text}>
+                  {n + 1} · {text}
+                </p>
+              ))}
+              {puzzle.solved ? (
+                <strong role="status">Buldunuz! {puzzle.solved}</strong>
+              ) : (
                 <>
-                  <small>
-                    İpuçlarını birlikte açın. Yanlış seçim bir ipucu daha
-                    gösterir.
-                  </small>
-                  {t.puzzle.clues.map((text, n) => (
-                    <p key={text}>
-                      {n + 1} · {text}
-                    </p>
+                  {puzzle.options.map((text, n) => (
+                    <button
+                      key={text}
+                      disabled={puzzle.misses.includes(n)}
+                      onClick={() => run("guess", puzzle.id, n)}
+                    >
+                      {text}
+                    </button>
                   ))}
-                  {t.puzzle.solved ? (
-                    <strong role="status">Buldunuz! {t.puzzle.solved}</strong>
-                  ) : (
-                    <>
-                      {t.puzzle.options.map((text, n) => (
-                        <button
-                          key={text}
-                          disabled={t.puzzle!.misses.includes(n)}
-                          onClick={() => run("guess", t.id, n)}
-                        >
-                          {text}
-                        </button>
-                      ))}
-                      {t.puzzle.clues.length < 3 && (
-                        <button
-                          className="primary"
-                          onClick={() =>
-                            run("hint", t.id, t.puzzle!.clues.length)
-                          }
-                        >
-                          İpucu aç
-                        </button>
-                      )}
-                    </>
+                  {puzzle.clues.length < 3 && (
+                    <button
+                      className="primary"
+                      onClick={() =>
+                        run("hint", puzzle.id, puzzle.clues.length)
+                      }
+                    >
+                      İpucu aç
+                    </button>
                   )}
                 </>
               )}
-              {topics[t.index].slice(1).map((a, i) => (
-                <button
-                  key={a}
-                  aria-pressed={t.mine === i}
-                  onClick={() => run("vote", t.id, i)}
-                >
-                  {a} · {t.counts[i]}
-                </button>
-              ))}
-              {t.mine !== undefined && (
-                <small>
-                  {
-                    [
-                      "Yanına tek bir eşya alabilsen ne seçerdin?",
-                      "Orada bir gün nasıl geçerdi?",
-                      "İlk cümleyi sen yazsan ne olurdu?",
-                    ][t.index]
-                  }
-                </small>
-              )}
-              <div className="flex">
-                {!t.puzzle && (
-                  <button
-                    disabled={s.memory.includes(t.index)}
-                    onClick={() => run("pin", t.id)}
-                  >
-                    {s.memory.includes(t.index) ? "Kaydedildi" : "Kaydet"}
-                  </button>
-                )}
-                <button onClick={() => run("close", t.id)}>Kapat</button>
-              </div>
-            </div>
+
+              <button onClick={() => run("closePuzzle", puzzle.id)}>
+                Tapmacayı kapat
+              </button>
+            </section>
           )}
           {s.duo && s.pending.length > 0 && (
             <p className="result30">

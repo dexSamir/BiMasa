@@ -1,18 +1,10 @@
 import type { Message } from "./model";
 import type { Config } from "./modes";
-export const topics = [
-  ["Hangi dünyayı keşfedelim?", "Okyanusun dibi", "Uzak bir gezegen"],
-  ["Birlikte ne tasarlayalım?", "Uçan bir şehir", "Konuşan bir orman"],
-  ["Bir hikâye nerede başlasın?", "Son vapurda", "Eski bir kitapçıda"],
-  ["Hangi icat günlük hayatı kolaylaştırır?"],
-  ["Bir kitaba yeni bir son yazsan ne değişirdi?"],
-  ["Üç İz · Birlikte tahmin et"],
-];
-export const puzzleIndex = topics.length - 1;
+import type { Prompt } from "./prompts";
 export type Summary = {
   duo?: boolean;
   partner?: string;
-  subject?: string;
+  promptText?: string;
   names: string[];
   id: string;
   name: string;
@@ -26,19 +18,20 @@ export type Living = Summary & {
   pending: string[];
   owner: string;
   messages: Message[];
-  memory: number[];
+  memory: string[];
   results: string[];
-  topic?: {
-    puzzle?: {
-      clues: string[];
-      options: string[];
-      misses: number[];
-      solved?: string;
-    };
-    index: number;
+  prompt?: {
+    id: string;
+    card: Prompt;
     counts: number[];
     mine?: number;
+  };
+  puzzle?: {
     id: string;
+    clues: string[];
+    options: string[];
+    misses: number[];
+    solved?: string;
   };
   proposal?: {
     id: string;

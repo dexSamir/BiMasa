@@ -3,7 +3,7 @@ import { chromium } from "playwright";
 import { AxeBuilder } from "@axe-core/playwright";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 const file = mkdtempSync(tmpdir() + "/family-") + "/state.json";
@@ -96,8 +96,8 @@ try {
   await snap(peer, "invitation");
   await click(peer, "Katıl");
   await wait(peer, () => v.live?.members.length === 2);
-  assert.equal(await peer.evaluate(() => v.live.topic),undefined);
-  await click(peer,"Konu aç");
+  assert.equal(await peer.evaluate(() => v.live.prompt),undefined);
+  await click(peer,"Sual kartı");
   await click(peer,"Birlikte ne tasarlayalım?");
   await click(peer, /Konuşan bir orman/);
   await snap(peer, "pair");
@@ -114,7 +114,7 @@ try {
   await click(a, "Masalarıma dön");
   await click(peer, "Masalarıma dön");
   await click(a, "Buluş");
-  await wait(a, () => v.live?.topic.counts[1] === 1);
+  await wait(a, () => v.live?.prompt?.counts[1] === 1);
   await emit(a, "living", "delete", await a.evaluate(() => v.live.id));
   await wait(a, () => !v.live);
   await click(a,"Arkadaş masası kur");
@@ -151,34 +151,55 @@ try {
       await snap(a, "conversation");
     }
   }
-  await click(a, "Konu aç");
+  await click(a, "Sual kartı");
+  await a.getByLabel("Sual kartı kategorisi").selectOption("Müzik");
+  await a.getByText("Yağmur sesine hangisi eşlik etsin?").waitFor();
+  await a.getByLabel("Sual kartı kategorisi").selectOption("Hayal");
   await click(a, /Hangi dünyayı/);
   await click(b, /Uzak bir gezegen/);
   await click(a, "Kaydet");
-  await snap(a, "topics");
+  await snap(a, "prompts");
   await click(b, /Hafıza/);
   await snap(b, "memory");
   await click(b, /Hafıza/);
+  await click(c, "Birlikte tapmaca");
+  await wait(a, () => v.live.puzzle && v.live.prompt.counts[1] === 1);
+  const oldPrompt = await a.evaluate(() => v.live.prompt.id);
+  await click(d, "Sıradaki kart");
+  await wait(a, () => v.live.prompt.card.id === "design");
+  await wait(d, () => v.live.prompt.card.id === "design");
+  const current = await d.evaluate(() => v.live.prompt.id);
+  await emit(d, "living", "nextPrompt", sid, current);
+  await d.locator(".toast").waitFor();
+  assert.equal(await d.evaluate(() => v.live.prompt.id), current);
+  await emit(b, "living", "vote", sid, oldPrompt, 1);
+  await b.locator(".toast").waitFor();
+  assert.deepEqual(await b.evaluate(() => v.live.prompt.counts), [0, 0]);
   await click(a, "Kapat");
-  await click(c, "Konu aç");
-  await click(c, /Üç İz/);
+  await wait(b, () => !v.live.prompt && v.live.puzzle);
+  console.log("independent puzzle, next card throttle and stale vote passed");
   await click(a, "İpucu aç");
-  await wait(b, () => v.live.topic.puzzle.clues.length === 2);
+  await wait(b, () => v.live.puzzle?.clues.length === 2);
   await snap(a, "uc-iz");
   await snap(b, "uc-iz");
-  const puzzle = await b.evaluate(() => v.live.topic.puzzle);
+  const puzzle = await b.evaluate(() => v.live.puzzle);
   assert(!("answer" in puzzle));
   for (const [n, option] of puzzle.options.entries()) {
     await click(b, option);
     await a.waitForFunction(
       (n) =>
-        v.live.topic.puzzle.solved || v.live.topic.puzzle.misses.includes(n),
+        v.live.puzzle.solved || v.live.puzzle.misses.includes(n),
       n,
     );
-    if (await a.evaluate(() => v.live.topic.puzzle.solved)) break;
+    if (await a.evaluate(() => v.live.puzzle.solved)) break;
   }
   await a.getByText(/Buldunuz/).waitFor();
   await snap(a, "uc-iz-result");
+  await click(b, "Hafıza · kayıtlı sual kartları");
+  await click(b, "Aç");
+  await wait(a, () => v.live.prompt?.card.id === "world");
+  await click(a, "Tapmacayı kapat");
+  await wait(a, () => !v.live.puzzle && v.live.prompt);
   await click(a, "Kapat");
 
   for (const p of [a, b])
@@ -323,6 +344,15 @@ try {
   await snap(a, "saved");
   server.kill();
   await once(server, "exit");
+  // Recreate a v3 snapshot in the temporary QA directory, with real guest keys.
+  const snapshot = JSON.parse(readFileSync(file, "utf8"));
+  assert.equal(snapshot.version, 4);
+  const saved = snapshot.spaces.find(s => s.id === sid);
+  assert.deepEqual(saved.memory, ["Hangi dünyayı keşfedelim?"]);
+  assert(!("prompt" in saved || "puzzle" in saved));
+  snapshot.version = 3;
+  saved.memory = [0];
+  writeFileSync(file, JSON.stringify(snapshot));
   server = await boot();
   await a.reload();
   await wait(a, () => window.v?.spaces.length);
@@ -337,7 +367,11 @@ try {
     ]),
     [sid, 4, 1, 0],
   );
-  console.log("restart passed");
+  await click(a, /Hafıza/);
+  await a.getByText("Hangi dünyayı keşfedelim?", { exact: true }).waitFor();
+  await click(a, /Hafıza/);
+  assert.equal(JSON.parse(readFileSync(file, "utf8")).version, 4);
+  console.log("restart and migrated v3 memory passed");
   await emit(a, "living", "suggest", sid, 0);
   await wait(a, () => v.live.proposal);
   const token = await a.evaluate(() => v.live.proposal.id);

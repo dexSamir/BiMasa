@@ -467,7 +467,7 @@ function App() {
             {!s.invited && s.members.length > 1 && (
               <small>{s.names.filter((n) => n !== me.name).join(" · ")}</small>
             )}
-            {s.subject && <p>{s.subject}</p>}
+            {s.promptText && <p>{s.promptText}</p>}
             {s.when && <small>{new Date(s.when).toLocaleString("tr")}</small>}
           </div>
           <div className="meetActions">

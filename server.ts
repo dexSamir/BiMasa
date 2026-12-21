@@ -2,8 +2,10 @@ import { summary } from "./src/metrics";
 import {journey} from "./src/atlas/journey";
 import { cleanText, limit, emoji, type Payload } from "./src/messages";
 import { createServer } from "node:http";
-import { topics, puzzleIndex, type Living } from "./src/living";
-import { existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
+import type { Living } from "./src/living";
+import { prompts, nextPrompt, type Prompt } from "./src/prompts";
+import { loadSnapshot, storageVersion, writeSnapshot } from "./snapshot";
+import { existsSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
@@ -116,6 +118,7 @@ type Player = {
   space?: Space;
   proposed?: number;
   prompted?: number;
+  puzzleStarted?: number;
 };
 const users = new Map<string, Player>(),
   sessions = new Map<string, string>(),
@@ -168,18 +171,19 @@ type Space = {
   duo?: boolean;
   when?: number;
   messages: Room["messages"];
-  memory: number[];
+  memory: string[];
   results: string[];
-  topic?: {
-    puzzle?: {
-      number: number;
-      shown: number;
-      misses: number[];
-      solved: boolean;
-    };
-    index: number;
-    votes: Record<string, number>;
+  prompt?: {
     id: string;
+    card: Prompt;
+    votes: Record<string, number>;
+  };
+  puzzle?: {
+    id: string;
+    number: number;
+    shown: number;
+    misses: number[];
+    solved: boolean;
   };
   proposal?: {
     id: string;
@@ -199,9 +203,8 @@ const file = production
     ? process.env.BM_TEST_FILE
     : ".family31.json";
 if (file && existsSync(file)) {
-  const state = JSON.parse(readFileSync(file, "utf8"));
-  if (state.version !== 3) throw Error("Family storage version");
-  if (state.until > Date.now()) {
+  const state = loadSnapshot(file);
+  if (state) {
     for (const p of state.users) users.set(p.info.id, p);
     for (const [k, v] of state.keys) sessions.set(k, v);
     for (const s of state.spaces) spaces.set(s.id, s);
@@ -210,7 +213,7 @@ if (file && existsSync(file)) {
 function save() {
   if (!file) return;
   const snapshot = {
-    version: 3,
+    version: storageVersion,
     until: Date.now() + 7 * 86400000,
     keys: [...sessions],
     users: [...users.values()].map(({ info, data }) => ({
@@ -219,14 +222,13 @@ function save() {
       last: 0,
     })),
     spaces: [...spaces.values()].map(
-      ({ activity, proposal, topic, messages, ...s }) => ({
+      ({ activity, proposal, prompt, puzzle, messages, ...s }) => ({
         ...s,
         messages: [],
       }),
     ),
   };
-  writeFileSync(file + ".tmp", JSON.stringify(snapshot), { mode: 0o600 });
-  renameSync(file + ".tmp", file);
+  writeSnapshot(file, snapshot);
 }
 const present = (s: Space) =>
   s.members.filter((i) => user(i).space === s && user(i).info.online);
@@ -243,8 +245,7 @@ function describe(s: Space, i: string) {
     duo: s.duo,
     partner: s.duo && i === s.owner ? s.pending[0] : undefined,
     when: s.when,
-    subject:
-      !user(i).data.quiet && s.topic ? topics[s.topic.index][0] : undefined,
+    promptText: user(i).data.quiet ? undefined : s.prompt?.card.text,
     names: invited
       ? [user(s.owner).info.name]
       : s.members.map((j) => user(j).info.name),
@@ -260,10 +261,10 @@ function describe(s: Space, i: string) {
 }
 function projection(s: Space, p: Player): Living {
   const i = p.info.id,
-    t = s.topic,
+    prompt = s.prompt,
     a = s.activity,
     q = s.proposal;
-  const puzzle = t?.puzzle,
+  const puzzle = s.puzzle,
     entry = puzzle && puzzles[puzzle.number];
   return {
     ...describe(s, i),
@@ -272,28 +273,20 @@ function projection(s: Space, p: Player): Living {
     memory: s.memory,
     results: s.results,
     messages: p.data.quiet ? [] : s.messages,
-    topic:
-      t && !p.data.quiet
-        ? {
-            id: t.id,
-            puzzle:
-              puzzle && entry
-                ? {
-                    clues: entry.clues.slice(0, puzzle.shown),
-                    options: entry.options,
-                    misses: puzzle.misses,
-                    solved: puzzle.solved
-                      ? entry.options[entry.answer]
-                      : undefined,
-                  }
-                : undefined,
-            index: t.index,
-            mine: t.votes[i],
-            counts: [0, 1].map(
-              (n) => Object.values(t.votes).filter((v) => v === n).length,
-            ),
-          }
-        : undefined,
+    prompt: prompt && !p.data.quiet ? {
+      id: prompt.id,
+      card: prompt.card,
+      mine: prompt.votes[i],
+      counts: (prompt.card.choices ?? []).map((_, n) =>
+        Object.values(prompt.votes).filter(v => v === n).length),
+    } : undefined,
+    puzzle: puzzle && entry && !p.data.quiet ? {
+      id: puzzle.id,
+      clues: entry.clues.slice(0, puzzle.shown),
+      options: entry.options,
+      misses: puzzle.misses,
+      solved: puzzle.solved ? entry.options[entry.answer] : undefined,
+    } : undefined,
     proposal: q && { ...q, ready: q.ready.length, mine: q.ready.includes(i) },
     playing: a && {
       names: a.players.map((j) => user(j).info.name),
@@ -329,7 +322,7 @@ function removeMember(s: Space, i: string) {
     p.space = undefined;
   }
   s.members = s.members.filter((j) => j !== i);
-  if (s.topic) delete s.topic.votes[i];
+  if (s.prompt) delete s.prompt.votes[i];
   s.results = [];
   s.messages = s.messages.filter((m) => m.from !== i);
   for (const m of s.messages) delete m.reactions[i];
@@ -497,55 +490,42 @@ function social(p: Player, cmd: string, x: any, y: any, z: any) {
           scheduleTick(a, m);
         }
       } else return false;
-    } else if (
-      !p.data.quiet &&
-      cmd === "topic" &&
-      valid(y, topics.length) &&
-      now - (p.prompted ?? 0) > 2000
-    ) {
+    } else if (!p.data.quiet && (cmd === "prompt" || cmd === "nextPrompt")) {
+      if (now - (p.prompted ?? 0) <= 2000) return false;
+      const card = cmd === "prompt"
+        ? prompts.find(item => item.id === y)
+        : s.prompt && s.prompt.id === y ? nextPrompt(s.prompt.card) : undefined;
+      if (!card) return false;
       p.prompted = now;
-      s.topic = {
+      s.prompt = { id: randomUUID(), card, votes: {} };
+    } else if (!p.data.quiet && cmd === "puzzle" && !s.puzzle) {
+      if (now - (p.puzzleStarted ?? 0) <= 2000) return false;
+      p.puzzleStarted = now;
+      s.puzzle = {
         id: randomUUID(),
-        index: y,
-        votes: {},
-        puzzle:
-          y === puzzleIndex
-            ? {
-                number: Math.floor(Math.random() * puzzles.length),
-                shown: 1,
-                misses: [],
-                solved: false,
-              }
-            : undefined,
+        number: Math.floor(Math.random() * puzzles.length),
+        shown: 1,
+        misses: [],
+        solved: false,
       };
-    } else if (!p.data.quiet && s.topic && s.topic.id === y) {
-      const t = s.topic;
-      const puzzle = t.puzzle;
-      if (
-        puzzle &&
-        !puzzle.solved &&
-        cmd === "hint" &&
-        z === puzzle.shown &&
-        z < 3
-      )
+    } else if (!p.data.quiet && s.puzzle && s.puzzle.id === y) {
+      const puzzle = s.puzzle;
+      if (cmd === "closePuzzle") s.puzzle = undefined;
+      else if (!puzzle.solved && cmd === "hint" && z === puzzle.shown && z < 3)
         puzzle.shown++;
-      else if (
-        puzzle &&
-        !puzzle.solved &&
-        cmd === "guess" &&
-        valid(z, 3) &&
-        !puzzle.misses.includes(z)
-      ) {
+      else if (!puzzle.solved && cmd === "guess" && valid(z, 3) &&
+               !puzzle.misses.includes(z)) {
         if (puzzles[puzzle.number].answer === z) puzzle.solved = true;
         else {
           puzzle.misses.push(z);
           puzzle.shown = Math.min(3, puzzle.shown + 1);
         }
-      } else if (cmd === "vote" && valid(z, topics[t.index].length - 1))
-        t.votes[i] = z;
-      else if (cmd === "pin" && !puzzle && !s.memory.includes(t.index))
-        s.memory.push(t.index);
-      else if (cmd === "close") s.topic = undefined;
+      } else return false;
+    } else if (!p.data.quiet && s.prompt && s.prompt.id === y) {
+      const { card, votes } = s.prompt;
+      if (cmd === "vote" && valid(z, card.choices?.length ?? 0)) votes[i] = z;
+      else if (cmd === "pin" && !s.memory.includes(card.text)) s.memory.push(card.text);
+      else if (cmd === "close") s.prompt = undefined;
       else return false;
     } else if (cmd === "unpin" && s.memory.includes(y))
       s.memory = s.memory.filter((n) => n !== y);
@@ -555,7 +535,7 @@ function social(p: Player, cmd: string, x: any, y: any, z: any) {
     refresh(s);
     return true;
   }
-  if (!["topic", "close", "suggest", "cancel", "yes"].includes(cmd)) save();
+  if (!["prompt", "nextPrompt", "puzzle", "closePuzzle", "close", "suggest", "cancel", "yes"].includes(cmd)) save();
   broadcast();
   return true;
 }

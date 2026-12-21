@@ -21,7 +21,6 @@ import {
   MessagesSquare,
   ArrowDown,
 } from "lucide-react";
-import { topics } from "./living";
 import { socket } from "./connection";
 import { Avatar } from "./art";
 import {
@@ -230,10 +229,10 @@ export default function Chat({ v, peer }: { v: View; peer?: Person }) {
   const muted = r && mafiaMuted(r.board.mafia, r.players.indexOf(me));
   const blocked = r && !chatAllowed(r, v.quiet);
   const [t, p, custom] = panel === "theme" ? draft : theme;
-  const choice = live?.topic?.mine;
+  const choice = live?.prompt?.mine;
   const startText =
-    choice !== undefined && live?.topic
-      ? topics[live.topic.index][choice + 1]
+    choice !== undefined && live?.prompt
+      ? live.prompt.card.choices?.[choice]
       : undefined;
   const title =
     peer?.name || (r?.winner ? "Oyun sonrası sohbet" : "Masa sohbeti");
@@ -535,9 +534,9 @@ export default function Chat({ v, peer }: { v: View; peer?: Person }) {
             {!msgs.length && (
               <div className="startTalk">
                 <MessageCircle />
-                {live?.subject && !r ? (
+                {live?.promptText && !r ? (
                   <>
-                    <b>{live.subject}</b>
+                    <b>{live.promptText}</b>
                     {startText && !value ? (
                       <button
                         className="startAnswer"
