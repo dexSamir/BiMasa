@@ -1,4 +1,4 @@
-# BiMasa Family 3.1 · Phase 2 table model
+# BiMasa Family 3.1 · Phase 3 table model
 
 Current social table model in `bimasa-family` on Node 22.14.0. The Phase 0 verification record at the end describes the earlier baseline at `572726b`.
 
@@ -9,7 +9,7 @@ Current social table model in `bimasa-family` on Node 22.14.0. The Phase 0 verif
 | Masa | `Space` in `publicTables.ts` has a theme, optional meeting time, visibility and capacity. `View.tables` lists public summaries without messages. `View.spaces` lists private tables. | Private summaries go to members and eligible invitees. Only the current table is projected in `View.live`. |
 | Sual kartı | `src/prompts.ts` exports `prompts`. **Sual kartı** in `src/Workspace.tsx` selects one shared `Space.prompt`. | Chat-enabled participants see the active card. The summary can also disclose its title to eligible invitees. |
 | Etkinlik/Oyun | A proposal can create a private `Space.activity` pointing to a `Room`. A guest can have both `Player.space` and `Player.room`. | Players get their seat view. Other guests at the table get activity metadata and retain chat. |
-| Standalone game room | `View.gameRooms` holds open game room summaries. `View.invites` holds game invitations. **Açık oyun odaları** uses `listing()` in `src/main.tsx`. | Available open rooms appear under **Oyunlar** and in game selection. Quick matching, bot practice, open rooms and private rooms do not create a Space. |
+| Standalone game room | `View.gameRooms` holds open game room summaries. `View.invites` holds game invitations. **Açık oyun odaları** uses `listing()` in `src/main.tsx`. | Available open rooms appear under **Oyunlar** and in game selection. Bot practice, open rooms and standalone private rooms stay separate. A quick match gets a Space when play starts. |
 
 The main navigation is **Ana sayfa**, **Masalar**, **Oyunlar**, **Arkadaşlar**. **Masalarım** shows saved public tables and private memberships.
 
@@ -53,10 +53,20 @@ The picker groups 40 Turkish cards into eight categories. A card has a stable st
 - **Birlikte tapmaca** starts **Üç İz** via `puzzle` with a separate per-guest cooldown of more than 2,000 ms. A second start cannot replace a live puzzle. `Space.puzzle` has its own instance ID. `hint` advances to at most three clues, `guess` records distinct misses or solves, and `closePuzzle` ends it. Clients receive the solution only after success. The puzzle can run alongside the card. Neither tool replaces the other.
 - The shared limit of 16 attempts per socket per two seconds also applies to all these commands. Quiet mode hides the two active tools. The table summary uses `promptText` for the card, separate from the table name.
 
+## Quick matches
+
+At final readiness, `quickTable.ts` attaches the existing Room to a temporary, unlisted Space with the same ID and chat. Only human seats become members. A reconnect within the usual 60 seconds restores that Space. Leaving the activity returns to chat. **Çık** leaves the table.
+
+- After play, **Bir tur daha** sends `suggest` with `repeat`. The server reuses the previous configuration, including any bot seats. Each required human seat needs fresh consent. **Başka bir şey** opens the game picker.
+- The ten-minute continuation window starts when the activity ends. A new activity suspends the deadline and its end starts another ten minutes. Each member sees the deadline and only their own response. `continueTable` accepts a boolean once per 500 ms.
+- When all members answer, two or more confirmations convert the table. Otherwise the server waits until the deadline and treats unanswered requests as non-confirmations. The server rechecks blocks for every pair. Without a compatible group of at least two, the table closes at expiry.
+- Only confirming members remain. The first of them in seating order owns the private table. Confirmation creates no friendship. The private table uses the existing v5 schema. Temporary quick tables, decisions and replay settings stay in process memory and do not survive a server restart.
+- `regression/quickTable.test.ts` checks deadlines, membership and block rules. `social.qa.mjs` plays a quick match to completion, reloads, proposes a replay, tests duplicate readiness and checks the resulting private membership on disk.
+
 ## Consent, play and return
 
 1. Any current member can `suggest` a valid game and configuration when neither a proposal nor an activity exists. The server limits proposals to one per proposer per five seconds. The configured seat count must fit the table type, even if fewer members are present. The duo picker offers UNO and Atlas. The proposer starts unconfirmed.
-2. A proposal has an ID, proposer, configuration, 90-second expiry and ready list. `yes` adds the caller once. A duplicate fails without increasing the count. `pass` removes only the caller's readiness. Only the proposer can `cancel`. Ignoring requires no action. Clients see the proposer, total ready and their own status. The server sends no list of decliners.
+2. A proposal has an ID, proposer, configuration, 90-second expiry and ready list. `yes` adds the caller once. A duplicate succeeds without changing the count. `pass` removes only the caller's readiness. Only the proposer can `cancel`. Ignoring requires no action. Clients see the proposer, total ready and their own status. The server sends no list of decliners.
 3. At exactly the required count, the first consenting guest hosts a private Room, the rest join in readiness order and the server starts a Match without a second ready screen. Other members stay in Workspace. **Tribün** shows player names and round. There is no spectator board. The server gets each player's board from `Match.view(seat)`. The client renders Arena before Workspace when both room and live values exist.
 4. Players and non-players share the Space chat. Normal completion schedules `finish()` after four seconds, or twelve for Çizgi Zinciri. It clears player rooms and the activity, keeps the table and saves the five most recent result strings. Leaving an activity early can end it immediately. Standalone rooms have a different leave and replay flow.
 
