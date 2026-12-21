@@ -1,4 +1,4 @@
-# BiMasa Family 3.1 · Phase 3 table model
+# BiMasa Family 3.1 · Phase 4 table model
 
 Current social table model in `bimasa-family` on Node 22.14.0. The Phase 0 verification record at the end describes the earlier baseline at `572726b`.
 
@@ -67,12 +67,28 @@ At final readiness, `quickTable.ts` attaches the existing Room to a temporary, u
 
 1. Any current member can `suggest` a valid game and configuration when neither a proposal nor an activity exists. The server limits proposals to one per proposer per five seconds. The configured seat count must fit the table type, even if fewer members are present. The duo picker offers UNO and Atlas. The proposer starts unconfirmed.
 2. A proposal has an ID, proposer, configuration, 90-second expiry and ready list. `yes` adds the caller once. A duplicate succeeds without changing the count. `pass` removes only the caller's readiness. Only the proposer can `cancel`. Ignoring requires no action. Clients see the proposer, total ready and their own status. The server sends no list of decliners.
-3. At exactly the required count, the first consenting guest hosts a private Room, the rest join in readiness order and the server starts a Match without a second ready screen. Other members stay in Workspace. **Tribün** shows player names and round. There is no spectator board. The server gets each player's board from `Match.view(seat)`. The client renders Arena before Workspace when both room and live values exist.
+3. At exactly the required count, the first consenting guest hosts a private Room, the rest join in readiness order and the server starts a Match without a second ready screen. Other members stay in Workspace. **Tribün** is a read-only summary of public play alongside table chat. The server gets each player's board from `Match.view(seat)`. The client renders Arena before Workspace when both room and live values exist.
 4. Players and non-players share the Space chat. Normal completion schedules `finish()` after four seconds, or twelve for Çizgi Zinciri. It clears player rooms and the activity, keeps the table and saves the five most recent result strings. Leaving an activity early can end it immediately. Standalone rooms have a different leave and replay flow.
+
+## Spectators and drawings
+
+The server builds `live.playing.view` only for current table members outside the activity. `spectator.ts` selects fields directly from the match. No spectator gets a Room, seat, legal moves or a player board. The public directory and `peek` never include this projection. All five views show player names and the round.
+
+| Game | What Tribün shows |
+| --- | --- |
+| UNO | Turn, hand sizes, public top card, active color and stock count |
+| Okey | Turn, rack sizes, indicator, top discards and stock count |
+| Mafya | Phase and surviving seats. No roles, investigations, action readiness or night targets |
+| Çizgi Zinciri | Current step, then submitted drawings at reveal. Score mode shows phase, turn and points only |
+| Atlas | Turn, location, cash and elimination status |
+
+The server skips spectator updates for individual night moves, private chain submissions within a step and live drawing strokes. `regression/spectator.test.ts` checks the allowed fields and drawing report permissions. `social.qa.mjs` verifies that a spectator cannot play a card, can report a revealed drawing, and stays in the chat.
+
+The player view retains the game's assigned previous contribution. A chain spectator sees drawings only after the reveal. `artReport` checks the current activity, round, author seat, step and viewer access. It allows one report per 500 ms and deduplicates the same entry per reporter for 60 seconds. Reports keep only metadata in memory. No drawing is written to the snapshot.
 
 ## Chat, age and reporting findings
 
-- **Eliminated Mafya players lose normal table chat access until the game ends.** `src/model.ts` defines `mafiaMuted` for everyone at night and eliminated seats in all unfinished phases. `src/Chat.tsx` replaces both history and composer with a notice. The server rejects non-private sends and reactions even when the destination is the Space. However, `projection()` still delivers table messages unless chat is disabled, so `src/SocialPanel.tsx` can still preview them. Non-players have no Mafya seat and retain table chat. Eligible private messaging bypasses this mute. The existing `rules.check.ts` test explicitly expects the mute. A future fix needs to distinguish Space chat from match chat in both checks and cover each separately.
+- Eliminated Mafya players can read, post and react in the shared Space chat, including at night. Living players keep the existing night mute. Standalone game chat retains its old restrictions. There is no separate ghost channel. Quiet mode still suppresses chat.
 - **No 18+ confirmation was found.** The connection handler creates or resumes a guest directly. Neither the guest data model nor the client or server table and chat paths require a declaration.
 - Public member reports persist in `tableReports` with reporter, target, table, time and a cleaned reason up to 120 characters. The limit is one per second. Reporting a player also blocks, unlinks and separates shared memberships. Other reports, including drawing reports, stay in memory.
 
