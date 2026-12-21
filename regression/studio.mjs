@@ -27,7 +27,7 @@ async function open(width) {
   p.on("pageerror", (e) => errors.push(e.message));
   await p.goto(origin);
   await p.locator(".theme select").selectOption("dark");
-  await btn(p, "Etkinlikler").click();
+  await btn(p, "Oyunlar").click();
   await p.locator(".cover").nth(3).click();
   await btn(p, "Çiz ve tahmin et").click();
   await p.locator(".mode").first().click();

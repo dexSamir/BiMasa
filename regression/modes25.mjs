@@ -13,7 +13,7 @@ async function open(width, g) {
   p.setDefaultTimeout(6000);
   await p.goto(process.env.FAMILY_URL || "http://127.0.0.1:4292");
   await p.locator(".theme select").selectOption(width < 500 ? "dark" : "light");
-  await p.getByRole("button", { name: "Etkinlikler", exact: true }).click();
+  await p.getByRole("button", { name: "Oyunlar", exact: true }).click();
   await p.locator(".cover").nth(g).click();
   return p;
 }

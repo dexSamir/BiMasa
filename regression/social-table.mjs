@@ -35,6 +35,106 @@ try {
   const [a, b] = pages;
   const guest = await b.evaluate(() => v.me);
   const host = await a.evaluate(() => v.me);
+  // Independent hidden guests can share a public table without a friendship.
+  const row = (page, name) =>
+    page.getByRole("article", { name, exact: true }).first();
+  const sit = (page, name) =>
+    row(page, name).getByRole("button", { name: "Otur", exact: true }).click();
+  const viewReady = (p) => p.waitForFunction(() => window.v);
+  assert(await a.evaluate(() => !v.friends.length && !v.spaces.length));
+  for (const p of pages) {
+    await click(p, "Masalar");
+    await p.getByLabel("Masa teması").selectOption("sohbet");
+    await p.getByLabel("Boş yer var").check();
+    await row(p, "Sohbet Masası").waitFor();
+    assert(
+      await p.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await p.getByLabel("Masa teması").selectOption("");
+    await p.screenshot({
+      path:
+        "test-results/screenshots/public-" + p.viewportSize().width + ".png",
+      fullPage: true,
+    });
+    await sit(p, "Sohbet Masası");
+    await p.waitForFunction(() => v.live?.visibility === "public");
+  }
+  await a.waitForFunction(() => v.live.present.length === 2);
+  const tableId = await a.evaluate(() => v.live.id);
+  await a.getByLabel("Mesaj yaz").fill("Film seçelim mi?");
+  await a.getByLabel("Mesaj yaz").press("Enter");
+  await b.getByRole("log").getByText("Film seçelim mi?").waitFor();
+  await b.getByLabel("Mesaj yaz").fill("Bir komedi olsun.");
+  await b.getByLabel("Mesaj yaz").press("Enter");
+  await a.getByRole("log").getByText("Bir komedi olsun.").waitFor();
+  await click(a, "Masalarıma ekle");
+  await click(a, "Masalara bak");
+  await row(a, "Kitap Masası")
+    .getByRole("button", { name: "Bak", exact: true })
+    .click();
+  await a.getByText("Şu an masada kimse yok.").waitFor();
+  assert.equal(await a.evaluate(() => v.live.id), tableId);
+  await click(a, "Önizlemeyi kapat");
+  await click(a, "Masaya geri dön");
+  await click(b, "Çık");
+  await a.waitForFunction(() => v.live.members.length === 1);
+  await b.waitForFunction(() => !v.live);
+  await row(b, "Sohbet Masası")
+    .getByRole("button", { name: "Bak", exact: true })
+    .click();
+  await b
+    .locator(".previewMessage")
+    .filter({ hasText: "Film seçelim mi?" })
+    .first()
+    .waitFor();
+  await click(b, "Önizlemeyi kapat");
+  for (const p of pages) {
+    await p.reload();
+    await viewReady(p);
+  }
+  await a.waitForFunction(() => v.live?.present.length === 1);
+  assert.deepEqual(
+    await a.evaluate(() => [
+      v.live.id,
+      v.live.members,
+      v.live.saved,
+      v.live.messages.length,
+    ]),
+    [tableId, [host.id], true, 2],
+  );
+  assert(
+    await b.evaluate(() => !v.live && !v.friends.length && !v.spaces.length),
+  );
+  await click(a, "Çık");
+  await a.waitForFunction(
+    () => !v.live && v.tables.some((t) => t.saved && !t.members),
+  );
+  await click(a, "Masalarım");
+  await click(a, "Masalarımdan kaldır");
+  await a.waitForFunction(() => !v.tables.some((t) => t.saved));
+  console.log(
+    "Public lobby, two strangers, table chat, peek, saved seat-free bookmark and reconnect passed",
+  );
+  await click(a, "Masa aç");
+  await a.getByPlaceholder("Örn. Film kulübü").fill("Kısa filmler");
+  await a.getByLabel("Koltuk sayısı").selectOption("4");
+  await click(a, "Masayı oluştur");
+  await a.waitForFunction(() => v.live?.capacity === 4);
+  await click(b, "Masalar");
+  await sit(b, "Kısa filmler");
+  await b.waitForFunction(() => v.live?.members.length === 2);
+  await click(a, /Üyeler/);
+  a.once("dialog", (dialog) => dialog.accept());
+  await click(a, "Masadan çıkar");
+  await b.waitForFunction(() => !v.live);
+  await b.reload();
+  await viewReady(b);
+  assert(await b.evaluate(() => !v.tables.some(t => t.name === "Kısa filmler")));
+  await click(a, "Çık");
+  await a.waitForFunction(() => !v.live);
+  console.log("Public table creation, host removal and ban after reload passed");
   await action(a, "start", 1, "open");
   await click(a, "Bir bot ekle");
   await a.waitForFunction(() => v.room.players.length === 2);

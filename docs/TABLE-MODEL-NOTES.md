@@ -1,4 +1,4 @@
-# BiMasa Family 3.1 · Phase 1 table model
+# BiMasa Family 3.1 · Phase 2 table model
 
 Current social table model in `bimasa-family` on Node 22.14.0. The Phase 0 verification record at the end describes the earlier baseline at `572726b`.
 
@@ -6,31 +6,42 @@ Current social table model in `bimasa-family` on Node 22.14.0. The Phase 0 verif
 
 | Product concept | Current source and UI | Who sees it |
 | --- | --- | --- |
-| Masa | `server.ts` keeps a `Map<string, Space>`. The client receives summaries in `View.spaces` and its current table in `View.live`. A table has a name and optional meeting time. There is no separate theme, visibility, capacity setting, pin list or public directory. | Members and eligible invitees get summaries. Only a guest currently at the table gets its live projection. |
+| Masa | `Space` in `publicTables.ts` has a theme, optional meeting time, visibility and capacity. `View.tables` lists public summaries without messages. `View.spaces` lists private tables. | Private summaries go to members and eligible invitees. Only the current table is projected in `View.live`. |
 | Sual kartı | `src/prompts.ts` exports `prompts`. **Sual kartı** in `src/Workspace.tsx` selects one shared `Space.prompt`. | Chat-enabled participants see the active card. The summary can also disclose its title to eligible invitees. |
 | Etkinlik/Oyun | A proposal can create a private `Space.activity` pointing to a `Room`. A guest can have both `Player.space` and `Player.room`. | Players get their seat view. Other guests at the table get activity metadata and retain chat. |
-| Standalone game room | `View.tables` already holds open game room summaries. `View.invites` holds game invitations. **Açık masalar** uses `listing()` in `src/main.tsx`. | Available open rooms appear under **Etkinlikler** and in game selection. Quick matching, bot practice, open rooms and private rooms do not create a Space. |
+| Standalone game room | `View.gameRooms` holds open game room summaries. `View.invites` holds game invitations. **Açık oyun odaları** uses `listing()` in `src/main.tsx`. | Available open rooms appear under **Oyunlar** and in game selection. Quick matching, bot practice, open rooms and private rooms do not create a Space. |
 
-The main navigation order is **Ana sayfa**, **Masalarım**, **Arkadaşlar**, **Etkinlikler**. The brief omits the home tab. The game catalog in `src/model.ts` is UNO, Okey, Mafya, Çizgi Zinciri and Atlas. The smallest way to avoid the future `tables` naming collision is to retain the game-room field and use a separate social directory field.
+The main navigation is **Ana sayfa**, **Masalar**, **Oyunlar**, **Arkadaşlar**. **Masalarım** shows saved public tables and private memberships.
+
+## Public tables
+
+Eight permanent system tables start empty. Anyone outside a table or game can use `createPublic` once per five seconds with a theme, optional cleaned title (40 characters) and capacity 4, 6 or 8. The default is six. When the last available seat in a theme fills, another system table opens, up to five total including user tables. Extra and user tables close ten minutes after the last departure.
+
+- `enter` checks seating, bans and both directions of blocking once per second. No friendship is required. Occupied tables sort first, then most recent activity.
+- `peek` returns only names, avatars and up to five visible messages via acknowledgement. It never joins a table or returns private chat. Quiet mode suppresses messages.
+- `saveTable` saves a shortcut while seated or removes it later. Both this command and `peek` have independent 500 ms limits.
+- `back` releases membership. The first remaining member inherits a user table. Its owner can use `removeMember` once per second to remove and ban a member. System tables never transfer ownership.
+- Disconnected seats have a 60-second reconnect window, including after server restart. Bookmarks never reserve seats or prevent expiry.
+
 
 ## Table membership and presence
 
 `server.ts` routes the `living` event through `social()`. It checks the socket link and accepts at most 16 attempts per socket in a rolling two-second window. Outside a Space, guests must also be outside a game room. Inside a Space, commands must identify the current Space.
 
-| Command | Authority and effect |
+| Private table command | Authority and effect |
 | --- | --- |
-| `create` | Creates and enters a group with the caller as owner and first member. The cleaned name must be nonempty and at most 36 JS string units. Optional meeting time must be in the next 365 days. A guest can create up to ten owned spaces, including duos. |
+| `create` | Creates and enters a group with the caller as owner and first member. The cleaned name must be nonempty and at most 40 characters. Optional meeting time must be in the next 365 days. A guest can create up to ten owned spaces, including duos. |
 | `meet` | Requires mutually linked, unblocked friends with chat enabled. Accepts a reciprocal pending invitation, reopens an existing pair or creates a named duo with one pending guest. The second seat is reserved by this flow. |
 | `offer` | Only the group owner can invite. The recipient must be a friend, outside membership and pending invitations, and compatible with every member's blocks in both directions. No group invites in duos. |
-| `enter` | Existing members return without another invitation. A new member needs a pending invite, friendship with the owner, no block with any member and a free seat. Group limit is six. Filling the sixth seat clears other invitations. The generic check uses six even for duos, whose two-person limit follows from their single invite and disabled offers. |
+| `enter` | Existing members return without another invitation. A new member needs a pending invite, friendship with the owner, no block with any member and a free seat. Groups have 4, 6 or 8 seats and duos have two. Filling the table clears pending invitations. |
 | `ignore` | A pending guest declines. Declining a duo removes that table. |
 | `back` | Leaves current presence and withdraws proposal participation. Keeps membership for **Masalarım**. Leaving as an active player ends that activity for everyone. |
 | `forget` | Removes the caller's membership, votes, authored table messages and reactions, and clears the table's results. An empty group or a duo losing a member is deleted. A departing group owner transfers ownership to the first remaining member and clears pending invitations. |
-| `delete` | Owner only. Removes all members and the table. There is no ordinary social-table kick or ban command. The standalone room's pregame `kick` is separate. |
+| `delete` | Owner only. Removes all members and the table. The standalone room's pregame `kick` is separate. |
 
 `present()` counts online members whose current Space matches. Membership can span multiple tables, presence only one. An invitee sees the owner's identity, no presence list and no chat. An active member sees the full roster. Only the owner sees pending IDs. Group members need not all be friends with each other. Unfriending does not generally remove existing group membership. It can dissolve a duo.
 
-Tabs sharing a guest key share server state. On the last socket disconnect the server immediately withdraws readiness or cancels the guest's own proposal, marks the guest offline and schedules cleanup after 60 seconds. A return with the same key within that window can restore the existing Space and seat. Timers continue. After cleanup, membership survives but the guest needs to re-enter. A player timing out can end the whole activity.
+Tabs sharing a guest key share server state. On the last socket disconnect the server immediately withdraws readiness or cancels the guest's own proposal, marks the guest offline and schedules cleanup after 60 seconds. A return with the same key within that window can restore the existing Space and seat. Timers continue. After cleanup, private membership survives but the guest needs to re-enter. A player timing out can end the whole activity.
 
 ## Cards and Hafıza
 
@@ -53,15 +64,15 @@ The picker groups 40 Turkish cards into eight categories. A card has a stable st
 
 - **Eliminated Mafya players lose normal table chat access until the game ends.** `src/model.ts` defines `mafiaMuted` for everyone at night and eliminated seats in all unfinished phases. `src/Chat.tsx` replaces both history and composer with a notice. The server rejects non-private sends and reactions even when the destination is the Space. However, `projection()` still delivers table messages unless chat is disabled, so `src/SocialPanel.tsx` can still preview them. Non-players have no Mafya seat and retain table chat. Eligible private messaging bypasses this mute. The existing `rules.check.ts` test explicitly expects the mute. A future fix needs to distinguish Space chat from match chat in both checks and cover each separately.
 - **No 18+ confirmation was found.** The connection handler creates or resumes a guest directly. Neither the guest data model nor the client or server table and chat paths require a declaration.
-- **Reports are in memory only.** Both `action/report` and `action/artReport` append reporter, target and timestamp to the process-local `reports` array. No table ID or reason is stored. A player report also blocks, unlinks and separates shared memberships. The block and resulting membership changes can persist. Drawing reports use a one-minute pair deduplication check and do not create a durable report.
+- Public member reports persist in `tableReports` with reporter, target, table, time and a cleaned reason up to 120 characters. The limit is one per second. Reporting a player also blocks, unlinks and separates shared memberships. Other reports, including drawing reports, stay in memory.
 
 The `message23` handler selects the Space before the Room. Chat history is capped at 80 messages per conversation for shared chat and 80 total private messages per guest. Messaging requires more than 600 ms since the guest's previous send, reactions at least 250 ms per socket. Quiet mode suppresses chat and private mail. Private messages require friendship or mutual follows, no block and both guests' chat enabled.
 
 ## Snapshot and checks
 
-`server.ts` reads `.family31.json` locally, `.family-render.json` in production and the optional `BM_TEST_FILE` in QA. The current format is version 4. At startup `snapshot.ts` upgrades unexpired v3 snapshots atomically using the frozen six original titles, preserving order, session keys, users, friendships, table membership and expiry. Unknown versions or invalid legacy indices fail before writing. An expired snapshot is skipped at startup. Each save sets a seven-day expiry and writes a temporary file before renaming it.
+`server.ts` reads `.family31.json` locally, `.family-render.json` in production and the optional `BM_TEST_FILE` in QA. The current format is version 5. The v4 to v5 step marks existing spaces private, preserves duo capacity and initializes reports, bans and bookmarks. At startup `snapshot.ts` upgrades unexpired v3 snapshots atomically using the frozen six original titles, preserving order, session keys, users, friendships, table membership and expiry. Unknown versions or invalid legacy indices fail before writing. An expired snapshot is skipped at startup. Each save sets a seven-day expiry and writes a temporary file before renaming it.
 
-Guests, session key digests, social relationships, blocks, up to 50 history entries per guest, table membership, pending invitations, meeting times, saved question texts and results survive a valid reload. Presence, live rooms, matches, active cards, puzzles, proposals, chat, private mail and reports do not. `migration.check.ts` verifies conversion, repeat loads, invalid input, expiry and the full card cycle. `social.qa.mjs` restarts the server with a temporary v3 fixture and checks the displayed memory. Seeded parity checks live in `regression/parity.test.ts`.
+Guests, session key digests, social relationships, blocks, up to 50 history entries per guest, table membership, pending invitations, meeting times, saved question texts and results survive a valid reload. Presence, live rooms, matches, active cards, puzzles, proposals, chat, private mail and non-public reports do not. `migration.check.ts` verifies conversion, repeat loads, invalid input, expiry and the full card cycle. `social.qa.mjs` restarts the server with a temporary v3 fixture and checks the displayed memory. Seeded parity checks live in `regression/parity.test.ts`.
 
 ## Phase 0 verification record
 

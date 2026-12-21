@@ -32,7 +32,7 @@ async function checkLayout(p, label) {
 }
 async function start(g, mode = 1, team = false) {
   const p = await page();
-  await button(p, "Etkinlikler");
+  await button(p, "Oyunlar");
   await p.locator(".cover").nth(g).click();
   if (team) await button(p, "2×2 takım");
   await p.locator(".mode").nth(mode).click();

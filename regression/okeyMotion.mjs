@@ -11,7 +11,7 @@ try {
   p.on("pageerror", (e) => errors.push(e.message));
   await p.goto("http://127.0.0.1:4292");
   await p.locator(".theme select").selectOption("dark");
-  await p.getByRole("button", { name: "Etkinlikler", exact: true }).click();
+  await p.getByRole("button", { name: "Oyunlar", exact: true }).click();
   await p.locator(".cover").nth(1).click();
   await p.locator(".mode").nth(1).click();
   await p.getByRole("button", { name: "Hazırım" }).click();

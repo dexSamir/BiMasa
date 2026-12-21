@@ -23,7 +23,7 @@ async function page(width = 1280) {
 const click = (p, name) =>
   p.getByRole("button", { name, exact: true }).first().click();
 async function start(p, g, count, mode) {
-  await click(p, "Etkinlikler");
+  await click(p, "Oyunlar");
   await p.locator(".cover").nth(g).click();
   if (count) await p.getByLabel(/Oyuncu sayısı/).selectOption(String(count));
   if (count === 8)
@@ -134,7 +134,7 @@ try {
     visitor = await page();
   await start(lobby, 4, 2, 3);
   const code = await lobby.locator(".atlasCode button").innerText();
-  await click(visitor, "Etkinlikler");
+  await click(visitor, "Oyunlar");
   await visitor.locator(".cover").nth(4).click();
   await visitor.getByLabel("Oda kodu").fill(code.trim());
   await click(visitor, "Kodla katıl");
@@ -143,7 +143,7 @@ try {
   await visitor.close();
   await lobby.close();
   const host = await page(1200);
-  await click(host, "Etkinlikler");
+  await click(host, "Oyunlar");
   await host.locator(".cover").nth(4).click();
   await host.setViewportSize({ width: 360, height: 900 });
   await host.locator(".atlasSetup summary").click();

@@ -45,7 +45,7 @@ try {
   const a = await open(1440, "light"),
     b = await open(390, "dark");
   for (const p of [a, b]) {
-    await p.getByRole("button", { name: "Etkinlikler", exact: true }).click();
+    await p.getByRole("button", { name: "Oyunlar", exact: true }).click();
     await p.locator(".cover").first().click();
     await click(p, "2×2 takım");
     await p.locator(".mode").first().click();

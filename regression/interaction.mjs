@@ -56,7 +56,7 @@ try {
   console.log("same profile, distinct guest, disconnect, reload passed");
   for (const mode of ["Düello", "Klasik", "2×2 takım"]) {
     const p = await open(await browser.newContext());
-    await click(p, "Etkinlikler");
+    await click(p, "Oyunlar");
     await p.locator(".cover").first().click();
     await click(p, mode);
     await p.locator(".mode").nth(1).click();

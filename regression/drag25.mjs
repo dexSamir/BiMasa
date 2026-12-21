@@ -10,7 +10,7 @@ try {
     });
     p.setDefaultTimeout(5000);
     await p.goto(process.env.FAMILY_URL || "http://127.0.0.1:4292");
-    await p.getByRole("button", { name: "Etkinlikler", exact: true }).click();
+    await p.getByRole("button", { name: "Oyunlar", exact: true }).click();
     await p.locator(".cover").first().click();
     await p.locator(".mode").first().click();
     pages.push(p);

@@ -14,7 +14,7 @@ async function page(width = 1280) {
 const click = (p, name) =>
   p.getByRole("button", { name, exact: true }).first().click();
 async function start(p, g, count, mode) {
-  await click(p, "Etkinlikler");
+  await click(p, "Oyunlar");
   await p.locator(".cover").nth(g).click();
   if (count) await p.getByLabel(/Oyuncu sayısı/).selectOption(String(count));
   await p.locator(".mode").nth(mode).click();

@@ -64,7 +64,7 @@ async function open(width) {
     }).observe({ type: "layout-shift", buffered: true });
   });
   await p.goto(url);
-  await wait(p, "Etkinlikler");
+  await wait(p, "Oyunlar");
   return p;
 }
 async function shot(p, name, audit = false) {
@@ -110,7 +110,7 @@ try {
   await a.waitForTimeout(550);
   assert.equal(await a.evaluate(() => window.probe.contexts), 0);
   assert.equal(await a.locator(".cover").count(), 0);
-  await click(a, "Etkinlikler");
+  await click(a, "Oyunlar");
   assert.deepEqual(await a.locator(".cover b").allTextContents(), [
     "UNO",
     "Okey",
@@ -145,12 +145,12 @@ try {
   const alerts = (p) => click(p, /^Bildirimler/);
   const profile = (p) => p.locator("header .identity").click();
   const card = async (p, i) => {
-    if (!(await p.locator(".cover").count())) await click(p, "Etkinlikler");
+    if (!(await p.locator(".cover").count())) await click(p, "Oyunlar");
     await p.locator(".cover").nth(i).click();
   };
   const mode = (p, i) => p.locator(".mode").nth(i).click();
   await a.reload();
-  await wait(a, "Etkinlikler");
+  await wait(a, "Oyunlar");
   assert.equal(await a.locator("html").getAttribute("data-theme"), "dark");
   await a.locator(".theme select").selectOption("system");
   for (const colorScheme of ["dark", "light"]) {
@@ -160,14 +160,14 @@ try {
       colorScheme,
     );
   }
-  await click(a, "Etkinlikler");
+  await click(a, "Oyunlar");
   await click(a, "Okey favori");
   await a.reload();
-  await wait(a, "Etkinlikler");
-  await click(a, "Etkinlikler");
+  await wait(a, "Oyunlar");
+  await click(a, "Oyunlar");
   assert((await a.locator(".cover").first().textContent()).includes("Okey"));
   await click(a, "Okey favori");
-  for (const p of [a, b]) await click(p, "Etkinlikler");
+  for (const p of [a, b]) await click(p, "Oyunlar");
   await both("selection");
   for (const p of [a, b]) await card(p, 0);
   await both("modes");
@@ -194,7 +194,7 @@ try {
   await a.waitForFunction(() => window.probe.peak > 0);
   console.log("audio output", await a.evaluate(() => window.probe));
   await a.reload();
-  await wait(a, "Etkinlikler");
+  await wait(a, "Oyunlar");
   await profile(a);
   await click(a, "Ayarlar");
   assert.equal(await range.inputValue(), "46");
@@ -397,15 +397,15 @@ try {
   assert.equal(await a.evaluate(() => window.probe.starts), silent);
   await click(a, "Sesi aç");
   await click(b, "İptal");
-  await wait(a, "Etkinlikler");
+  await wait(a, "Oyunlar");
   await home(b);
   await card(a, 0);
   await mode(a, 3);
-  await nav(b, "Masalarım");
+  await nav(b, "Oyunlar");
   await shot(b, "tables", true);
   await click(b, "Katıl");
   await click(b, "İptal");
-  await wait(a, "Etkinlikler");
+  await wait(a, "Oyunlar");
   await home(b);
   await card(b, 0);
   await mode(b, 0);
@@ -413,7 +413,7 @@ try {
   await click(b, "İptal");
   await card(b, 0);
   await mode(b, 3);
-  await nav(a, "Masalarım");
+  await nav(a, "Oyunlar");
   await btn(a, "Katıl").waitFor();
   await shot(a, "tables");
   await click(b, "İptal");
@@ -489,10 +489,10 @@ try {
   async function leave(p) {
     p.once("dialog", (d) => d.accept());
     await click(p, "Ayrıl");
-    await wait(p, "Etkinlikler");
+    await wait(p, "Oyunlar");
   }
   await leave(a);
-  await wait(b, "Etkinlikler");
+  await wait(b, "Oyunlar");
   const c = await open(768),
     d = await open(1024);
   async function join(group, g) {
@@ -646,7 +646,7 @@ try {
     for (const pp of group) await click(pp, "Hazırım");
     await a.locator(selector).first().waitFor();
     await leave(a);
-    for (const pp of group) await wait(pp, "Etkinlikler");
+    for (const pp of group) await wait(pp, "Oyunlar");
   }
   await replay(group, ".rack");
   const trio = [a, b, c];
