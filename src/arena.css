@@ -1082,8 +1082,15 @@
   display: block;
 }
 .game .seats .countdown {
-  overflow: visible;
   scale: 1.22;
+}
+.mafiaBoard .countdown {
+  width: 24px;
+  flex-shrink: 0;
+}
+.mafiaBoard .countdown,
+.game .seats .countdown {
+  overflow: visible;
   fill: none;
   stroke: var(--blue);
   stroke-width: 3;
@@ -1093,6 +1100,7 @@
 .game .felt .seats .countdown {
   stroke: #91f2e0;
 }
+.mafiaBoard .countdown[data-urgent="true"],
 .game .seats .countdown[data-urgent="true"] {
   stroke: #f6814a;
 }

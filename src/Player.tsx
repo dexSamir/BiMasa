@@ -4,7 +4,7 @@ import { UserPlus, UserCheck, X } from "lucide-react";
 import { Avatar } from "./art";
 import type { View, Person } from "./model";
 
-function Countdown({ end, duration }: { end: number; duration: number }) {
+export function Countdown({ end, duration }: { end: number; duration: number }) {
   const [now, tick] = useState(Date.now);
   useEffect(() => {
     const id = setInterval(() => tick(Date.now()), 500);

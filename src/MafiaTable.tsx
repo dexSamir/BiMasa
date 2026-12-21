@@ -14,6 +14,7 @@ import {
   Spade,
 } from "lucide-react";
 import { Avatar } from "./art";
+import { Countdown } from "./Player";
 import type { Props } from "./Arena";
 import { roleName } from "./mafia";
 import "./mafia.css";
@@ -101,6 +102,9 @@ export default function MafiaTable({ r, i, names, move, avatars = [] }: Props) {
           <PhaseIcon size={20} />
         </m.span>
         {day}. tur · {titles[phase]}
+        {phase !== "end" && b.deadline > 0 && b.duration > 0 && (
+          <Countdown key={b.deadline} end={b.deadline} duration={b.duration} />
+        )}
       </h2>
       <div className="mafiaScene">
         <div className="mafiaFelt" />
@@ -174,9 +178,9 @@ export default function MafiaTable({ r, i, names, move, avatars = [] }: Props) {
             animate={{ rotateY: 0 }}
             transition={{ duration: 0.2 }}
           >
-            <small>{open ? "GİZLİ ROL" : "BİMASA"}</small>
+            {open && <small>GİZLİ ROL</small>}
             {open ? <Icon /> : <Spade />}
-            <b>{open ? roleName[role] : "Rol kartın"}</b>
+            <b>{open ? roleName[role] : "Rolünü göster"}</b>
             {open ? <EyeOff size={16} /> : <Eye size={16} />}
           </m.span>
         </m.button>
