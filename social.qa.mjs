@@ -355,7 +355,20 @@ try {
     if (n < 4) {
       assert(!(await d.evaluate(() => v.room)));
       await d.locator("summary").filter({ hasText: "Tribün" }).click();
-      await snap(d, "spectator");
+      await d.locator(".standStatus").waitFor();
+      assert.equal(await d.evaluate(() => v.live.playing.view.kind), g === "UNO" ? "uno" : "chain");
+      assert(!(await d.evaluate(() => v.live.playing.view.pictures)));
+      await snap(d, "spectator-" + g);
+      await d.setViewportSize({ width: 390, height: 900 });
+      await snap(d, "spectator-" + g);
+      await d.setViewportSize({ width: 1024, height: 900 });
+      if (g === "UNO") {
+        const before = await a.evaluate(() => v.room.board.revision);
+        await emit(d, "action", "move", { kind: "card", card: { type: "draw" }, revision: before, step: 0 },
+          await a.evaluate(() => v.room.id), 1);
+        await d.locator(".toast").waitFor();
+        assert.equal(await a.evaluate(() => v.room.board.revision), before);
+      }
     }
     if (g === "UNO") {
       await b.reload();
@@ -363,11 +376,46 @@ try {
       await click(b, /Sohbeti aç/);
       await click(b, "Sohbeti kapat");
     }
+    if (g === "Mafya") {
+      const group = pages.slice(0, 4);
+      const pick = async (p, n) => {
+        const r = await p.evaluate(() => v.room);
+        await emit(p, "action", "move", {kind: "pick", step: r.board.step, revision: r.board.revision, n}, r.id, r.round);
+      };
+      for (const p of group) await pick(p, -1);
+      for (const p of group) await wait(p, () => v.room.board.mafia.phase === "night");
+      const victim = await a.evaluate(() => v.room.board.mafia.role === "mafia" ? 1 : 0);
+      for (const p of group)
+        await pick(p, await p.evaluate(() => v.room.board.mafia.role === "mafia") ? victim : -1);
+      const eliminated = group[victim];
+      await eliminated.waitForFunction((seat) =>
+        v.room.board.mafia.phase === "day" && !v.room.board.mafia.alive[seat], victim);
+      if (victim === 1) await click(eliminated, /Sohbeti aç/);
+      const composer = eliminated.getByLabel("Mesaj yaz");
+      const draft = await composer.inputValue();
+      await composer.fill("Masadayım");
+      await composer.press("Enter");
+      await wait(d, () => v.live.messages.some(m => m.text === "Masadayım"));
+      await composer.fill(draft);
+      if (victim === 1) await click(eliminated, "Sohbeti kapat");
+      console.log("Eliminated Mafia player can use table chat");
+    }
     if (g === "Okey") await direct(pages, snap);
     if (g === "Okey" || g === "Mafya") await emit(a, "action", "leave");
     else {
       await playToEnd(g);
       await snap(a, "result-" + g);
+      if (g === "Çizgi Zinciri") {
+        await d.locator(".stand canvas").first().waitFor();
+        assert.equal(await d.locator(".stand canvas").count(), 3);
+        assert.equal(await d.locator(".stand").getByText("Bildir", {exact:true}).count(), 3);
+        await snap(d, "spectator-reveal");
+        await d.locator(".stand").getByText("Bildir", {exact:true}).first().click();
+        await d.getByText(/Bildirim yerel olarak kaydedildi/).waitFor();
+        assert.equal(await d.locator(".stand canvas").count(), 2);
+        assert(!await e.evaluate(() => JSON.stringify(v).includes("#112233")));
+        assert(!readFileSync(file, "utf8").includes("#112233"));
+      }
     }
     await a.waitForFunction(() => !v.room, null, { timeout: 16000 });
     assert.equal(await a.evaluate(() => v.live.id), sid);

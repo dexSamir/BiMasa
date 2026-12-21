@@ -17,6 +17,7 @@ import { defaults, label } from "./modes";
 import { ModePicker } from "./ModePicker";
 import { Art, Avatar } from "./art";
 import Chat from "./Chat";
+import Spectator from "./Spectator";
 import "./living.css";
 const categories = [...new Set(prompts.map((card) => card.category))];
 
@@ -445,11 +446,7 @@ export default function Living({
             </m.div>
           )}
           {s.playing && (
-            <details className="box30">
-              <summary>Tribün · {s.status}</summary>
-              {s.playing.names.join(" · ")}
-              <p>Tur {s.playing.round}</p>
-            </details>
+            <Spectator key={s.playing.match} game={s.playing} title={s.status} />
           )}
           {prompt && (
             <section className="box30" aria-label="Açık sual kartı">

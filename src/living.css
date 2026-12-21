@@ -198,3 +198,30 @@
     height: clamp(330px, calc(100dvh - 505px), 560px);
   }
 }
+.standBody {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  max-height: min(46dvh, 460px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.standStatus {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--soft);
+}
+.standRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+}
+.standRow small { text-align: right; }
+.standRow strong { color: var(--blue); }
+.stand .sketch { display: block; width: 100%; height: auto; border-radius: 12px; }
+.stand .contribution button { min-height: 44px; }
