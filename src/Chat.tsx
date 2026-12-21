@@ -226,7 +226,7 @@ export default function Chat({ v, peer }: { v: View; peer?: Person }) {
     last = msgs.at(-1),
     prev = useRef(last?.id);
   const hidden = !!r && small && !open;
-  const muted = r && mafiaMuted(r.board.mafia, r.players.indexOf(me));
+  const muted = r && mafiaMuted(r.board.mafia, r.players.indexOf(me), !!live);
   const blocked = r && !chatAllowed(r, v.quiet);
   const [t, p, custom] = panel === "theme" ? draft : theme;
   const choice = live?.prompt?.mine;

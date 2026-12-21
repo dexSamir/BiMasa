@@ -1,3 +1,4 @@
+import { reportable, watch } from "./spectator";
 import { continuation, endActivity, quickTable } from "./quickTable";
 import { summary } from "./src/metrics";
 import {journey} from "./src/atlas/journey";
@@ -275,7 +276,8 @@ function projection(s: Space, p: Player): Living {
   const i = p.info.id,
     prompt = s.prompt,
     a = s.activity,
-    q = s.proposal;
+    q = s.proposal,
+    match = a && matches.get(a);
   const publicChat = s.visibility === "public";
   const messages = p.data.quiet ? [] : publicChat
     ? s.messages.filter(m => allowed(i, m.from)) : s.messages;
@@ -312,7 +314,10 @@ function projection(s: Space, p: Player): Living {
     proposal: q && { ...q, ready: q.ready.length, mine: q.ready.includes(i) },
     playing: a && {
       names: a.players.map(playerName),
-      round: matches.get(a)?.b.roundNumber ?? a.round,
+      round: match?.b.roundNumber ?? a.round,
+      match: a.id,
+      attempt: a.round,
+      view: match && !a.players.includes(i) ? watch(match) : undefined,
     },
   };
 }
@@ -645,7 +650,7 @@ const capacity = (r: Room) => r.config?.count ?? games[r.game].count;
 const full = (r: Room) => r.players.length === capacity(r);
 const connected = (r: Room) =>
   r.players.every((id) => robot(id) || user(id).info.online);
-const reports: { by: string; target: string; at: number }[] = [];
+const reports: { by: string; target: string; at: number; entry?: string }[] = [];
 const user = (id: string) => users.get(id)!;
 function allowed(a: string, b: string) {
   return robot(b) || !user(a).data.blocked.includes(b) && !user(b).data.blocked.includes(a);
@@ -815,7 +820,7 @@ function start(p: Player, game: number, mode: Table["mode"], config: Config) {
   p.room = r;
   invites.set(r, new Set());
 }
-function update(r: Room, m: Match) {
+function update(r: Room, m: Match, previousStep?: number) {
   if (m.finished && !r.winner) {
     r.winner = true;
     const date = Date.now(),
@@ -861,6 +866,8 @@ function update(r: Room, m: Match) {
     }
   }
   local(r);
+  // Do not signal individual night choices or private chain submissions to spectators.
+  if (previousStep === m.b.step && (m.mafia || m.drawing?.rule === "cizgi-1")) return;
   const table = user(r.host).space;
   if (table?.activity === r)
     for (const i of present(table)) if (!r.players.includes(i)) sync(user(i));
@@ -897,7 +904,8 @@ function tick(r: Room, m: Match) {
       r.game < 2
         ? b.turn
         : b.done.findIndex((done, i) => robot(r.players[i]) && !done);
-    if (seat >= 0 && robot(r.players[seat]) && m.auto(seat)) update(r, m);
+    const previousStep = b.step;
+    if (seat >= 0 && robot(r.players[seat]) && m.auto(seat)) update(r, m, previousStep);
   }
   if (!m.finished) scheduleTick(r, m);
 }
@@ -993,7 +1001,7 @@ io.on("connection", (socket) => {
         : r.players.includes(id) && chatAllowed(r, d.quiet))
     )
       return false;
-    if(!peer && p.room && mafiaMuted(matches.get(p.room)?.mafia,p.room.players.indexOf(id)))return false;
+    if(!peer && p.room && mafiaMuted(matches.get(p.room)?.mafia, p.room.players.indexOf(id), !!p.space))return false;
     const history = peer
       ? d.mail.filter((m) => m.from === x.to || m.to === x.to)
       : r!.messages;
@@ -1102,24 +1110,25 @@ io.on("connection", (socket) => {
     )
       return fail();
     if (cmd === "artReport") {
-      if (
-        !r ||
-        r.game !== 3 ||
-        r.id !== x ||
-        r.round !== y ||
-        typeof z !== "string" ||
-        !/^\d$/.test(z) ||
-        !r.players[+z]
-      )
+      const activity = r ?? p.space?.activity;
+      const match = activity && matches.get(activity);
+      const player = z?.player;
+      if (!activity || !match || activity.game !== 3 ||
+          activity.id !== x || activity.round !== y ||
+          typeof player !== "string" || !/^\d$/.test(player) ||
+          !activity.players[+player] || !Number.isSafeInteger(z.step) ||
+          !permit(p, "artReport", 500) ||
+          !reportable(match, activity.players.indexOf(id), player, z.step))
         return fail();
-      const target = r.players[+z];
+      const target = activity.players[+player];
+      const entry = [x, y, player, z.step].join(":");
       if (
         !reports.some(
           (a) =>
-            a.by === id && a.target === target && Date.now() - a.at < 60000,
+            a.by === id && a.entry === entry && Date.now() - a.at < 60000,
         )
       )
-        reports.push({ by: id, target, at: Date.now() });
+        reports.push({ by: id, target, entry, at: Date.now() });
       socket.emit(
         "notice",
         "Bildirim yerel olarak kaydedildi. İçerik gizlendi.",
@@ -1318,6 +1327,7 @@ io.on("connection", (socket) => {
         }
       } else if (cmd === "move" && r.id === y && r.round === z) {
         const m = matches.get(r);
+        const previousStep = m?.b.step;
         if (r.game === 3) {
           if (
             x?.kind === "pick" &&
@@ -1356,7 +1366,8 @@ io.on("connection", (socket) => {
         }
         if (typeof ack === "function") ack(true);
         if (x.kind === "ink" && m.drawing?.rule === "cizgi-1") sync(p);
-        else update(r, m);
+        else if (x.kind === "ink") local(r);
+        else update(r, m, previousStep);
         return;
       } else return fail();
       local(r);

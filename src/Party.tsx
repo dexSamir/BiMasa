@@ -86,7 +86,7 @@ export default function Party(props: Props) {
                         "artReport",
                         r.id,
                         r.round,
-                        value.player,
+                        { player: value.player, step: value.step },
                       )
                     }
                   />

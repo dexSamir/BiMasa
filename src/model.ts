@@ -206,7 +206,9 @@ export type View = Social & {
 export function mafiaMuted(
   game: Pick<import("./mafia").MafiaView, "phase" | "alive"> | undefined,
   seat: number,
+  tableChat = false,
 ) {
+  if (tableChat && game?.alive[seat] === false) return false;
   return (
     !!game &&
     game.phase !== "end" &&

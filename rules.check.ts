@@ -454,12 +454,19 @@ test("live ink is restricted, answer private, no repeat points, tied cycle", () 
   assert(m.finished);
   assert.deepEqual(m.b.winners, [0, 1, 2]);
 });
-test("Mafia night and eliminated players cannot send table messages", () => {
+test("Mafia keeps eliminated players in table chat and preserves standalone restrictions", () => {
   const m = new Match(2, undefined, (n) => n - 1);
   m.advance();
   assert(mafiaMuted(m.mafia, 0));
   m.act(0, { ...move, step: 1, n: 3 });
   m.advance();
   assert(mafiaMuted(m.mafia, 3));
+  assert(!mafiaMuted(m.mafia, 3, true));
+  m.advance();
+  m.advance();
+  assert.equal(m.mafia!.phase, "night");
+  assert(!mafiaMuted(m.mafia, 3, true));
+  assert(mafiaMuted(m.mafia, 4, true));
+  m.advance();
   assert(!mafiaMuted(m.mafia, 4));
 });

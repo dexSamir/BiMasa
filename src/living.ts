@@ -50,5 +50,11 @@ export type Living = Summary & {
     ready: number;
     mine: boolean;
   };
-  playing?: { names: string[]; round: number };
+  playing?: {
+    names: string[];
+    round: number;
+    match: string;
+    attempt: number;
+    view?: ReturnType<typeof import("../spectator").watch>;
+  };
 };

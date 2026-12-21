@@ -430,8 +430,8 @@ export function Studio({ r, i, names, move, seats }: Props) {
   const guess = s
     ? !mine && ["draw", "guess"].includes(s.phase) && !b.done[i]
     : !draw && !b.done[i];
-  const report = (id: string) =>
-    socket.emit("action", "artReport", r.id, r.round, id);
+  const report = (player: string, step: number) =>
+    socket.emit("action", "artReport", r.id, r.round, { player, step });
   return (
     <m.div
       className="party drawingParty"
@@ -476,7 +476,7 @@ export function Studio({ r, i, names, move, seats }: Props) {
       {prev && (
         <>
           <small>{names[+prev.player]} → Sen</small>
-          <Contribution entry={prev} report={() => report(prev.player)} />
+          <Contribution entry={prev} report={() => report(prev.player, prev.step)} />
         </>
       )}
       {draw && (
@@ -490,7 +490,7 @@ export function Studio({ r, i, names, move, seats }: Props) {
             player: s.drawer,
             step: b.step,
           }}
-          report={() => report(s.drawer)}
+          report={() => report(s.drawer, b.step)}
         />
       )}
       {guess && (
