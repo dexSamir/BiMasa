@@ -1,3 +1,4 @@
+import { testGuest } from "./guest.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch();
@@ -7,7 +8,7 @@ async function page(width = 1280) {
   const p = await browser.newPage({ viewport: { width, height: 920 } });
   p.on("pageerror", (err) => errors.push(err.message));
   p.setDefaultTimeout(10000);
-  await p.goto(url);
+  await testGuest(p, await p.goto(url));
   await p.locator(".theme select").selectOption("dark");
   return p;
 }

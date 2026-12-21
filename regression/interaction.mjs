@@ -1,3 +1,4 @@
+import { testGuest } from "./guest.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch(),
@@ -24,7 +25,7 @@ async function open(ctx) {
       return animate.apply(this, args);
     };
   });
-  await p.goto(url);
+  await testGuest(p, await p.goto(url));
   await p.locator(".presence").waitFor();
   return p;
 }

@@ -9,6 +9,10 @@ async function client() {
     forceNew: true,
   });
   const c = { s, send: (...args) => s.emit("action", ...args) };
+  s.once("ageRequired", ({ fixture }) => {
+    assert.equal(fixture, true);
+    s.emit("declareAdult", true);
+  });
   s.on("view", (v) => {
     c.v = v;
   });

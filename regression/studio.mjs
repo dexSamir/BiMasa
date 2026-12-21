@@ -1,3 +1,4 @@
+import { testGuest } from "./guest.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { AxeBuilder } from "@axe-core/playwright";
@@ -25,7 +26,7 @@ async function open(width) {
   ).newPage();
   p.setDefaultTimeout(8500);
   p.on("pageerror", (e) => errors.push(e.message));
-  await p.goto(origin);
+  await testGuest(p, await p.goto(origin));
   await p.locator(".theme select").selectOption("dark");
   await btn(p, "Oyunlar").click();
   await p.locator(".cover").nth(3).click();

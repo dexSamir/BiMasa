@@ -1,3 +1,4 @@
+import { testGuest } from "./guest.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { AxeBuilder } from "@axe-core/playwright";
@@ -34,7 +35,7 @@ const open = async (width, theme) => {
   const p = await context.newPage();
   p.setDefaultTimeout(5500);
   p.on("pageerror", (e) => console.log("error", e));
-  await p.goto(process.env.FAMILY_URL || "http://127.0.0.1:4292");
+  await testGuest(p, await p.goto(process.env.FAMILY_URL || "http://127.0.0.1:4292"));
   await p.locator(".theme select").selectOption(theme);
   await click(p, "Arkadaşlar");
   await click(p, /Keşifte görünürlük · Kapalı/);

@@ -1,3 +1,4 @@
+import { testGuest } from "./guest.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch();
@@ -9,7 +10,7 @@ try {
       reducedMotion: "reduce",
     });
     p.setDefaultTimeout(5000);
-    await p.goto(process.env.FAMILY_URL || "http://127.0.0.1:4292");
+    await testGuest(p, await p.goto(process.env.FAMILY_URL || "http://127.0.0.1:4292"));
     await p.getByRole("button", { name: "Oyunlar", exact: true }).click();
     await p.locator(".cover").first().click();
     await p.locator(".mode").first().click();

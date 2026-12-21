@@ -1,3 +1,4 @@
+import { testGuest } from "./regression/guest.mjs";
 import { existsSync } from "node:fs";
 async function capture(page, options) {
   if (
@@ -63,7 +64,7 @@ async function open(width) {
         if (!e.hadRecentInput) window.metrics.cls += e.value;
     }).observe({ type: "layout-shift", buffered: true });
   });
-  await p.goto(url);
+  await testGuest(p, await p.goto(url));
   await wait(p, "Oyunlar");
   return p;
 }

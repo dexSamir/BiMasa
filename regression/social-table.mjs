@@ -1,5 +1,9 @@
+import { testGuest } from "./guest.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { io } from "socket.io-client";
+import { once } from "node:events";
+import { AxeBuilder } from "@axe-core/playwright";
 
 const browser = await chromium.launch();
 const url = "http://127.0.0.1:" + (process.env.BM_TEST_PORT || 4398);
@@ -12,8 +16,38 @@ const click = (p, name) => p.getByRole("button", { name, exact: true }).click();
 const pages = [];
 const errors = [];
 try {
+  const unconfirmed = io(url, {
+    transports: ["websocket"], extraHeaders: { Origin: url }, autoConnect: false,
+  });
+  let exposed = false;
+  unconfirmed.on("view", () => { exposed = true; });
+  try {
+    unconfirmed.connect();
+    await once(unconfirmed, "ageRequired");
+    unconfirmed.emit("declareAdult", "true");
+    unconfirmed.emit("declareAdult", false);
+    unconfirmed.emit("living", "enter", "seed-sohbet");
+    unconfirmed.emit("action", "start", 0, "quick");
+    await assert.rejects(unconfirmed.timeout(400).emitWithAck("living", "peek", "seed-sohbet"), /timed out/);
+    await assert.rejects(unconfirmed.timeout(400).emitWithAck("message23", {text:"test"}), /timed out/);
+    assert.equal(exposed, false);
+  } finally {
+    unconfirmed.disconnect();
+  }
+  const denied = await (await browser.newContext({ viewport: {width: 360, height: 800}, colorScheme: "dark" })).newPage();
+  await denied.goto(url);
+  await denied.locator(".welcome").waitFor();
+  await denied.screenshot({ path: "test-results/screenshots/age-360.png" });
+  assert.deepEqual((await new AxeBuilder({page: denied}).analyze()).violations.map(v => v.id), []);
+  await click(denied, "18 yaşından küçüğüm");
+  await denied.getByRole("status").waitFor();
+  assert.equal(await denied.locator(".presence, .talk, .tableLobby").count(), 0);
+  await denied.reload();
+  await denied.locator(".welcome").waitFor();
+  await denied.close();
+  console.log("Unconfirmed guests received no view, preview or chat, decline stayed closed");
   for (const width of [1280, 390]) {
-    const page = await browser.newPage({ viewport: { width, height: 850 } });
+    const page = await (await browser.newContext({ viewport: { width, height: 850 } })).newPage();
     pages.push(page);
     page.on("pageerror", (err) => errors.push(err.message));
     page.setDefaultTimeout(4000);
@@ -29,7 +63,7 @@ try {
         }
       };
     });
-    await page.goto(url);
+    await testGuest(page, await page.goto(url));
     await page.waitForFunction(() => window.v);
   }
   const [a, b] = pages;
@@ -60,6 +94,15 @@ try {
     });
     await sit(p, "Sohbet Masası");
     await p.waitForFunction(() => v.live?.visibility === "public");
+    const rules = p.getByRole("dialog", {name:"Açık masa kuralları"});
+    await rules.waitFor();
+    assert.equal(await rules.locator("li").count(), 3);
+    if (p.viewportSize().width === 390) {
+      await p.screenshot({ path: "test-results/screenshots/rules-390.png" });
+      assert.deepEqual((await new AxeBuilder({page: p}).include(".tableRules").analyze()).violations.map(v => v.id), []);
+    }
+    await click(p, "Kuralları okudum");
+    await p.waitForFunction(() => v.rulesRead);
   }
   await a.waitForFunction(() => v.live.present.length === 2);
   const tableId = await a.evaluate(() => v.live.id);
@@ -95,6 +138,7 @@ try {
     await viewReady(p);
   }
   await a.waitForFunction(() => v.live?.present.length === 1);
+  assert(await a.evaluate(() => v.rulesRead));
   assert.deepEqual(
     await a.evaluate(() => [
       v.live.id,

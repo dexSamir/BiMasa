@@ -1,3 +1,4 @@
+import { testGuest } from "./regression/guest.mjs";
 import { direct } from "./regression/direct31.mjs";
 import { chromium } from "playwright";
 import { AxeBuilder } from "@axe-core/playwright";
@@ -71,7 +72,7 @@ try {
         }
       };
     });
-    await p.goto(url);
+    await testGuest(p, await p.goto(url));
     await wait(p, () => window.v);
   }
   const [a, b, c, d, e] = pages;
@@ -158,7 +159,7 @@ try {
   await wait(b, () => v.live?.messages.length === 1);
   await playToEnd("UNO");
   await a.waitForFunction(() => !v.room && v.live?.continuation?.expires, null, { timeout: 10000 });
-  await b.reload();
+  await testGuest(b, await b.reload());
   await wait(b, () => window.v?.live?.continuation);
   assert(await b.evaluate((id) => v.live.id === id && v.live.messages.length === 1, quick));
   for (const p of [a, b]) await snap(p, "quick-result");
@@ -411,7 +412,7 @@ try {
         assert.equal(await d.locator(".stand").getByText("Bildir", {exact:true}).count(), 3);
         await snap(d, "spectator-reveal");
         await d.locator(".stand").getByText("Bildir", {exact:true}).first().click();
-        await d.getByText(/Bildirim yerel olarak kaydedildi/).waitFor();
+        await d.getByText(/Şikâyet kaydedildi/).waitFor();
         assert.equal(await d.locator(".stand canvas").count(), 2);
         assert(!await e.evaluate(() => JSON.stringify(v).includes("#112233")));
         assert(!readFileSync(file, "utf8").includes("#112233"));
@@ -442,7 +443,9 @@ try {
   await once(server, "exit");
   // Recreate a v3 snapshot in the temporary QA directory, with real guest keys.
   const snapshot = JSON.parse(readFileSync(file, "utf8"));
-  assert.equal(snapshot.version, 5);
+  assert.equal(snapshot.version, 6);
+  assert(snapshot.tableReports.some(r => r.entry && r.reason === "Çizgi Zinciri içeriği"));
+  assert(snapshot.users.every(p => p.data.adultDeclared === true));
   const saved = snapshot.spaces.find(s => s.id === sid);
   assert.deepEqual(saved.memory, ["Hangi dünyayı keşfedelim?"]);
   assert(!("prompt" in saved || "puzzle" in saved));
@@ -451,7 +454,7 @@ try {
   saved.memory = [0];
   writeFileSync(file, JSON.stringify(snapshot));
   server = await boot();
-  await a.reload();
+  await testGuest(a, await a.reload());
   await wait(a, () => window.v?.spaces.length);
   await click(a, "Masaya dön");
   await wait(a, () => v.live);
@@ -467,7 +470,7 @@ try {
   await click(a, /Hafıza/);
   await a.getByText("Hangi dünyayı keşfedelim?", { exact: true }).waitFor();
   await click(a, /Hafıza/);
-  assert.equal(JSON.parse(readFileSync(file, "utf8")).version, 5);
+  assert.equal(JSON.parse(readFileSync(file, "utf8")).version, 6);
   console.log("restart and migrated v3 memory passed");
   await emit(a, "living", "suggest", sid, 0);
   await wait(a, () => v.live.proposal);
@@ -485,7 +488,7 @@ try {
   const other = await a.evaluate(() => v.live.members[1]);
   await emit(a, "action", "block", other);
   await wait(a, () => v.live.members.length === 3);
-  await b.reload();
+  await testGuest(b, await b.reload());
   await wait(b, () => window.v);
   assert(!(await b.evaluate(() => v.spaces.length)));
   await emit(a, "living", "delete", sid);
@@ -493,12 +496,14 @@ try {
   console.log(
     "conflict, duplicate, stale, throttle, block and deletion passed",
   );
-  await e.reload();
+  await testGuest(e, await e.reload());
   await wait(e, () => window.v && !v.live);
   await emit(a, "living", "createPublic", {
     title: "Yazılım", theme: "teknoloji", capacity: 4,
   });
   await wait(a, () => v.live?.visibility === "public");
+  await click(a, "Kuralları okudum");
+  await wait(a, () => v.rulesRead);
   const table = await a.evaluate(() => v.live.id);
   await emit(e, "living", "enter", table);
   await wait(a, () => v.live.members.length === 2);
@@ -508,9 +513,33 @@ try {
   const report = JSON.parse(readFileSync(file, "utf8")).tableReports.at(-1);
   assert(report.time > 0);
   assert.deepEqual(report, {
-    reporter: await id(a), target, table, time: report.time, reason: "Spam",
+    id: report.id, reporter: await id(a), target, table, time: report.time, reason: "Spam",
   });
-  console.log("public table report persisted and members separated");
+  assert(report.id);
+  await testGuest(c, await c.reload());
+  await emit(c, "living", "enter", table);
+  await wait(a, () => v.live.members.length === 2);
+  const banned = await id(c);
+  await emit(a, "living", "removeMember", table, banned);
+  await wait(a, () => v.live.members.length === 1);
+  server.kill();
+  await once(server, "exit");
+  server = await boot();
+  await a.reload();
+  await wait(a, () => window.v?.rulesRead && v.live?.visibility === "public");
+  await c.reload();
+  await wait(c, () => window.v);
+  await emit(c, "living", "enter", table);
+  await c.locator(".toast").waitFor();
+  assert(!await c.evaluate(() => v.live));
+  const restored = JSON.parse(readFileSync(file, "utf8"));
+  const publicTable = restored.spaces.find(s => s.id === table);
+  assert.equal(publicTable.name, "Yazılım");
+  assert.equal(publicTable.theme, "teknoloji");
+  assert.equal(publicTable.capacity, 4);
+  assert.deepEqual(publicTable.bans, [banned]);
+  assert.deepEqual(restored.tableReports.at(-1), report);
+  console.log("guest declaration, rules, public metadata, reports and bans survived restart");
 } finally {
   await browser.close();
   server.kill();

@@ -1,3 +1,4 @@
+import { testGuest } from "./guest.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch();
@@ -9,7 +10,7 @@ try {
   p.setDefaultTimeout(10000);
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
-  await p.goto("http://127.0.0.1:4292");
+  await testGuest(p, await p.goto("http://127.0.0.1:4292"));
   await p.locator(".theme select").selectOption("dark");
   await p.getByRole("button", { name: "Oyunlar", exact: true }).click();
   await p.locator(".cover").nth(1).click();

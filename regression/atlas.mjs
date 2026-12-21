@@ -1,3 +1,4 @@
+import { testGuest } from "./guest.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch();
@@ -16,7 +17,7 @@ async function page(width = 1280) {
       return start.apply(this, args);
     };
   });
-  await p.goto(url);
+  await testGuest(p, await p.goto(url));
   await p.locator(".theme select").selectOption("dark");
   return p;
 }
