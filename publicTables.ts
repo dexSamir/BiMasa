@@ -19,6 +19,8 @@ export type Space = {
   capacity: 2 | 4 | 6 | 8;
   lastActive: number;
   temporary?: boolean;
+  quick?: { expires?: number; decisions: Record<string, boolean> };
+  lastGame?: { game: number; config: Config; bots: number };
   bans: string[];
   savedBy: string[];
   system?: boolean;
@@ -49,6 +51,7 @@ export type Space = {
     game: number;
     config: Config;
     expires: number;
+    bots?: number;
     ready: string[];
   };
   activity?: Room;
