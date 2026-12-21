@@ -8,6 +8,8 @@ import {
   Puzzle,
   Users,
 } from "lucide-react";
+import { BrowseTables } from "./TableLobby";
+import { themes } from "./tableThemes";
 import { socket } from "./connection";
 import { games, type View } from "./model";
 import { prompts } from "./prompts";
@@ -32,14 +34,17 @@ function Timer({ end }: { end: number }) {
 export default function Living({
   v,
   friend,
+  exit,
 }: {
   v: View;
+  exit: () => void;
   friend: (id: string) => void;
 }) {
   const s = v.live!,
     q = s.proposal,
     prompt = s.prompt,
     puzzle = s.puzzle,
+    isPublic = s.visibility === "public",
     owner = s.owner === v.me.id;
   const [panel, set] = useState(""),
     [category, chooseCategory] = useState(categories[0]),
@@ -61,18 +66,33 @@ export default function Living({
   return (
     <section className="living">
       <div className="liveTitle">
-        <button aria-label="Masalarıma dön" onClick={() => run("back")}>
-          <ArrowLeft />
+        <button onClick={exit}>
+          <ArrowLeft /> Çık
         </button>
-        <h1>{s.name}</h1>
+        <h1>
+          {s.name}
+          {!s.duo && <small>{themes[s.theme]}</small>}
+        </h1>
         <button
           aria-expanded={panel === "people"}
           onClick={() => toggle("people")}
         >
           <Users />
-          {s.present.length}/{s.duo ? 2 : 6} · Üyeler
+          {s.present.length}/{s.capacity} · Üyeler
         </button>
       </div>
+      {isPublic && (
+        <div className="tableUtilities">
+          <button
+            aria-pressed={s.saved}
+            onClick={() => run("saveTable", !s.saved)}
+          >
+            <Bookmark size={17} fill={s.saved ? "currentColor" : "none"} />
+            {s.saved ? "Masalarımdan kaldır" : "Masalarıma ekle"}
+          </button>
+          <BrowseTables current={s.id} tables={v.tables} />
+        </div>
+      )}
       <div className="liveGrid">
         <aside>
           <div className="tools30">
@@ -113,7 +133,7 @@ export default function Living({
           {panel === "people" && (
             <div className="box30">
               <b>
-                Üyeler · {s.members.length}/{s.duo ? 2 : 6}
+                Üyeler · {s.members.length}/{s.capacity}
               </b>
               {s.members.map((id) => {
                 const p = v.people.find((p) => p.id === id);
@@ -126,6 +146,38 @@ export default function Living({
                     </small>
                     {id !== v.me.id && (
                       <>
+                        {isPublic && owner && (
+                          <button
+                            onClick={() => {
+                              if (
+                                confirm(
+                                  "Bu üye çıkarılsın ve tekrar katılması engellensin mi?",
+                                )
+                              )
+                                run("removeMember", id);
+                            }}
+                          >
+                            Masadan çıkar
+                          </button>
+                        )}
+                        {isPublic && !v.friends.includes(id) && (
+                          <button
+                            disabled={v.sent.includes(id)}
+                            onClick={() =>
+                              socket.emit(
+                                "action",
+                                v.requests.includes(id) ? "accept" : "request",
+                                id,
+                              )
+                            }
+                          >
+                            {v.requests.includes(id)
+                              ? "Kabul et"
+                              : v.sent.includes(id)
+                                ? "İstek gönderildi"
+                                : "Arkadaş ekle"}
+                          </button>
+                        )}
                         {v.friends.includes(id) && (
                           <button onClick={() => friend(id)}>Profil</button>
                         )}
@@ -143,12 +195,24 @@ export default function Living({
                         </button>
                         <button
                           onClick={() => {
-                            if (
+                            if (isPublic) {
+                              const reason = window.prompt(
+                                "Şikâyet nedeni (en fazla 120 karakter). Üye engellenecek ve ortak masadan ayrılacaksınız.",
+                              );
+                              if (reason === null) return;
+                              socket.emit(
+                                "action",
+                                "report",
+                                id,
+                                reason.trim() || "Oyuncu davranışı",
+                              );
+                            } else if (
                               confirm(
                                 "Yerel bildirim oluşturulsun ve üye engellensin mi?",
                               )
-                            )
+                            ) {
                               socket.emit("action", "report", id);
+                            }
                           }}
                         >
                           Bildir
@@ -158,40 +222,45 @@ export default function Living({
                   </div>
                 );
               })}
-              {owner && !s.duo && s.members.length < 6 && (
-                <>
-                  <b>Arkadaş davet et</b>
-                  <small>Katılanlar son 80 mesajı görebilir.</small>
-                  {available.length ? (
-                    available.map((p) => (
-                      <button
-                        key={p.id}
-                        disabled={s.pending.includes(p.id)}
-                        onClick={() => run("offer", p.id)}
-                      >
-                        {p.name} ·{" "}
-                        {s.pending.includes(p.id)
-                          ? "Davet gönderildi"
-                          : "Davet et"}
-                      </button>
-                    ))
-                  ) : (
-                    <button onClick={() => friend("")}>Arkadaşlarım</button>
-                  )}
-                </>
-              )}
+              {owner &&
+                !isPublic &&
+                !s.duo &&
+                s.members.length < s.capacity && (
+                  <>
+                    <b>Arkadaş davet et</b>
+                    <small>Katılanlar son 80 mesajı görebilir.</small>
+                    {available.length ? (
+                      available.map((p) => (
+                        <button
+                          key={p.id}
+                          disabled={s.pending.includes(p.id)}
+                          onClick={() => run("offer", p.id)}
+                        >
+                          {p.name} ·{" "}
+                          {s.pending.includes(p.id)
+                            ? "Davet gönderildi"
+                            : "Davet et"}
+                        </button>
+                      ))
+                    ) : (
+                      <button onClick={() => friend("")}>Arkadaşlarım</button>
+                    )}
+                  </>
+                )}
               <small>
                 Saygılı ol, kişisel bilgi paylaşma. Engelleme ve bildirme için
                 profili aç.
               </small>
-              <button
-                onClick={() =>
-                  confirm("Üyeliğin silinsin mi?") && run("forget")
-                }
-              >
-                Üyelikten ayrıl
-              </button>
-              {owner && (
+              {!isPublic && (
+                <button
+                  onClick={() =>
+                    confirm("Üyeliğin silinsin mi?") && run("forget")
+                  }
+                >
+                  Üyelikten ayrıl
+                </button>
+              )}
+              {owner && !isPublic && (
                 <button
                   onClick={() =>
                     confirm("Masa herkes için silinsin mi?") && run("delete")
@@ -277,7 +346,7 @@ export default function Living({
                   game={g}
                   value={config}
                   onChange={change}
-                  max={s.duo ? 2 : 6}
+                  max={s.capacity}
                 />
               )}
               <button
@@ -440,9 +509,14 @@ export default function Living({
                   </div>
                 );
               })}
-              {owner && !s.duo && s.members.length < 6 && (
-                <button onClick={() => set("people")}>Arkadaş davet et</button>
-              )}
+              {owner &&
+                !isPublic &&
+                !s.duo &&
+                s.members.length < s.capacity && (
+                  <button onClick={() => set("people")}>
+                    Arkadaş davet et
+                  </button>
+                )}
             </div>
           )}
           {!panel && s.results.length > 0 && (

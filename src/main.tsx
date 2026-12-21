@@ -1,3 +1,4 @@
+import { TableLobby } from "./TableLobby";
 import { SocialPanel, Followers, canChat } from "./SocialPanel";
 import { JoinInvite, JoinAtlas, roomCode } from "./Invite";
 import { ProfileEditor } from "./ProfileEditor";
@@ -93,8 +94,8 @@ export function send(cmd: string, ...args: unknown[]) {
 }
 const pages = [
   "Ana sayfa",
-  "Etkinlikler",
-  "Masalarım",
+  "Oyunlar",
+  "Masalar",
   "Arkadaşlar",
   "Bildirimler",
   "Profilim",
@@ -201,7 +202,7 @@ function App() {
       </main>
     );
   const v = view,
-    { me, people, friends, requests, tables, invites, history } = v;
+    { me, people, friends, requests, gameRooms, invites, history } = v;
   const mail = v.mail.filter((m) => m.from !== me.id && canChat(v,m.from));
   const person = (id: string) => people.find((p) => p.id === id);
   const pals = people.filter((p) => friends.includes(p.id)),
@@ -377,7 +378,7 @@ function App() {
         {target ? (
           <section className="panel">
             <h2>Oyuncu seçenekleri</h2>
-            {tables.filter((t) => t.host === target).map((t) => listing(t))}
+            {gameRooms.filter((t) => t.host === target).map((t) => listing(t))}
             <div className="flex">
               {(p.discoverable || friends.includes(target) || v.following.includes(target) || v.followers?.includes(target)) &&
                 <button onClick={() => send("follow",target)}>
@@ -442,9 +443,9 @@ function App() {
   const mine = (
     <section className="meetList">
       <div className="title">
-        <h2>{page === 0 ? "Masalarım" : "Kayıtlı masalar"}</h2>
+        <h2>{page===0?"Masalarım":"Kayıtlı masalar ve davetler"}</h2>
         {page === 0 && (
-          <button className="link" onClick={() => go(2)}>
+          <button className="link" onClick={() => go(2, "private")}>
             <Plus />
             Masa oluştur
           </button>
@@ -483,7 +484,8 @@ function App() {
           </div>
         </div>
       ))}
-      {!list.length && (
+      {page===0 && v.tables.some(t=>t.saved) && <button onClick={()=>go(2,"saved")}>Kayıtlı açık masalar</button>}
+      {!list.length && !v.tables.some(t=>t.saved) && (
         <p>İlk masanı kurduğunda buradan tekrar buluşabilirsin.</p>
       )}
     </section>
@@ -507,7 +509,7 @@ function App() {
               <small>Birlikte oyna</small>
               <h2>Masanda kimler olsun?</h2>
               <div className="flex">
-                <button className="primary" onClick={() => go(2)}>
+                <button className="primary" onClick={() => go(2, "private")}>
                   <Users /> Arkadaş masası kur
                 </button>
                 <button onClick={() => go(1)}>
@@ -575,60 +577,14 @@ function App() {
           favorilerini öne al.
         </p>
         {cards()}
+        <section className="panel">
+          <h2>Açık oyun odaları</h2>
+          {gameRooms.length ? gameRooms.map(t=>listing(t)) : <p>Şu anda açık oyun odası yok.</p>}
+        </section>
       </>
     ),
     () => (
-      <>
-        <form
-          className="panel new30"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
-            live(
-              "create",
-              f.get("title"),
-              f.get("date") ? Date.parse(String(f.get("date"))) : null,
-            );
-          }}
-        >
-          <label>
-            Masa adı
-            <input
-              name="title"
-              placeholder="Cuma sohbeti"
-              maxLength={36}
-              required
-            />
-          </label>
-          <label>
-            Buluşma zamanı · isteğe bağlı
-            <input type="datetime-local" name="date" />
-          </label>
-          <button className="primary">
-            <Plus />
-            Özel masa kur
-          </button>
-        </form>
-        {mine}
-        {tables.length > 0 && (
-          <section className="panel">
-            <div className="title">
-              <h2>Açık masalar</h2>
-              <button onClick={() => go(1)}>
-                <Plus />
-                Oyun masası kur
-              </button>
-            </div>
-            {tables.length
-              ? tables.map((t) => listing(t))
-              : empty(
-                  "Bekleyen oyuncu yok. Botla hemen başlayabilirsin.",
-                  "Oyun seç",
-                  1,
-                )}
-          </section>
-        )}
-      </>
+      <TableLobby tables={v.tables} mine={mine} initial={target} />
     ),
     () => (
       <>
@@ -776,12 +732,12 @@ function App() {
               ))}
           </section>
           <section className="panel">
-            <h2>Açık masalar</h2>
+            <h2>Açık oyun odaları</h2>
             {g === 4 && (
-              <JoinAtlas rooms={[...tables, ...invites]} join={(id) => send("join", id)} />
+              <JoinAtlas rooms={[...gameRooms, ...invites]} join={(id) => send("join", id)} />
             )}
-            {tables.some((t) => t.game === g) ? (
-              tables.filter((t) => t.game === g).map((t) => listing(t))
+            {gameRooms.some((t) => t.game === g) ? (
+              gameRooms.filter((t) => t.game === g).map((t) => listing(t))
             ) : (
               <p>Bu oyunda açık masa yok.</p>
             )}
@@ -923,7 +879,7 @@ function App() {
           {!room && !v.live ? (
             <>
               <nav>
-                {[0, 2, 3, 1].map((i) => {
+                {[0, 2, 1, 3].map((i) => {
                   const Icon = icons[i];
                   return (
                     <button
@@ -961,8 +917,11 @@ function App() {
           ) : (
             <>
               <small style={{ overflowWrap: "anywhere" }}>
-                {v.live ? (room ? v.live.name : "Özel masa") : "Yerel masa"}
+                {v.live ? (room ? v.live.name : v.live.visibility === "public" ? "Açık masa" : "Özel masa") : "Yerel masa"}
               </small>
+              {room && v.live && <button onClick={()=>{
+                if (confirm("Etkinlik sona erecek. Masadan çıkılsın mı?")) live("back", v.live!.id)
+              }}>Çık</button>}
               <Theme />
             </>
           )}
@@ -997,6 +956,10 @@ function App() {
               <Suspense fallback="Masa açılıyor…">
                 <Living
                   v={v}
+                  exit={() => {
+                    live("back", v.live!.id);
+                    if (v.live!.visibility === "public") go(2);
+                  }}
                   friend={(id) => {
                     live("back", v.live!.id);
                     go(id ? 5 : 3, id);
@@ -1013,7 +976,7 @@ function App() {
                         go(
                           [6, 8].includes(page)
                             ? 5
-                            : page === 7
+                            : page === 2 ? 0 : page === 7
                               ? 1
                               : target
                                 ? 3

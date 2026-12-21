@@ -191,7 +191,7 @@ export default function Chat({ v, peer }: { v: View; peer?: Person }) {
       : v.mail
           .filter((m) => m.to === peer?.id || m.from === peer?.id)
           .reverse();
-  const person = (id: string) => v.people.find((p) => p.id === id);
+  const person = (id: string) => v.people.find((p) => p.id === id) ?? live?.authors?.[id];
   const name = (id?: string) =>
     id === me ? "Sen" : (id && person(id)?.name) || "";
   const key = "bmChat:" + me,

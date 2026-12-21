@@ -1,0 +1,262 @@
+.tableLobby {
+  max-width: 1040px;
+  margin: auto;
+}
+.tableLobby > .title,
+.tableFilters,
+.tableDetails,
+.tableChoices,
+.previewMembers,
+.previewMembers span,
+.tableFilters label,
+.tableUtilities {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tableLobby > .title,
+.tableFilters,
+.previewMembers,
+.tableUtilities {
+  flex-wrap: wrap;
+}
+.tableLobby > .title,
+.tableFilters,
+.tableUtilities {
+  justify-content: space-between;
+}
+.tableSwitch {
+  display: flex;
+  gap: 4px;
+  background: var(--soft);
+  padding: 4px;
+  border-radius: 16px;
+}
+.tableSwitch button {
+  color: var(--muted);
+}
+.tableSwitch button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--blue);
+  box-shadow: 0 2px 6px #16254118;
+}
+.tableCreate .meetingDate {
+  grid-column: span 2;
+}
+@media (max-width: 700px) {
+  .tableCreate .meetingDate {
+    grid-column: auto;
+  }
+  .tableLobby > .title button {
+    font-size: 13px;
+    padding: 7px 9px;
+    gap: 4px;
+  }
+  .tableLobby > .title {
+    gap: 5px;
+  }
+}
+.tableFilters {
+  margin: 18px 0 14px;
+}
+.tableFilters label {
+  min-height: 44px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.tableFilters input {
+  width: 19px;
+  height: 19px;
+  accent-color: var(--blue);
+  margin: 0;
+}
+.tableFilters select,
+.tableCreate select,
+.tableCreate input {
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 12px;
+  max-width: 100%;
+}
+.tableFilters select {
+  width: min(55%, 260px);
+  font-size: 14px;
+}
+.tableGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 14px;
+}
+.tableRow {
+  display: grid;
+  align-content: space-between;
+  gap: 20px;
+  padding: 18px;
+  border-radius: 18px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tableDetails {
+  align-items: flex-start;
+  gap: 13px;
+}
+.tableMark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  height: 42px;
+  width: 42px;
+  border-radius: 14px;
+  background: var(--soft);
+  color: var(--blue);
+}
+.tableRow:is([data-theme-key="seyahat"], [data-theme-key="sohbet"]) .tableMark {
+  background: #d5f5ed;
+  color: #14614e;
+}
+.tableRow:is([data-theme-key="kitap"], [data-theme-key="oyun"]) .tableMark {
+  background: #ffebcc;
+  color: #8d4803;
+}
+.tableRow:is([data-theme-key="muzik"], [data-theme-key="gece-sohbeti"])
+  .tableMark {
+  background: #ede6ff;
+  color: #5b39a5;
+}
+.tableRow h3 {
+  font-size: 18px;
+  margin: 4px 0;
+  line-height: 1.35;
+}
+.tableActivity,
+.tableRow small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.tableActivity[data-present="true"]::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #179873;
+  margin-right: 6px;
+}
+.tableChoices button {
+  flex: 1;
+}
+.tableChoices button[aria-label] {
+  flex: 0;
+  padding: 8px;
+}
+.tableDialog {
+  width: min(94vw, 460px);
+  max-height: 88dvh;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--paper);
+  color: var(--ink);
+  padding: 20px;
+  margin: auto;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.tableDialog::backdrop {
+  background: #11173077;
+}
+.tableDialog .title {
+  margin: 0 0 12px;
+  justify-content: space-between;
+}
+.tableDialog h2 {
+  font-size: 19px;
+}
+.tableDialog .title button {
+  padding: 8px;
+}
+.tableDialog.browseTables {
+  width: min(94vw, 800px);
+}
+.previewMembers span {
+  font-size: 14px;
+  gap: 6px;
+}
+.previewMessage {
+  background: var(--soft);
+  padding: 10px 14px;
+  border-radius: 12px;
+  margin: 6px 0;
+  white-space: pre-wrap;
+}
+.previewMessage b {
+  display: block;
+  font-size: 13px;
+}
+.tableDialog > button.primary {
+  width: 100%;
+  margin-top: 15px;
+}
+.tableCreate form,
+.tableCreate label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.tableCreate form {
+  grid-template-columns: 1fr 2fr 1fr;
+  align-items: end;
+  gap: 16px;
+  margin-top: 16px;
+}
+.tableCreate small {
+  grid-column: span 2;
+  align-self: center;
+}
+.tableCreate button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--blue);
+}
+.tableLobby .meetList {
+  margin-top: 26px;
+}
+.tableUtilities {
+  margin: 0 0 12px;
+}
+.tableUtilities button,
+.living .liveTitle button {
+  font-size: 13px;
+  padding: 8px;
+}
+@media (max-width: 700px) {
+  .tableCreate form {
+    grid-template-columns: 1fr;
+  }
+  .tableCreate small {
+    grid-column: auto;
+  }
+  .tableFilters {
+    gap: 6px;
+  }
+  .tableUtilities {
+    gap: 6px;
+  }
+  .tableUtilities button {
+    flex: auto;
+  }
+  .tableRow {
+    padding: 15px;
+    gap: 12px;
+  }
+}
+
+.living .liveTitle {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--page);
+  padding-block: 6px;
+}
