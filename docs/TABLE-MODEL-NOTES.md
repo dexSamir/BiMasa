@@ -1,4 +1,4 @@
-# BiMasa Family 3.1 · Phase 4 table model
+# BiMasa Family 3.1 · Phase 5 table model
 
 Current social table model in `bimasa-family` on Node 22.14.0. The Phase 0 verification record at the end describes the earlier baseline at `572726b`.
 
@@ -60,7 +60,7 @@ At final readiness, `quickTable.ts` attaches the existing Room to a temporary, u
 - After play, **Bir tur daha** sends `suggest` with `repeat`. The server reuses the previous configuration, including any bot seats. Each required human seat needs fresh consent. **Başka bir şey** opens the game picker.
 - The ten-minute continuation window starts when the activity ends. A new activity suspends the deadline and its end starts another ten minutes. Each member sees the deadline and only their own response. `continueTable` accepts a boolean once per 500 ms.
 - When all members answer, two or more confirmations convert the table. Otherwise the server waits until the deadline and treats unanswered requests as non-confirmations. The server rechecks blocks for every pair. Without a compatible group of at least two, the table closes at expiry.
-- Only confirming members remain. The first of them in seating order owns the private table. Confirmation creates no friendship. The private table uses the existing v5 schema. Temporary quick tables, decisions and replay settings stay in process memory and do not survive a server restart.
+- Only confirming members remain. The first of them in seating order owns the private table. Confirmation creates no friendship. The private table uses the private Space schema. Temporary quick tables, decisions and replay settings stay in process memory and do not survive a server restart.
 - `regression/quickTable.test.ts` checks deadlines, membership and block rules. `social.qa.mjs` plays a quick match to completion, reloads, proposes a replay, tests duplicate readiness and checks the resulting private membership on disk.
 
 ## Consent, play and return
@@ -84,21 +84,22 @@ The server builds `live.playing.view` only for current table members outside the
 
 The server skips spectator updates for individual night moves, private chain submissions within a step and live drawing strokes. `regression/spectator.test.ts` checks the allowed fields and drawing report permissions. `social.qa.mjs` verifies that a spectator cannot play a card, can report a revealed drawing, and stays in the chat.
 
-The player view retains the game's assigned previous contribution. A chain spectator sees drawings only after the reveal. `artReport` checks the current activity, round, author seat, step and viewer access. It allows one report per 500 ms and deduplicates the same entry per reporter for 60 seconds. Reports keep only metadata in memory. No drawing is written to the snapshot.
+The player view retains the game's assigned previous contribution. A chain spectator sees drawings only after the reveal. `artReport` checks the current activity, round, author seat, step and viewer access. It allows one report per 500 ms and deduplicates the same entry per reporter for 60 seconds. Drawing reports persist only metadata, including the entry identifier. No drawing is written to the snapshot.
 
 ## Chat, age and reporting findings
 
 - Eliminated Mafya players can read, post and react in the shared Space chat, including at night. Living players keep the existing night mute. Standalone game chat retains its old restrictions. There is no separate ghost channel. Quiet mode still suppresses chat.
-- **No 18+ confirmation was found.** The connection handler creates or resumes a guest directly. Neither the guest data model nor the client or server table and chat paths require a declaration.
-- Public member reports persist in `tableReports` with reporter, target, table, time and a cleaned reason up to 120 characters. The limit is one per second. Reporting a player also blocks, unlinks and separates shared memberships. Other reports, including drawing reports, stay in memory.
+- The server issues a guest key but withholds presence, views and gameplay handlers until an explicit 18+ declaration. Declining leaves the session inactive. This is self-declaration only and legal requirements need separate review. No date of birth is stored.
+- On first public seating the client shows three rules. `readRules` records acknowledgement for the current public table member. Leaving without acknowledging keeps the reminder for the next visit.
+- Player and drawing reports persist in `tableReports` with an ID, reporter, target, table or room when relevant, time and reason. Player reports are limited to one per second and also block, unlink and separate shared memberships. Public bans remain on the Space until removed or the table expires. The [offline moderation commands](../README.md#offline-moderation) clear individual items without modifying personal blocks.
 
 The `message23` handler selects the Space before the Room. Chat history is capped at 80 messages per conversation for shared chat and 80 total private messages per guest. Messaging requires more than 600 ms since the guest's previous send, reactions at least 250 ms per socket. Quiet mode suppresses chat and private mail. Private messages require friendship or mutual follows, no block and both guests' chat enabled.
 
 ## Snapshot and checks
 
-`server.ts` reads `.family31.json` locally, `.family-render.json` in production and the optional `BM_TEST_FILE` in QA. The current format is version 5. The v4 to v5 step marks existing spaces private, preserves duo capacity and initializes reports, bans and bookmarks. At startup `snapshot.ts` upgrades unexpired v3 snapshots atomically using the frozen six original titles, preserving order, session keys, users, friendships, table membership and expiry. Unknown versions or invalid legacy indices fail before writing. An expired snapshot is skipped at startup. Each save sets a seven-day expiry and writes a temporary file before renaming it.
+`server.ts` reads `.family31.json` locally, `.family-render.json` in production and the optional `BM_TEST_FILE` in QA. Production accepts a mounted file via `BIMASA_SNAPSHOT_PATH`. The current format is version 6. The v5 migration assigns IDs to reports, preserves existing public metadata and bans, and requires a fresh declaration. The v4 to v5 step marks existing spaces private, preserves duo capacity and initializes reports, bans and bookmarks. At startup `snapshot.ts` upgrades unexpired v3 snapshots atomically using the frozen six original titles, preserving order, session keys, users, friendships, table membership and expiry. Unknown versions or invalid legacy indices fail before writing. An expired snapshot is skipped at startup. Each save sets a seven-day expiry and writes a temporary file before renaming it.
 
-Guests, session key digests, social relationships, blocks, up to 50 history entries per guest, table membership, pending invitations, meeting times, saved question texts and results survive a valid reload. Presence, live rooms, matches, active cards, puzzles, proposals, chat, private mail and non-public reports do not. `migration.check.ts` verifies conversion, repeat loads, invalid input, expiry and the full card cycle. `social.qa.mjs` restarts the server with a temporary v3 fixture and checks the displayed memory. Seeded parity checks live in `regression/parity.test.ts`.
+Guests, session key digests, social relationships, blocks, up to 50 history entries per guest, table membership, pending invitations, meeting times, saved question texts and results survive a valid reload. Presence, live rooms, matches, active cards, puzzles, proposals, chat, private mail and drawings do not. `migration.check.ts` verifies conversion, repeat loads, invalid input, expiry and the full card cycle. `social.qa.mjs` restarts the server with a temporary v3 fixture and checks the displayed memory. Seeded parity checks live in `regression/parity.test.ts`.
 
 ## Phase 0 verification record
 

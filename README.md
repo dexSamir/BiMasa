@@ -6,7 +6,27 @@ Open **Oyunlar** and choose UNO (2 seats or 2×2 teams), Okey (4), Mafya (4–8)
 
 Open **Tribün** beside table chat to follow a game without playing. Spectators see public progress. Çizgi Zinciri reveals drawings to the table when the chain ends. Use **Bildir** to report and hide a drawing. Drawings are never saved to the snapshot. Eliminated Mafya players can continue chatting at the table.
 
-The header theme menu follows the system or stores an explicit light or dark preference. Favorites are local to this browser origin. Open **Masalar** to filter by topic or free seats. **Bak** previews up to five public messages without sitting down. **Otur** joins and **Çık** frees the seat. **Masalarıma ekle** saves a shortcut without reserving a seat. The eight starting tables stay open. Other public tables close after ten empty minutes. Use **Masa aç** to create a public or private table. Invite friends from **Üyeler** in a private group. **Masalarım** lists private memberships and saved public tables. Local guest profiles, hashed session keys, friendships, recent scores, membership, curated memories and meeting times persist in .family31.json. Version 5 migrates existing tables as private. Public table member reports persist with a reason and table ID. Messages, other reports, proposals and active matches stay in memory. The snapshot expires on load after seven inactive days. To reset the closed pilot, stop the server and remove only that snapshot. Tabs share the guest key via local storage on this origin. Use separate browser profiles on shared devices. Clearing site data can remove guest access. Player reports also block the selected participant. This app is for local development only. Do not expose it to a public network.
+The header theme menu follows the system or stores an explicit light or dark preference. Favorites are local to this browser origin. Open **Masalar** to filter by topic or free seats. **Bak** previews up to five public messages without sitting down. **Otur** joins and **Çık** frees the seat. **Masalarıma ekle** saves a shortcut without reserving a seat. The eight starting tables stay open. Other public tables close after ten empty minutes. Use **Masa aç** to create a public or private table. Invite friends from **Üyeler** in a private group. **Masalarım** lists private memberships and saved public tables.
+
+## Access and staging
+
+A guest must declare they are at least 18 before the server sends any lobby, table or chat data. This is a self-declaration only. Legal requirements need separate review. The first public seat shows three rules. Both choices are stored per guest. Tabs share a guest key on the same origin. Use separate browser profiles on shared devices.
+
+The repository includes `render.staging.yaml`. Deployment status is unverified. The current free blueprint has no persistent disk. **Render loses snapshot files on restart or redeploy without a persistent disk.** Persistence requires a disk-backed service and `BIMASA_SNAPSHOT_PATH` pointing to a file inside its mounted directory. See [Render persistent disks](https://render.com/docs/disks). The server does not enforce the blueprint's `BIMASA_TEST_PASSWORD`. Keep staging access restricted separately.
+
+The server writes `.family31.json` locally and defaults to `.family-render.json` on Render. The snapshot includes guest profiles, session key digests, friendships, scores, public table metadata, membership, memories, reports and table bans. A ban lasts for the lifetime of its table. Snapshots expire after seven days without a save. **Chat and private messages are in memory only**, as are drawings, active matches, temporary quick tables and proposals.
+
+## Offline moderation
+
+Use the version 6 file on the server host. Listing prints report metadata and public bans. Stop the server and back up the snapshot before edits. A running server could overwrite offline changes. Use the exact identifiers from the list.
+
+```sh
+npm run moderate -- SNAPSHOT list
+npm run moderate -- SNAPSHOT clear-report REPORT_ID
+npm run moderate -- SNAPSHOT clear-ban TABLE_ID GUEST_ID
+```
+
+Replace `SNAPSHOT` with the file path. Each edit removes a single record. Clearing a report leaves personal blocks and bans intact. Clearing a ban does not restore membership. The script never extends the expiry.
 
 Run `npm test` for rule checks. Run `npm run build` then `npm run qa` for isolated Playwright checks on port 4292. If needed, install Chromium with `npx playwright install chromium`. Screenshots are written to test-results/screenshots.
 
@@ -27,7 +47,7 @@ Choose **Arkadaş masası kur** for a group or **Davet et** beside a mutual frie
 
 In a social table, **Sual kartı** offers 40 questions in eight categories. Vote or write a reply, use **Sıradaki kart** to skip without answering, or choose **Kaydet** to keep the question in **Hafıza**. Anyone at the table with chat enabled can change the shared card. Opening and advancing share a two-second cooldown. **Birlikte tapmaca** runs **Üç İz** independently, so the card stays open while the group solves clues.
 
-The first startup with an unexpired version 3 snapshot converts pinned positions into question texts and atomically writes version 4 at the same path. Keep a v3 backup if you need to roll back the server. Active cards, votes and puzzles stay in memory. See [table model notes](docs/TABLE-MODEL-NOTES.md) for commands and persistence.
+Startup atomically upgrades unexpired v3, v4 and v5 snapshots to v6. Back up the old file before upgrading. Existing profiles receive no automatic age declaration. Active cards, votes and puzzles stay in memory. See [table model notes](docs/TABLE-MODEL-NOTES.md) for commands and persistence.
 
 ### Mafya
 Open your private role card, then confirm. At night the mafia chooses a target, the doctor protects a player and the detective privately investigates one player. Citizens sleep. Discuss during the day and select a seat to vote. A tied vote eliminates nobody. The town wins when all mafia members are out. The mafia wins at parity. Three full rounds without an elimination end in a draw. For a browser check run `node regression/mafia.mjs` against a local test server.
