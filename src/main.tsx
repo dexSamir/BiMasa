@@ -1,3 +1,4 @@
+import { TableRules, Welcome } from "./Welcome";
 import { TableLobby } from "./TableLobby";
 import { SocialPanel, Followers, canChat } from "./SocialPanel";
 import { JoinInvite, JoinAtlas, roomCode } from "./Invite";
@@ -107,6 +108,7 @@ const pages = [
 const icons = [House, Gamepad2, LayoutGrid, Users];
 function App() {
   const [view, set] = useState<View>(),
+    [ageRequired, requireAge] = useState(false),
     [offline, down] = useState(false),
     [note, say] = useState(""),
     [page, show] = useState(0),
@@ -127,11 +129,21 @@ function App() {
     });
   const reduced = useReducedMotion(),
     focus = useRef<HTMLElement>(null);
+  const admitted = !!view;
   useEffect(() => {
-    const remove = listen();
+    if (admitted) return listen();
+  }, [admitted]);
+  useEffect(() => {
     let previous: View | undefined;
     socket
+      .on("ageRequired", () => {
+        previous = undefined;
+        set(undefined);
+        down(false);
+        requireAge(true);
+      })
       .on("view", (v: View) => {
+        requireAge(false);
         if (v.protocol !== 31) {
           down(true);
           return;
@@ -163,7 +175,6 @@ function App() {
       .on("connect_error", () => down(true))
       .connect();
     return () => {
-      remove();
       socket.removeAllListeners();
       socket.disconnect();
     };
@@ -195,6 +206,7 @@ function App() {
     window.scrollTo(0, 0);
     focus.current?.focus({ preventScroll: true });
   }, [stage, target]);
+  if (ageRequired) return <Welcome offline={offline} />;
   if (!view)
     return (
       <main role="status">
@@ -396,7 +408,7 @@ function App() {
                     if (
                       confirm(
                         i
-                          ? "Yerel bildirim oluşturulsun ve oyuncu engellensin mi?"
+                          ? "Şikâyet kaydedilsin ve oyuncu engellensin mi?"
                           : "Bu oyuncu engellensin mi?",
                       )
                     ) {
@@ -839,6 +851,7 @@ function App() {
   ];
   return (
     <>
+      {v.live?.visibility === "public" && !v.rulesRead && <TableRules id={v.live.id} />}
       <header className={room || v.live ? "atTable" : ""}>
         <div className="bar">
           <button

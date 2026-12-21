@@ -72,6 +72,7 @@ const app = createServer(async (req, res) => {
   if (production && path === "/index.html") {
     res.setHeader("Set-Cookie", socketCookie + cookieFlags);
   }
+  if (qa) res.setHeader("X-BiMasa-Fixture", "isolated");
   const types: Record<string, string> = {
     ".js": "text/javascript",
     ".webp": "image/webp",
@@ -178,7 +179,7 @@ function permit(p: Player, name: string, ms: number) {
 }
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 const file = production
-  ? ".family-render.json"
+  ? process.env.BIMASA_SNAPSHOT_PATH || ".family-render.json"
   : qa
     ? process.env.BM_TEST_FILE
     : ".family31.json";
@@ -650,7 +651,6 @@ const capacity = (r: Room) => r.config?.count ?? games[r.game].count;
 const full = (r: Room) => r.players.length === capacity(r);
 const connected = (r: Room) =>
   r.players.every((id) => robot(id) || user(id).info.online);
-const reports: { by: string; target: string; at: number; entry?: string }[] = [];
 const user = (id: string) => users.get(id)!;
 function allowed(a: string, b: string) {
   return robot(b) || !user(a).data.blocked.includes(b) && !user(b).data.blocked.includes(a);
@@ -951,7 +951,7 @@ io.on("connection", (socket) => {
         name: names[users.size % 8] + " " + (users.size + 1),
         avatar: users.size % 5,
         bio: 0,
-        online: true,
+        online: false,
       },
       data: {
         friends: [],
@@ -970,6 +970,19 @@ io.on("connection", (socket) => {
     save();
     socket.emit("key", token);
   }
+  if (p.data.adultDeclared === true) return activateGuest(socket, p);
+  const guest = p;
+  socket.emit("ageRequired", { fixture: qa });
+  socket.on("declareAdult", (answer) => {
+    if (answer !== true || !socket.connected) return;
+    socket.removeAllListeners("declareAdult");
+    guest.data.adultDeclared = true;
+    save();
+    activateGuest(socket, guest);
+  });
+});
+
+function activateGuest(socket: Socket, p: Player) {
   p.info.online = true;
   (p.links ??= new Set()).add(socket);
   p.socket = socket;
@@ -1083,6 +1096,14 @@ io.on("connection", (socket) => {
       return fail();
     }
     recent.push(now);
+    if (cmd === "readRules") {
+      if (p.space?.visibility !== "public" || p.space.id !== x ||
+          d.rulesRead || !permit(p, "readRules", 1000)) return fail();
+      d.rulesRead = true;
+      save();
+      sync(p);
+      return;
+    }
     if (cmd === "peek") {
       if (typeof y !== "function") return fail();
       if (!permit(p, "peek", 500)) return y(null);
@@ -1122,16 +1143,19 @@ io.on("connection", (socket) => {
         return fail();
       const target = activity.players[+player];
       const entry = [x, y, player, z.step].join(":");
-      if (
-        !reports.some(
-          (a) =>
-            a.by === id && a.entry === entry && Date.now() - a.at < 60000,
-        )
-      )
-        reports.push({ by: id, target, entry, at: Date.now() });
+      if (!tableReports.some(a =>
+        a.reporter === id && a.entry === entry && Date.now() - a.time < 60000
+      )) {
+        tableReports.push({
+          id: randomUUID(), reporter: id, target, entry,
+          table: p.space?.id ?? activity.id, time: Date.now(),
+          reason: "Çizgi Zinciri içeriği",
+        });
+        save();
+      }
       socket.emit(
         "notice",
-        "Bildirim yerel olarak kaydedildi. İçerik gizlendi.",
+        "Şikâyet kaydedildi. İçerik gizlendi.",
       );
       return;
     }
@@ -1242,15 +1266,13 @@ io.on("connection", (socket) => {
       else if (cmd === "block" || cmd === "report") {
         if (cmd === "report") {
           const table = p.space;
-          if (table?.visibility === "public" && table.members.includes(x)) {
-            const reason = y === undefined ? "Oyuncu davranışı" : cleanText(y);
-            if (!reason || [...reason].length > 120 || !permit(p, "report", 1000)) return fail();
-            tableReports.push({ reporter: id, target: x, table: table.id, time: Date.now(), reason });
-            socket.emit("notice", "Şikâyet kaydedildi ve oyuncu engellendi.");
-          } else {
-            reports.push({ by: id, target: x, at: Date.now() });
-            socket.emit("notice", "Yerel bildirim kaydedildi ve oyuncu engellendi.");
-          }
+          const reason = y === undefined ? "Oyuncu davranışı" : cleanText(y);
+          if (!reason || [...reason].length > 120 || !permit(p, "report", 1000)) return fail();
+          tableReports.push({
+            id: randomUUID(), reporter: id, target: x, reason, time: Date.now(),
+            table: table?.members.includes(x) ? table.id : r?.players.includes(x) ? r.id : null,
+          });
+          socket.emit("notice", "Şikâyet kaydedildi ve oyuncu engellendi.");
         }
         d.following = d.following.filter((a) => a !== x);
         q.data.following = q.data.following.filter((a) => a !== id);
@@ -1398,7 +1420,7 @@ io.on("connection", (socket) => {
       }
     }, 60000).unref();
   });
-});
+}
 app.listen(port, production ? "0.0.0.0" : "127.0.0.1", () =>
   console.log(origin),
 );

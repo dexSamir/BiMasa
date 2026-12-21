@@ -179,6 +179,8 @@ export type Room = Table & {
   replay: string[];
 };
 export type Social = {
+  adultDeclared?: boolean;
+  rulesRead?: boolean;
   following: string[];
   friends: string[];
   requests: string[];

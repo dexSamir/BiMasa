@@ -244,7 +244,7 @@ export default function Living({
                               );
                             } else if (
                               confirm(
-                                "Yerel bildirim oluşturulsun ve üye engellensin mi?",
+                                "Şikâyet kaydedilsin ve üye engellensin mi?",
                               )
                             ) {
                               socket.emit("action", "report", id);
