@@ -471,28 +471,31 @@ try {
     moves.push(Date.now() - t);
   }
   assert(await a.locator(".result").count());
-  await click(b, /Sohbeti aç/);
-  await wait(b, "Oyun sonrası sohbet");
+  async function afterGame(p) {
+    await btn(p, "Bir tur daha").waitFor({ timeout: 16000 });
+  }
+  await afterGame(b);
   await b.getByLabel("Mesaj yaz").fill("Güzel oyundu, bir tur daha? 🎯");
   await click(b, "Gönder");
   await a.getByRole("log").getByText("Güzel oyundu, bir tur daha? 🎯").waitFor();
   await chatShot("after-game");
-  await click(b, "Sohbeti kapat");
-  await a.locator(".bubble").waitFor();
   await both("lounge");
-  await click(a, "Tekrar oyna");
-  await wait(b, "1/2 onay");
-  await click(b, "Tekrar oyna");
-  await click(a, "Hazırım");
-  await click(b, "Hazırım");
-  await a.locator(".card-hand").waitFor();
+  await replay([a, b], ".card-hand");
+  async function leaveQuick(group) {
+    group[0].once("dialog", (d) => d.accept());
+    await click(group[0], "Sohbete dön");
+    for (const p of group) {
+      await afterGame(p);
+      await click(p, "Çık");
+      await wait(p, "Oyunlar");
+    }
+  }
   async function leave(p) {
     p.once("dialog", (d) => d.accept());
     await click(p, "Ayrıl");
     await wait(p, "Oyunlar");
   }
-  await leave(a);
-  await wait(b, "Oyunlar");
+
   const c = await open(768),
     d = await open(1024);
   async function join(group, g) {
@@ -639,14 +642,17 @@ try {
     await tile(p, 0).click();
     await click(p, "Taşı at");
   }
-  await wait(a, "Oyun sonrası sohbet");
+  await afterGame(a);
   await both("okey-end");
   async function replay(group, selector) {
-    for (const pp of group) await click(pp, "Tekrar oyna");
-    for (const pp of group) await click(pp, "Hazırım");
+    await afterGame(group[0]);
+    await click(group[0], "Bir tur daha");
+    for (const [i, pp] of group.entries()) {
+      await wait(pp, i + "/" + group.length + " hazır");
+      await click(pp, "Hazırım");
+    }
     await a.locator(selector).first().waitFor();
-    await leave(a);
-    for (const pp of group) await wait(pp, "Oyunlar");
+    await leaveQuick(group);
   }
   await replay(group, ".rack");
   const trio = [a, b, c];
@@ -658,7 +664,7 @@ try {
     await click(p,"Rolümü aldım");
   }
   await a.locator('[data-phase="night"]').waitFor();
-  await leave(a);
+  await leaveQuick(group);
   await join(trio, 3);
   for (const p of trio) {
     await p.getByLabel("Cümle", { exact: true }).fill("Uçan bir kedi");
@@ -746,7 +752,7 @@ try {
     await a.locator(".bubble").waitFor();
     console.log("Solo public chat", g);
     assert.equal(await a.locator(".bubble").count(), 1);
-    await leave(a);
+    await leaveQuick([a]);
   }
   console.log(JSON.stringify({ initial, moves, errors }));
   assert.deepEqual(errors, []);

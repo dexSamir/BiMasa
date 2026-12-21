@@ -917,7 +917,7 @@ function App() {
           ) : (
             <>
               <small style={{ overflowWrap: "anywhere" }}>
-                {v.live ? (room ? v.live.name : v.live.visibility === "public" ? "Açık masa" : "Özel masa") : "Yerel masa"}
+                {v.live ? (room ? v.live.name : v.live.continuation ? "Geçici masa" : v.live.visibility === "public" ? "Açık masa" : "Özel masa") : "Yerel masa"}
               </small>
               {room && v.live && <button onClick={()=>{
                 if (confirm("Etkinlik sona erecek. Masadan çıkılsın mı?")) live("back", v.live!.id)

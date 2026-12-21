@@ -153,3 +153,48 @@
     display: none;
   }
 }
+.afterGame {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.afterGame strong {
+  flex: 1 1 210px;
+  overflow-wrap: anywhere;
+}
+.afterGame button,
+.continuation button {
+  padding: 8px 12px;
+  font-size: 14px;
+  min-height: 44px;
+}
+.continuation {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px;
+  background: var(--paper);
+}
+.continuation small {
+  grid-column: 1 / -1;
+}
+.continuation span {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.continuation button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--blue);
+}
+@media (max-width: 550px) {
+  .afterGame strong { flex-basis: 100%; }
+  .afterGame button { flex: 1; }
+  .liveGrid:has(.continuation) aside > .roll30 { display: none; }
+  .afterGame + .liveGrid:not(:has(.box30:not(.roll30))) .talk {
+    height: clamp(330px, calc(100dvh - 505px), 560px);
+  }
+}

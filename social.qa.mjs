@@ -76,7 +76,121 @@ try {
   }
   const [a, b, c, d, e] = pages;
   const id = (p) => p.evaluate(() => v.me.id);
+  async function playToEnd(g) {
+    for (let j = 0; j < 400; j++) {
+      const r = await a.evaluate(() => v.room);
+      if (!r || r.winner) break;
+      const { turn, step, revision } = r.board;
+      const p = pages[g === "UNO" ? turn : r.board.done.indexOf(false)];
+      if (!p) {
+        await a.waitForTimeout(40);
+        continue;
+      }
+      const board = await p.evaluate(() => v.room?.board);
+      if (!board || board.step !== step || board.revision !== revision)
+        continue;
+      const move = { kind: "pick", n: step % 2 ? 255 : 0, step, revision };
+      if (g === "Çizgi Zinciri")
+        Object.assign(
+          move,
+          step % 2
+            ? {
+                kind: "painting",
+                drawing: {
+                  strokes: [
+                    {
+                      tool: "pencil",
+                      points: [
+                        [0, 0],
+                        [1, 1],
+                      ],
+                      color: "#112233",
+                      size: 7,
+                    },
+                  ],
+                },
+              }
+            : { kind: "sentence", text: "Bir uçurtma" },
+        );
+      if (g === "UNO") {
+        const u = board.uno;
+        const card = u.hand.find(
+          (x) =>
+            u.playable.includes(x.id) &&
+            !(
+              x.kind === "wild4" &&
+              u.hand.some((y) => y.color && y.color === u.color)
+            ),
+        );
+        const type = u.legal.find((t) =>
+          ["accept", "chooseColor", "pass", "draw"].includes(t),
+        );
+        Object.assign(move, {
+          kind: "card",
+          card: card
+            ? {
+                type: "play",
+                id: card.id,
+                ...(!card.color ? { color: "blue" } : {}),
+                declare: u.hand.length === 2,
+              }
+            : { type, ...(type === "chooseColor" ? { color: "blue" } : {}) },
+        });
+      }
+      await emit(p, "action", "move", move, r.id, r.round);
+      await a.waitForFunction(
+        (b) => !v.room || JSON.stringify(v.room.board) !== b,
+        JSON.stringify(r.board),
+      );
+    }
+    await wait(a, () => v.room?.winner);
+  }
   const host = await id(a);
+  await emit(a, "action", "start", 0, "quick");
+  await wait(a, () => v.room);
+  await emit(b, "action", "start", 0, "quick");
+  await wait(b, () => v.room?.players.length === 2);
+  for (const p of [a, b]) await emit(p, "action", "ready");
+  await wait(a, () => v.live?.playing);
+  const quick = await a.evaluate(() => v.live.id);
+  assert(await a.evaluate(() => !v.friends.length && !v.spaces.length));
+  await emit(a, "action", "chat", 0);
+  await wait(b, () => v.live?.messages.length === 1);
+  await playToEnd("UNO");
+  await a.waitForFunction(() => !v.room && v.live?.continuation?.expires, null, { timeout: 10000 });
+  await b.reload();
+  await wait(b, () => window.v?.live?.continuation);
+  assert(await b.evaluate((id) => v.live.id === id && v.live.messages.length === 1, quick));
+  for (const p of [a, b]) await snap(p, "quick-result");
+  await click(a, "Başka bir şey");
+  await a.getByText(/Öneriyi paylaş/).waitFor();
+  await click(a, "Bir tur daha");
+  await wait(a, () => v.live.proposal);
+  const proposal = await a.evaluate(() => v.live.proposal.id);
+  for (let i = 0; i < 2; i++) await emit(a, "living", "yes", quick, proposal);
+  await wait(b, () => v.live.proposal?.ready === 1);
+  await click(b, "Şimdi değil");
+  await b.getByText("Sohbette kalıyorsun").waitFor();
+  assert(await a.evaluate(() => v.live.proposal.ready === 1 && !v.room));
+  await click(b, "Hazırım");
+  await wait(a, () => v.room && !v.live.continuation.expires);
+  await emit(a, "action", "leave");
+  await wait(b, () => !v.room && v.live.continuation.expires);
+  await click(a, "Devam etsin");
+  await wait(a, () => v.live.continuation.mine);
+  assert.deepEqual(await b.evaluate(() => Object.keys(v.live.continuation)), ["expires"]);
+  await click(b, "Devam etsin");
+  await wait(a, () => !v.live.continuation && v.spaces.length === 1);
+  assert(await a.evaluate((id) => v.live.id === id && v.live.members.length === 2 && !v.friends.length, quick));
+  const kept = JSON.parse(readFileSync(file, "utf8")).spaces.find(s => s.id === quick);
+  assert(kept && !kept.quick && !kept.temporary && !kept.lastGame);
+  await emit(a, "living", "delete", quick);
+  for (const p of [a, b]) {
+    await wait(p, () => !v.live);
+    await p.reload();
+    await wait(p, () => window.v);
+  }
+  console.log("quick finish, reconnect, private consent, replay and conversion passed");
   for (const p of [b, c, d]) {
     await emit(p, "action", "hidden");
     const target = await id(p);
@@ -252,73 +366,7 @@ try {
     if (g === "Okey") await direct(pages, snap);
     if (g === "Okey" || g === "Mafya") await emit(a, "action", "leave");
     else {
-      for (let j = 0; j < 400; j++) {
-        const r = await a.evaluate(() => v.room);
-        if (!r || r.winner) break;
-        const { turn, step, revision } = r.board;
-        const p = pages[g === "UNO" ? turn : r.board.done.indexOf(false)];
-        if (!p) {
-          await a.waitForTimeout(40);
-          continue;
-        }
-        const board = await p.evaluate(() => v.room?.board);
-        if (!board || board.step !== step || board.revision !== revision)
-          continue;
-        const move = { kind: "pick", n: step % 2 ? 255 : 0, step, revision };
-        if (g === "Çizgi Zinciri")
-          Object.assign(
-            move,
-            step % 2
-              ? {
-                  kind: "painting",
-                  drawing: {
-                    strokes: [
-                      {
-                        tool: "pencil",
-                        points: [
-                          [0, 0],
-                          [1, 1],
-                        ],
-                        color: "#112233",
-                        size: 7,
-                      },
-                    ],
-                  },
-                }
-              : { kind: "sentence", text: "Bir uçurtma" },
-          );
-        if (g === "UNO") {
-          const u = board.uno;
-          const card = u.hand.find(
-            (x) =>
-              u.playable.includes(x.id) &&
-              !(
-                x.kind === "wild4" &&
-                u.hand.some((y) => y.color && y.color === u.color)
-              ),
-          );
-          const type = u.legal.find((t) =>
-            ["accept", "chooseColor", "pass", "draw"].includes(t),
-          );
-          Object.assign(move, {
-            kind: "card",
-            card: card
-              ? {
-                  type: "play",
-                  id: card.id,
-                  ...(!card.color ? { color: "blue" } : {}),
-                  declare: u.hand.length === 2,
-                }
-              : { type, ...(type === "chooseColor" ? { color: "blue" } : {}) },
-          });
-        }
-        await emit(p, "action", "move", move, r.id, r.round);
-        await a.waitForFunction(
-          (b) => !v.room || JSON.stringify(v.room.board) !== b,
-          JSON.stringify(r.board),
-        );
-      }
-      await wait(a, () => v.room?.winner);
+      await playToEnd(g);
       await snap(a, "result-" + g);
     }
     await a.waitForFunction(() => !v.room, null, { timeout: 16000 });

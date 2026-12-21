@@ -29,7 +29,8 @@ function Timer({ end }: { end: number }) {
     const h = setInterval(() => set(Date.now()), 1000);
     return () => clearInterval(h);
   }, []);
-  return <span>{Math.max(0, Math.ceil((end - now) / 1000))} sn</span>;
+  const seconds = Math.max(0, Math.ceil((end - now) / 1000));
+  return <span>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span>;
 }
 export default function Living({
   v,
@@ -42,6 +43,7 @@ export default function Living({
 }) {
   const s = v.live!,
     q = s.proposal,
+    vote = s.continuation,
     prompt = s.prompt,
     puzzle = s.puzzle,
     isPublic = s.visibility === "public",
@@ -93,8 +95,41 @@ export default function Living({
           <BrowseTables current={s.id} tables={v.tables} />
         </div>
       )}
+      {!s.playing && s.results.length > 0 && (
+        <div className="result30 afterGame">
+          <strong role="status">{s.results[0]}</strong>
+          {!q && s.repeatable && (
+            <>
+              <button onClick={() => run("suggest", "repeat")}>
+                Bir tur daha
+              </button>
+              <button aria-expanded={panel === "pick"} onClick={() => toggle("pick")}>
+                Başka bir şey
+              </button>
+            </>
+          )}
+        </div>
+      )}
       <div className="liveGrid">
         <aside>
+          {vote?.expires && s.members.length > 1 && (
+            <section className="continuation" aria-label="Masa kararı">
+              <strong>Bu masa devam etsin?</strong>
+              <Timer end={vote.expires} />
+              <small>
+                En az iki kişi kabul ederse yalnızca onlarla özel masa kurulur.
+              </small>
+              <button aria-pressed={vote.mine === true} onClick={() => run("continueTable", true)}>
+                Devam etsin
+              </button>
+              <button aria-pressed={vote.mine === false} onClick={() => run("continueTable", false)}>
+                Hayır
+              </button>
+            </section>
+          )}
+          {vote?.expires && s.members.length === 1 && (
+            <p className="result30">Geçici masa kapanıyor · <Timer end={vote.expires} /></p>
+          )}
           <div className="tools30">
             {!v.quiet && (
               <>
@@ -251,7 +286,7 @@ export default function Living({
                 Saygılı ol, kişisel bilgi paylaşma. Engelleme ve bildirme için
                 profili aç.
               </small>
-              {!isPublic && (
+              {!isPublic && !vote && (
                 <button
                   onClick={() =>
                     confirm("Üyeliğin silinsin mi?") && run("forget")
@@ -260,7 +295,7 @@ export default function Living({
                   Üyelikten ayrıl
                 </button>
               )}
-              {owner && !isPublic && (
+              {owner && !isPublic && !vote && (
                 <button
                   onClick={() =>
                     confirm("Masa herkes için silinsin mi?") && run("delete")
@@ -380,9 +415,10 @@ export default function Living({
                 {games[q.game].rule}
               </details>
               <b role="status">
-                {q.ready}/{q.config.count} hazır
+                {q.ready}/{q.config.count - (q.bots ?? 0)} hazır
+                {!!q.bots && " · " + q.bots + " bot"}
               </b>
-              <progress value={q.ready} max={q.config.count} />
+              <progress value={q.ready} max={q.config.count - (q.bots ?? 0)} />
               {!q.mine && (
                 <button className="primary" onClick={() => run("yes", q.id)}>
                   Hazırım
@@ -518,11 +554,6 @@ export default function Living({
                   </button>
                 )}
             </div>
-          )}
-          {!panel && s.results.length > 0 && (
-            <p className="result30" role="status">
-              {s.results[0]}
-            </p>
           )}
         </aside>
         {v.quiet ? (
