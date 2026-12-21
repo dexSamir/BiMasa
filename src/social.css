@@ -56,3 +56,21 @@
 .messageAlert span {
   font-weight: 500;
 }
+@media (max-width: 620px) {
+  .messageAlert {
+    top: max(3px, env(safe-area-inset-top));
+    right: 3px;
+    max-width: calc(100vw - 6px);
+    padding: 0;
+  }
+  .messageAlert button {
+    padding: 4px 10px;
+    min-width: 44px;
+    font-size: 13px;
+    line-height: 18px;
+    gap: 0;
+  }
+}
+body:has(header:not(.atTable)) > .messageAlert {
+  top: max(86px, env(safe-area-inset-top));
+}

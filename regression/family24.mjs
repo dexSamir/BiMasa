@@ -54,7 +54,9 @@ try {
   for (const p of [a, b]) await click(p, "Hazırım");
   await a.locator(".card-hand").waitFor();
   assert.equal(await a.locator(".seats>[data-seat]").count(), 4);
-  assert.equal(await a.locator(".seats .uno-opponent-hand").count(), 3);
+  assert.equal(await a.locator(".seats .uno-opponent-hand").count(), 2);
+  assert.equal(await a.locator(".seats [data-partner]").count(), 1);
+  await a.locator(".uno-teammate-cards .uno-face").first().waitFor();
   assert.equal(await a.locator(".seats .uno-face").count(), 0);
   await a
     .locator('.current:is([data-seat="0"],[data-seat="1"]) .countdown')
@@ -69,7 +71,7 @@ try {
   await a.getByLabel("Mesaj yaz").fill(value);
   await a.getByLabel("Mesaj yaz").press("Enter");
   await click(b, /Sohbeti aç/);
-  await b.getByText(value, { exact: true }).waitFor();
+  await b.getByRole("log").getByText(value, { exact: true }).waitFor();
   await b.locator(".ops button").first().click();
   await b.getByLabel("Mesaj yaz").fill("Olur! 🎨");
   await click(b, "Gönder");
