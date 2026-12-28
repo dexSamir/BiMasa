@@ -59,25 +59,35 @@ export function loadSnapshot(file: string) {
     temporary?: boolean; savedBy?: string[]; bans?: string[];
   }) => {
     delete space.prompt;
+    const title = /^(.+) Masası( #[1-9]\d*)?$/u.exec(space.name);
+    const oldTitle = title && (space.system
+      ? Object.values(oldLabels).includes(title[1])
+      : title[1] === oldLabels[space.theme]);
+    if (oldTitle) space.name = "Oyun Masası" + (title[2] ?? "");
     if (space.theme === "oyun") return true;
     if (space.system) {
       if (!space.members.length && !space.savedBy?.length && !space.bans?.length)
         return false;
       space.temporary = true;
+      if (!oldTitle) space.name = "Oyun Masası";
     }
-    if (space.system || space.name === oldLabels[space.theme] + " Masası")
-      space.name = "Oyun Masası";
     space.theme = "oyun";
     return true;
   });
+  let changed = state.version !== storageVersion;
+  for (const guest of state.users ?? []) {
+    if (guest.data && Object.hasOwn(guest.data, "adultDeclared")) {
+      delete guest.data.adultDeclared;
+      changed = true;
+    }
+  }
   if (state.version === 5) {
     for (const report of state.tableReports) report.id = randomUUID();
     for (const guest of state.users) {
-      delete guest.data.adultDeclared;
       delete guest.data.rulesRead;
     }
     state.version = storageVersion;
-    writeSnapshot(file, state);
   }
+  if (changed) writeSnapshot(file, state);
   return state;
 }

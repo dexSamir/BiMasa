@@ -1,8 +1,6 @@
 import { testGuest } from "./guest.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { io } from "socket.io-client";
-import { once } from "node:events";
 import { AxeBuilder } from "@axe-core/playwright";
 
 const browser = await chromium.launch();
@@ -16,36 +14,6 @@ const click = (p, name) => p.getByRole("button", { name, exact: true }).click();
 const pages = [];
 const errors = [];
 try {
-  const unconfirmed = io(url, {
-    transports: ["websocket"], extraHeaders: { Origin: url }, autoConnect: false,
-  });
-  let exposed = false;
-  unconfirmed.on("view", () => { exposed = true; });
-  try {
-    unconfirmed.connect();
-    await once(unconfirmed, "ageRequired");
-    unconfirmed.emit("declareAdult", "true");
-    unconfirmed.emit("declareAdult", false);
-    unconfirmed.emit("living", "enter", "seed-oyun");
-    unconfirmed.emit("action", "start", 0, "quick");
-    await assert.rejects(unconfirmed.timeout(400).emitWithAck("living", "peek", "seed-oyun"), /timed out/);
-    await assert.rejects(unconfirmed.timeout(400).emitWithAck("message23", {text:"test"}), /timed out/);
-    assert.equal(exposed, false);
-  } finally {
-    unconfirmed.disconnect();
-  }
-  const denied = await (await browser.newContext({ viewport: {width: 360, height: 800}, colorScheme: "dark" })).newPage();
-  await denied.goto(url);
-  await denied.locator(".welcome").waitFor();
-  await denied.screenshot({ path: "test-results/screenshots/age-360.png" });
-  assert.deepEqual((await new AxeBuilder({page: denied}).analyze()).violations.map(v => v.id), []);
-  await click(denied, "18 yaşından küçüğüm");
-  await denied.getByRole("status").waitFor();
-  assert.equal(await denied.locator(".presence, .talk, .tableLobby").count(), 0);
-  await denied.reload();
-  await denied.locator(".welcome").waitFor();
-  await denied.close();
-  console.log("Unconfirmed guests received no view, preview or chat, decline stayed closed");
   for (const width of [1280, 390]) {
     const page = await (await browser.newContext({ viewport: { width, height: 850 } })).newPage();
     pages.push(page);

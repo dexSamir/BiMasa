@@ -2,6 +2,9 @@ import { io } from "socket.io-client";
 import assert from "node:assert/strict";
 import { setTimeout as pause } from "node:timers/promises";
 const origin = "http://127.0.0.1:4292";
+const fixture = await fetch(origin);
+assert.equal(fixture.headers.get("x-bimasa-fixture"), "isolated");
+await fixture.body?.cancel();
 async function client() {
   const s = io(origin, {
     transports: ["websocket"],
@@ -9,10 +12,6 @@ async function client() {
     forceNew: true,
   });
   const c = { s, send: (...args) => s.emit("action", ...args) };
-  s.once("ageRequired", ({ fixture }) => {
-    assert.equal(fixture, true);
-    s.emit("declareAdult", true);
-  });
   s.on("view", (v) => {
     c.v = v;
   });

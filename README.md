@@ -10,7 +10,7 @@ The header theme menu follows the system or stores an explicit light or dark pre
 
 ## Access and staging
 
-A guest must declare they are at least 18 before the server sends any lobby, table or chat data. This is a self-declaration only. Legal requirements need separate review. The first public seat shows three rules. Both choices are stored per guest. Tabs share a guest key on the same origin. Use separate browser profiles on shared devices.
+Guests enter the lobby when they connect. The first public seat shows three rules. Acknowledgment is stored per guest. Tabs share a guest key on the same origin. Use separate browser profiles on shared devices.
 
 The repository includes `render.staging.yaml`. Deployment status is unverified. The current free blueprint has no persistent disk. **Render loses snapshot files on restart or redeploy without a persistent disk.** Persistence requires a disk-backed service and `BIMASA_SNAPSHOT_PATH` pointing to a file inside its mounted directory. See [Render persistent disks](https://render.com/docs/disks). The server does not enforce the blueprint's `BIMASA_TEST_PASSWORD`. Keep staging access restricted separately.
 
@@ -47,7 +47,7 @@ Choose **Arkadaş masası kur** for a group or **Davet et** beside a mutual frie
 
 **Birlikte tapmaca** runs **Üç İz**.
 
-Startup atomically upgrades unexpired v3, v4 and v5 snapshots to v6. Back up the old file before upgrading. Existing profiles receive no automatic age declaration. Active puzzles stay in memory. See [table model notes](docs/TABLE-MODEL-NOTES.md) for commands and persistence.
+Startup atomically upgrades unexpired v3, v4 and v5 snapshots to v6. Back up the old file before upgrading. Older snapshots are cleaned of the retired age declaration field at startup. Active puzzles stay in memory. See [table model notes](docs/TABLE-MODEL-NOTES.md) for commands and persistence.
 
 ### Mafya
 Open your private role card, then confirm. At night the mafia chooses a target, the doctor protects a player and the detective privately investigates one player. Citizens sleep. Discuss during the day and select a seat to vote. A tied vote eliminates nobody. The town wins when all mafia members are out. The mafia wins at parity. Three full rounds without an elimination end in a draw. For a browser check run `node regression/mafia.mjs` against a local test server.

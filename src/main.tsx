@@ -1,4 +1,4 @@
-import { TableRules, Welcome } from "./Welcome";
+import { TableRules } from "./TableRules";
 import { TableLobby } from "./TableLobby";
 import { SocialPanel, Followers, canChat } from "./SocialPanel";
 import { JoinInvite, JoinAtlas, roomCode } from "./Invite";
@@ -108,7 +108,6 @@ const pages = [
 const icons = [House, Gamepad2, LayoutGrid, Users];
 function App() {
   const [view, set] = useState<View>(),
-    [ageRequired, requireAge] = useState(false),
     [offline, down] = useState(false),
     [note, say] = useState(""),
     [page, show] = useState(0),
@@ -136,14 +135,7 @@ function App() {
   useEffect(() => {
     let previous: View | undefined;
     socket
-      .on("ageRequired", () => {
-        previous = undefined;
-        set(undefined);
-        down(false);
-        requireAge(true);
-      })
       .on("view", (v: View) => {
-        requireAge(false);
         if (v.protocol !== 31) {
           down(true);
           return;
@@ -206,7 +198,6 @@ function App() {
     window.scrollTo(0, 0);
     focus.current?.focus({ preventScroll: true });
   }, [stage, target]);
-  if (ageRequired) return <Welcome offline={offline} />;
   if (!view)
     return (
       <main role="status">

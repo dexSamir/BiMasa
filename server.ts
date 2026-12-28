@@ -941,16 +941,7 @@ io.on("connection", (socket) => {
     save();
     socket.emit("key", token);
   }
-  if (p.data.adultDeclared === true) return activateGuest(socket, p);
-  const guest = p;
-  socket.emit("ageRequired", { fixture: qa });
-  socket.on("declareAdult", (answer) => {
-    if (answer !== true || !socket.connected) return;
-    socket.removeAllListeners("declareAdult");
-    guest.data.adultDeclared = true;
-    save();
-    activateGuest(socket, guest);
-  });
+  activateGuest(socket, p);
 });
 
 function activateGuest(socket: Socket, p: Player) {

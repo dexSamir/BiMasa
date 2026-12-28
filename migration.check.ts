@@ -298,7 +298,7 @@ test("v3 snapshot upgrades all six memory positions without changing guests or m
   }
 });
 
-test("v5 preserves moderation records and never infers a guest declaration", () => {
+test("v5 preserves moderation records and strips the retired age field", () => {
   const dir = mkdtempSync(join(tmpdir(), "bimasa-v5-"));
   try {
     const file = join(dir, "state.json");
@@ -315,7 +315,10 @@ test("v5 preserves moderation records and never infers a guest declaration", () 
         reporter: "a", target, reason: "Spam", table: "t", time: Date.now(),
       })),
     };
-    writeFileSync(file, JSON.stringify(old));
+    const usersWithAge = old.users.map(guest => ({
+      ...guest, data: { ...guest.data, adultDeclared: true },
+    }));
+    writeFileSync(file, JSON.stringify({ ...old, users: usersWithAge }));
     const state = loadSnapshot(file);
     assert.equal(state.version, 6);
     assert.deepEqual(state.users, old.users);
@@ -325,6 +328,9 @@ test("v5 preserves moderation records and never infers a guest declaration", () 
     assert(first.id && second.id && first.id !== second.id);
     assert.deepEqual(first, { ...old.tableReports[0], id: first.id });
     assert.deepEqual(loadSnapshot(file), state);
+    writeFileSync(file, JSON.stringify({ ...state, users: usersWithAge }));
+    assert.deepEqual(loadSnapshot(file), state);
+    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), state);
     const run = (...args: string[]) => spawnSync(process.execPath,
       ["--import", "tsx", "moderate.ts", file, ...args], { encoding: "utf8" });
     const before = readFileSync(file, "utf8");
@@ -357,11 +363,17 @@ test("legacy topics disappear without losing custom titles or private history", 
       spaces: [
         { ...legacy, system: true },
         { ...legacy, system: true, savedBy: ["a"] },
+        { ...legacy, theme: "oyun", system: true, name: "Film ve dizi Masası #2", members: ["b"] },
+        { ...legacy, name: "Müzik Masası #3" },
+        { ...legacy, name: "Müzik Masası dostları" },
         { ...legacy, name: "Kitap Masası", memory: ["Soru"], prompt: { votes: {} } },
       ],
     }));
     assert.deepEqual(loadSnapshot(file).spaces, [
       { ...legacy, theme: "oyun", name: "Oyun Masası", system: true, temporary: true, savedBy: ["a"] },
+      { ...legacy, theme: "oyun", system: true, name: "Oyun Masası #2", members: ["b"] },
+      { ...legacy, theme: "oyun", name: "Oyun Masası #3" },
+      { ...legacy, theme: "oyun", name: "Müzik Masası dostları" },
       { ...legacy, theme: "oyun", name: "Kitap Masası", memory: ["Soru"] },
     ]);
   } finally {

@@ -408,7 +408,6 @@ try {
   const snapshot = JSON.parse(readFileSync(file, "utf8"));
   assert.equal(snapshot.version, 6);
   assert(snapshot.tableReports.some(r => r.entry && r.reason === "Çizgi Zinciri içeriği"));
-  assert(snapshot.users.every(p => p.data.adultDeclared === true));
   const saved = snapshot.spaces.find(s => s.id === sid);
   assert.deepEqual(saved.memory, []);
   assert(!("prompt" in saved || "puzzle" in saved));
