@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import type { Prompt } from "./src/prompts";
 import type { Config } from "./src/modes";
 import { body, cleanText } from "./src/messages";
 import { games, type Person, type Room } from "./src/model";
@@ -33,11 +32,6 @@ export type Space = {
   messages: Room["messages"];
   memory: string[];
   results: string[];
-  prompt?: {
-    id: string;
-    card: Prompt;
-    votes: Record<string, number>;
-  };
   puzzle?: {
     id: string;
     number: number;
@@ -69,16 +63,7 @@ export type TableReport = {
 type Directory = Map<string, Space>;
 type Allowed = (a: string, b: string) => boolean;
 export const emptyLifetime = 10 * 60_000;
-const seedThemes: Theme[] = [
-  "sohbet",
-  "film-dizi",
-  "muzik",
-  "oyun",
-  "kitap",
-  "seyahat",
-  "gece-sohbeti",
-  "yeni-tanisanlar",
-];
+
 
 export function publicSpace(
   theme: Theme,
@@ -139,12 +124,10 @@ function group(spaces: Directory, theme: Theme) {
 }
 
 export function seedTables(spaces: Directory, now: number) {
-  for (const theme of seedThemes) {
-    const id = "seed-" + theme;
-    if (spaces.has(id)) continue;
-    const s = publicSpace(theme, themes[theme] + " Masası", now);
-    spaces.set(id, { ...s, id, temporary: false });
-  }
+  const id = "seed-oyun";
+  if (spaces.has(id)) return;
+  const s = publicSpace("oyun", "Oyun Masası", now);
+  spaces.set(id, { ...s, id, temporary: false });
 }
 
 export function expand(spaces: Directory, theme: Theme, now: number) {
@@ -212,7 +195,6 @@ export function depart(s: Space, id: string, now: number) {
   s.lastActive = now;
   if (!s.system && s.owner === id) s.owner = s.members[0] ?? "";
   if (!s.members.length) {
-    s.prompt = undefined;
     s.puzzle = undefined;
     s.proposal = undefined;
   }

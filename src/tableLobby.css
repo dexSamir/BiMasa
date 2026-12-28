@@ -115,18 +115,9 @@
   background: var(--soft);
   color: var(--blue);
 }
-.tableRow:is([data-theme-key="seyahat"], [data-theme-key="sohbet"]) .tableMark {
-  background: #d5f5ed;
-  color: #14614e;
-}
-.tableRow:is([data-theme-key="kitap"], [data-theme-key="oyun"]) .tableMark {
+.tableRow .tableMark {
   background: #ffebcc;
   color: #8d4803;
-}
-.tableRow:is([data-theme-key="muzik"], [data-theme-key="gece-sohbeti"])
-  .tableMark {
-  background: #ede6ff;
-  color: #5b39a5;
 }
 .tableRow h3 {
   font-size: 18px;

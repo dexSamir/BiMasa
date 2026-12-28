@@ -3,7 +3,6 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadSnapshot } from "./snapshot";
-import { prompts, nextPrompt } from "./src/prompts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Match } from "./engine";
@@ -254,7 +253,7 @@ test("v3 snapshot upgrades all six memory positions without changing guests or m
       ],
     };
     writeFileSync(file, JSON.stringify(old));
-    const defaults = { visibility: "private", theme: "sohbet", capacity: 6,
+    const defaults = { visibility: "private", theme: "oyun", capacity: 6,
       lastActive: 0, bans: [], savedBy: [] };
     const expected = {
       ...old,
@@ -299,20 +298,6 @@ test("v3 snapshot upgrades all six memory positions without changing guests or m
   }
 });
 
-test("the prompt cycle visits every distinct card once, excluding Üç İz", () => {
-  assert.equal(new Set(prompts.map((p) => p.category)).size, 8);
-  assert.equal(new Set(prompts.map((p) => p.text)).size, 40);
-  const seen = new Set<string>();
-  let card = prompts[0];
-  for (const _ of prompts) {
-    assert(!card.text.includes("Üç İz"));
-    seen.add(card.id);
-    card = nextPrompt(card);
-  }
-  assert.equal(card.id, prompts[0].id);
-  assert.equal(seen.size, prompts.length);
-});
-
 test("v5 preserves moderation records and never infers a guest declaration", () => {
   const dir = mkdtempSync(join(tmpdir(), "bimasa-v5-"));
   try {
@@ -334,7 +319,7 @@ test("v5 preserves moderation records and never infers a guest declaration", () 
     const state = loadSnapshot(file);
     assert.equal(state.version, 6);
     assert.deepEqual(state.users, old.users);
-    assert.deepEqual(state.spaces, old.spaces);
+    assert.deepEqual(state.spaces, [{ ...old.spaces[0], theme: "oyun" }]);
     assert.deepEqual(state.keys, old.keys);
     const [first, second] = state.tableReports;
     assert(first.id && second.id && first.id !== second.id);
@@ -355,8 +340,30 @@ test("v5 preserves moderation records and never infers a guest declaration", () 
     assert.equal(run("clear-report", first.id).status, 0);
     assert.equal(run("clear-ban", "t", "b").status, 0);
     assert.deepEqual(loadSnapshot(file), {
-      ...state, tableReports: [second], spaces: [{ ...old.spaces[0], bans: ["c"] }],
+      ...state, tableReports: [second], spaces: [{ ...state.spaces[0], bans: ["c"] }],
     });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("legacy topics disappear without losing custom titles or private history", () => {
+  const dir = mkdtempSync(join(tmpdir(), "bimasa-topics-"));
+  try {
+    const file = join(dir, "state.json");
+    const legacy = { theme: "muzik", members: [], name: "Müzik Masası" };
+    writeFileSync(file, JSON.stringify({
+      version: 6, until: Date.now() + 60000,
+      spaces: [
+        { ...legacy, system: true },
+        { ...legacy, system: true, savedBy: ["a"] },
+        { ...legacy, name: "Kitap Masası", memory: ["Soru"], prompt: { votes: {} } },
+      ],
+    }));
+    assert.deepEqual(loadSnapshot(file).spaces, [
+      { ...legacy, theme: "oyun", name: "Oyun Masası", system: true, temporary: true, savedBy: ["a"] },
+      { ...legacy, theme: "oyun", name: "Kitap Masası", memory: ["Soru"] },
+    ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

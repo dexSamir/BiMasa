@@ -627,12 +627,6 @@ body:has(.talkSheet[open]) {
 .talk .bubble > span {
   unicode-bidi: plaintext;
 }
-.talk .startTalk .startAnswer {
-  background: var(--paper);
-  color: var(--blue);
-  padding: 9px 14px;
-  min-height: 44px;
-}
 
 .talk .reactionBar:popover-open {
   position: fixed;

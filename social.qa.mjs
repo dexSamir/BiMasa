@@ -212,16 +212,7 @@ try {
   await click(peer, "Katıl");
   await wait(peer, () => v.live?.members.length === 2);
   assert.equal(await peer.evaluate(() => v.live.prompt),undefined);
-  await click(peer,"Sual kartı");
-  await click(peer,"Birlikte ne tasarlayalım?");
-  await click(peer, /Konuşan bir orman/);
-  await snap(peer, "pair");
-  await click(peer, "Seçimini anlat");
-  assert(
-    (await peer.getByLabel("Mesaj yaz").inputValue()).startsWith(
-      "Konuşan bir orman",
-    ),
-  );
+  assert.equal(await peer.getByText("Sual kartı").count(), 0);
   assert.equal(await a.evaluate(() => v.live.messages.length), 0);
   await peer.getByLabel("Mesaj yaz").fill("Ormanda hangi ağaç konuşurdu?");
   await click(peer, "Gönder");
@@ -229,11 +220,11 @@ try {
   await click(a, "Çık");
   await click(peer, "Çık");
   await click(a, "Buluş");
-  await wait(a, () => v.live?.prompt?.counts[1] === 1);
+  await wait(a, () => !!v.live);
   await emit(a, "living", "delete", await a.evaluate(() => v.live.id));
   await wait(a, () => !v.live);
   await click(a,"Arkadaş masası kur");
-  await a.getByPlaceholder("Cuma sohbeti").fill("Hayal Atölyesi");
+  await a.getByPlaceholder("Örn. Cuma oyunları").fill("Hayal Atölyesi");
   await snap(a, "create");
   await click(a, "Özel masa kur");
   await click(a, "Arkadaş davet et");
@@ -266,33 +257,9 @@ try {
       await snap(a, "conversation");
     }
   }
-  await click(a, "Sual kartı");
-  await a.getByLabel("Sual kartı kategorisi").selectOption("Müzik");
-  await a.getByText("Yağmur sesine hangisi eşlik etsin?").waitFor();
-  await a.getByLabel("Sual kartı kategorisi").selectOption("Hayal");
-  await click(a, /Hangi dünyayı/);
-  await click(b, /Uzak bir gezegen/);
-  await click(a, "Kaydet");
-  await snap(a, "prompts");
-  await click(b, /Hafıza/);
-  await snap(b, "memory");
-  await click(b, /Hafıza/);
+  assert.equal(await a.getByText("Sual kartı").count(), 0);
   await click(c, "Birlikte tapmaca");
-  await wait(a, () => v.live.puzzle && v.live.prompt.counts[1] === 1);
-  const oldPrompt = await a.evaluate(() => v.live.prompt.id);
-  await click(d, "Sıradaki kart");
-  await wait(a, () => v.live.prompt.card.id === "design");
-  await wait(d, () => v.live.prompt.card.id === "design");
-  const current = await d.evaluate(() => v.live.prompt.id);
-  await emit(d, "living", "nextPrompt", sid, current);
-  await d.locator(".toast").waitFor();
-  assert.equal(await d.evaluate(() => v.live.prompt.id), current);
-  await emit(b, "living", "vote", sid, oldPrompt, 1);
-  await b.locator(".toast").waitFor();
-  assert.deepEqual(await b.evaluate(() => v.live.prompt.counts), [0, 0]);
-  await click(a, "Kapat");
-  await wait(b, () => !v.live.prompt && v.live.puzzle);
-  console.log("independent puzzle, next card throttle and stale vote passed");
+  await wait(a, () => !!v.live.puzzle);
   await click(a, "İpucu aç");
   await wait(b, () => v.live.puzzle?.clues.length === 2);
   await snap(a, "uc-iz");
@@ -310,12 +277,8 @@ try {
   }
   await a.getByText(/Buldunuz/).waitFor();
   await snap(a, "uc-iz-result");
-  await click(b, "Hafıza · kayıtlı sual kartları");
-  await click(b, "Aç");
-  await wait(a, () => v.live.prompt?.card.id === "world");
   await click(a, "Tapmacayı kapat");
-  await wait(a, () => !v.live.puzzle && v.live.prompt);
-  await click(a, "Kapat");
+  await wait(a, () => !v.live.puzzle);
 
   for (const p of [a, b])
     console.log(
@@ -447,7 +410,7 @@ try {
   assert(snapshot.tableReports.some(r => r.entry && r.reason === "Çizgi Zinciri içeriği"));
   assert(snapshot.users.every(p => p.data.adultDeclared === true));
   const saved = snapshot.spaces.find(s => s.id === sid);
-  assert.deepEqual(saved.memory, ["Hangi dünyayı keşfedelim?"]);
+  assert.deepEqual(saved.memory, []);
   assert(!("prompt" in saved || "puzzle" in saved));
   snapshot.spaces = snapshot.spaces.filter(s => s.visibility === "private");
   snapshot.version = 3;
@@ -462,14 +425,12 @@ try {
     await a.evaluate(() => [
       v.live.id,
       v.live.members.length,
-      v.live.memory.length,
+      "memory" in v.live,
       v.live.messages.length,
     ]),
-    [sid, 4, 1, 0],
+    [sid, 4, false, 0],
   );
-  await click(a, /Hafıza/);
-  await a.getByText("Hangi dünyayı keşfedelim?", { exact: true }).waitFor();
-  await click(a, /Hafıza/);
+  assert.equal(await a.getByText("Hangi dünyayı keşfedelim?").count(), 0);
   assert.equal(JSON.parse(readFileSync(file, "utf8")).version, 6);
   console.log("restart and migrated v3 memory passed");
   await emit(a, "living", "suggest", sid, 0);

@@ -4,22 +4,18 @@ import {
   ArrowLeft,
   Bookmark,
   Gamepad2,
-  MessageCircle,
   Puzzle,
   Users,
 } from "lucide-react";
 import { BrowseTables } from "./TableLobby";
-import { themes } from "./tableThemes";
 import { socket } from "./connection";
 import { games, type View } from "./model";
-import { prompts } from "./prompts";
 import { defaults, label } from "./modes";
 import { ModePicker } from "./ModePicker";
 import { Art, Avatar } from "./art";
 import Chat from "./Chat";
 import Spectator from "./Spectator";
 import "./living.css";
-const categories = [...new Set(prompts.map((card) => card.category))];
 
 export function act(...args: unknown[]) {
   if (socket.connected) socket.emit("living", ...args);
@@ -45,12 +41,10 @@ export default function Living({
   const s = v.live!,
     q = s.proposal,
     vote = s.continuation,
-    prompt = s.prompt,
     puzzle = s.puzzle,
     isPublic = s.visibility === "public",
     owner = s.owner === v.me.id;
   const [panel, set] = useState(""),
-    [category, chooseCategory] = useState(categories[0]),
     [g, game] = useState(0),
     [config, change] = useState(defaults(0));
   const run = (cmd: string, ...args: unknown[]) => act(cmd, s.id, ...args);
@@ -58,10 +52,6 @@ export default function Living({
   const available = v.people.filter(
     (p) => v.friends.includes(p.id) && !s.members.includes(p.id),
   );
-  const pick = (id: string) => {
-    run("prompt", id);
-    set("");
-  };
   const [passed, pass] = useState("");
   useEffect(() => {
     if (q) set("");
@@ -72,10 +62,7 @@ export default function Living({
         <button onClick={exit}>
           <ArrowLeft /> Çık
         </button>
-        <h1>
-          {s.name}
-          {!s.duo && <small>{themes[s.theme]}</small>}
-        </h1>
+        <h1>{s.name}</h1>
         <button
           aria-expanded={panel === "people"}
           onClick={() => toggle("people")}
@@ -133,13 +120,6 @@ export default function Living({
           )}
           <div className="tools30">
             {!v.quiet && (
-              <>
-                <button
-                  aria-expanded={panel === "prompts"}
-                  onClick={() => toggle("prompts")}
-                >
-                  <MessageCircle /> Sual kartı
-                </button>
                 <button
                   aria-pressed={!!puzzle}
                   onClick={() => {
@@ -150,7 +130,6 @@ export default function Living({
                 >
                   <Puzzle /> Birlikte tapmaca
                 </button>
-              </>
             )}
             {!q && !s.playing && (
               <button className="primary" onClick={() => toggle("pick")}>
@@ -159,11 +138,11 @@ export default function Living({
               </button>
             )}
             <button
-              aria-label="Hafıza · kayıtlı sual kartları"
-              onClick={() => toggle("memory")}
+              aria-label="Oyun sonuçları"
+              onClick={() => toggle("results")}
             >
               <Bookmark />
-              <span>Hafıza</span>
+              <span>Sonuçlar</span>
             </button>
           </div>
           {panel === "people" && (
@@ -307,49 +286,10 @@ export default function Living({
               )}
             </div>
           )}
-          {panel === "prompts" && !v.quiet && (
-            <div className="box30 promptPicker">
-              <select
-                aria-label="Sual kartı kategorisi"
-                value={category}
-                onChange={(e) => chooseCategory(e.target.value)}
-              >
-                {categories.map((name) => (
-                  <option key={name}>{name}</option>
-                ))}
-              </select>
-              {prompts
-                .filter((card) => card.category === category)
-                .map((card) => (
-                  <button key={card.id} onClick={() => pick(card.id)}>
-                    {card.text}
-                  </button>
-                ))}
-            </div>
-          )}
-          {panel === "memory" && (
+          {panel === "results" && (
             <div className="box30">
-              <b>Masa hafızası</b>
-              {!s.memory.length && (
-                <small>
-                  Sual kartında Kaydet düğmesine basarak soruyu burada
-                  saklayabilirsin.
-                </small>
-              )}
-              {s.memory.map((text) => {
-                const card = prompts.find((item) => item.text === text);
-                return (
-                  <div key={text}>
-                    <p>{text}</p>
-                    <div className="flex">
-                      {!v.quiet && card && (
-                        <button onClick={() => pick(card.id)}>Aç</button>
-                      )}
-                      <button onClick={() => run("unpin", text)}>Sil</button>
-                    </div>
-                  </div>
-                );
-              })}
+              <b>Oyun sonuçları</b>
+              {!s.results.length && <small>Henüz sonuç yok.</small>}
               {s.results.map((r, i) => (
                 <small key={i}>{r}</small>
               ))}
@@ -447,41 +387,6 @@ export default function Living({
           )}
           {s.playing && (
             <Spectator key={s.playing.match} game={s.playing} title={s.status} />
-          )}
-          {prompt && (
-            <section className="box30" aria-label="Açık sual kartı">
-              <small>Sual kartı · {prompt.card.category}</small>
-              <b aria-live="polite">{prompt.card.text}</b>
-              {prompt.card.choices?.map((choice, i) => (
-                <button
-                  key={choice}
-                  aria-pressed={prompt.mine === i}
-                  onClick={() => run("vote", prompt.id, i)}
-                >
-                  {choice} · {prompt.counts[i]}
-                </button>
-              ))}
-              {prompt.mine !== undefined && prompt.card.followUp && (
-                <small>{prompt.card.followUp}</small>
-              )}
-              <button
-                className="primary"
-                onClick={() => run("nextPrompt", prompt.id)}
-              >
-                Sıradaki kart
-              </button>
-              <div className="flex">
-                <button
-                  disabled={s.memory.includes(prompt.card.text)}
-                  onClick={() => run("pin", prompt.id)}
-                >
-                  {s.memory.includes(prompt.card.text)
-                    ? "Kaydedildi"
-                    : "Kaydet"}
-                </button>
-                <button onClick={() => run("close", prompt.id)}>Kapat</button>
-              </div>
-            </section>
           )}
           {puzzle && (
             <section className="box30" aria-label="Birlikte tapmaca">

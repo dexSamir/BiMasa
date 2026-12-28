@@ -1,6 +1,5 @@
 import type { Message } from "./model";
 import type { Config } from "./modes";
-import type { Prompt } from "./prompts";
 export type Summary = {
   visibility: "private" | "public";
   theme: import("./tableThemes").Theme;
@@ -8,7 +7,6 @@ export type Summary = {
   saved: boolean;
   duo?: boolean;
   partner?: string;
-  promptText?: string;
   names: string[];
   id: string;
   name: string;
@@ -25,14 +23,7 @@ export type Living = Summary & {
   owner: string;
   messages: Message[];
   authors?: Record<string,{name:string;avatar:number}>;
-  memory: string[];
   results: string[];
-  prompt?: {
-    id: string;
-    card: Prompt;
-    counts: number[];
-    mine?: number;
-  };
   puzzle?: {
     id: string;
     clues: string[];

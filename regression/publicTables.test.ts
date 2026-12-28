@@ -26,13 +26,13 @@ const person = (id: string) => ({
 function setup() {
   const spaces = new Map<string, Space>();
   seedTables(spaces, 10);
-  return { spaces, table: spaces.get("seed-sohbet")! };
+  return { spaces, table: spaces.get("seed-oyun")! };
 }
 
 test("seed tables are unique, permanent and never acquire a guest owner", () => {
   const { spaces, table } = setup();
   seedTables(spaces, 20);
-  expect(spaces.size).toBe(8);
+  expect(spaces.size).toBe(1);
   expect(expireEmpty(spaces, emptyLifetime + 100)).toBe(false);
   expect(sit(spaces, table, "a", allow, 30)).toBe(true);
   expect(sit(spaces, table, "b", allow, 31)).toBe(true);
@@ -55,12 +55,12 @@ test("only an eligible newcomer can take a seat and the last seat expands the th
     expect(peek(table, "b", allowed, person, false)).toBeNull();
   }
   for (let i = 1; i < 5; i++) sit(spaces, table, "guest" + i, allow, 13);
-  expect(spaces.size).toBe(8);
+  expect(spaces.size).toBe(1);
   expect(sit(spaces, table, "last", allow, 14)).toBe(true);
-  expect(spaces.size).toBe(9);
+  expect(spaces.size).toBe(2);
   expect(sit(spaces, table, "overflow", allow, 15)).toBe(false);
-  expect(expand(spaces, "sohbet", 16)).toBeUndefined();
-  expect([...spaces.values()].at(-1)?.name).toBe("Sohbet Masası #2");
+  expect(expand(spaces, "oyun", 16)).toBeUndefined();
+  expect([...spaces.values()].at(-1)?.name).toBe("Oyun Masası #2");
 });
 
 test("instances stop at five and empty automatic or custom tables expire after ten minutes", () => {
@@ -68,7 +68,7 @@ test("instances stop at five and empty automatic or custom tables expire after t
   const first = createPublic(
     spaces,
     "a",
-    { theme: "kitap", capacity: 4 },
+    { theme: "oyun", capacity: 4 },
     100,
   )!;
   for (let i = 0; i < 5; i++) {
@@ -78,7 +78,7 @@ test("instances stop at five and empty automatic or custom tables expire after t
   }
   expect(spaces.size).toBe(5);
   expect(
-    createPublic(spaces, "owner", { theme: "kitap" }, 125),
+    createPublic(spaces, "owner", { theme: "oyun" }, 125),
   ).toBeUndefined();
   const last = [...spaces.values()].at(-1)!;
   for (const table of [first, last]) {
@@ -95,7 +95,7 @@ test("the host can ban and ownership transfers without a saved seat", () => {
   const table = createPublic(
     spaces,
     "a",
-    { theme: "film-dizi", title: "  Film  ", capacity: 8 },
+    { theme: "oyun", title: "  Film  ", capacity: 8 },
     20,
   )!;
   expect(table.name).toBe("Film");
@@ -148,8 +148,9 @@ test("public settings reject unknown themes, invalid capacities and unclean titl
   const spaces = new Map<string, Space>();
   for (const input of [
     { theme: "other" },
-    { theme: "kitap", capacity: 5 },
-    { theme: "kitap", title: "x".repeat(41) },
+    { theme: "film-dizi" },
+    { theme: "oyun", capacity: 5 },
+    { theme: "oyun", title: "x".repeat(41) },
     { theme: "oyun", title: "a\nb" },
   ]) {
     expect(createPublic(spaces, "a", input, 1)).toBeUndefined();
@@ -176,17 +177,17 @@ test("command cooldowns are independent and enforced until the boundary", () => 
 
 test("directory ranks present tables first, then recent activity, and hides blocked tables", () => {
   const { spaces, table } = setup();
-  const book = spaces.get("seed-kitap")!;
-  const music = spaces.get("seed-muzik")!;
+  const offlineTable = createPublic(spaces, "b", { theme: "oyun" }, 11)!;
+  const blockedTable = createPublic(spaces, "c", { theme: "oyun" }, 12)!;
   sit(spaces, table, "online", allow, 20);
-  sit(spaces, book, "offline", allow, 30);
-  sit(spaces, music, "blocked", allow, 40);
+  sit(spaces, offlineTable, "offline", allow, 30);
+  sit(spaces, blockedTable, "blocked", allow, 40);
   const rows = directory(
     spaces,
     "visitor",
     (_, member) => member !== "blocked",
     (s) => s.members.filter((id) => id === "online"),
   );
-  expect(rows.slice(0, 2).map((row) => row.id)).toEqual([table.id, book.id]);
-  expect(rows.some((row) => row.id === music.id)).toBe(false);
+  expect(rows.slice(0, 2).map((row) => row.id)).toEqual([table.id, offlineTable.id]);
+  expect(rows.some((row) => row.id === blockedTable.id)).toBe(false);
 });

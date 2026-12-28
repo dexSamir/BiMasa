@@ -6,8 +6,8 @@ Current social table model in `bimasa-family` on Node 22.14.0. The Phase 0 verif
 
 | Product concept | Current source and UI | Who sees it |
 | --- | --- | --- |
-| Masa | `Space` in `publicTables.ts` has a theme, optional meeting time, visibility and capacity. `View.tables` lists public summaries without messages. `View.spaces` lists private tables. | Private summaries go to members and eligible invitees. Only the current table is projected in `View.live`. |
-| Sual kartı | `src/prompts.ts` exports `prompts`. **Sual kartı** in `src/Workspace.tsx` selects one shared `Space.prompt`. | Chat-enabled participants see the active card. The summary can also disclose its title to eligible invitees. |
+| Masa | `Space` in `publicTables.ts` has an optional meeting time, visibility and capacity. `View.tables` lists public summaries without messages. `View.spaces` lists private tables. | Private summaries go to members and eligible invitees. Only the current table is projected in `View.live`. |
+
 | Etkinlik/Oyun | A proposal can create a private `Space.activity` pointing to a `Room`. A guest can have both `Player.space` and `Player.room`. | Players get their seat view. Other guests at the table get activity metadata and retain chat. |
 | Standalone game room | `View.gameRooms` holds open game room summaries. `View.invites` holds game invitations. **Açık oyun odaları** uses `listing()` in `src/main.tsx`. | Available open rooms appear under **Oyunlar** and in game selection. Bot practice, open rooms and standalone private rooms stay separate. A quick match gets a Space when play starts. |
 
@@ -15,7 +15,7 @@ The main navigation is **Ana sayfa**, **Masalar**, **Oyunlar**, **Arkadaşlar**.
 
 ## Public tables
 
-Eight permanent system tables start empty. Anyone outside a table or game can use `createPublic` once per five seconds with a theme, optional cleaned title (40 characters) and capacity 4, 6 or 8. The default is six. When the last available seat in a theme fills, another system table opens, up to five total including user tables. Extra and user tables close ten minutes after the last departure.
+One permanent game table starts empty. Anyone outside a table or game can use `createPublic` once per five seconds with an optional cleaned title (40 characters) and capacity 4, 6 or 8. The default is six. When the last available seat fills, another system table opens, up to five total including user tables. Extra and user tables close ten minutes after the last departure.
 
 - `enter` checks seating, bans and both directions of blocking once per second. No friendship is required. Occupied tables sort first, then most recent activity.
 - `peek` returns only names, avatars and up to five visible messages via acknowledgement. It never joins a table or returns private chat. Quiet mode suppresses messages.
@@ -43,15 +43,9 @@ Eight permanent system tables start empty. Anyone outside a table or game can us
 
 Tabs sharing a guest key share server state. On the last socket disconnect the server immediately withdraws readiness or cancels the guest's own proposal, marks the guest offline and schedules cleanup after 60 seconds. A return with the same key within that window can restore the existing Space and seat. Timers continue. After cleanup, private membership survives but the guest needs to re-enter. A player timing out can end the whole activity.
 
-## Cards and Hafıza
+## Birlikte tapmaca
 
-The picker groups 40 Turkish cards into eight categories. A card has a stable string ID, text and optionally two choices and a follow-up question. A separate random instance ID prevents a late vote from affecting the next card, even when the same card is opened again.
-
-- Any current member with chat enabled can send `prompt` with a card ID or `nextPrompt` with the current instance ID. The commands share a per-guest cooldown of more than 2,000 ms. **Sıradaki kart** cycles through the whole bank and wraps around. Both operations reset votes. Skipping needs no answer.
-- `vote` replaces the caller's choice. The server returns personal choice and aggregate counts. **Seçimini anlat** can prefill a private draft before the first chat message. Open questions use chat. `close` clears only the current card.
-- `pin` stores the exact question text once. **Hafıza** displays saved text directly and can reopen matching cards by ID. Even if a question leaves the bank, its text remains readable and removable via `unpin`. Votes are ephemeral.
-- **Birlikte tapmaca** starts **Üç İz** via `puzzle` with a separate per-guest cooldown of more than 2,000 ms. A second start cannot replace a live puzzle. `Space.puzzle` has its own instance ID. `hint` advances to at most three clues, `guess` records distinct misses or solves, and `closePuzzle` ends it. Clients receive the solution only after success. The puzzle can run alongside the card. Neither tool replaces the other.
-- The shared limit of 16 attempts per socket per two seconds also applies to all these commands. Quiet mode hides the two active tools. The table summary uses `promptText` for the card, separate from the table name.
+- **Birlikte tapmaca** starts **Üç İz** via `puzzle` with a separate per-guest cooldown of more than 2,000 ms. A second start cannot replace a live puzzle. `Space.puzzle` has its own instance ID. `hint` advances to at most three clues, `guess` records distinct misses or solves, and `closePuzzle` ends it. Clients receive the solution only after success.
 
 ## Quick matches
 
@@ -99,7 +93,7 @@ The `message23` handler selects the Space before the Room. Chat history is cappe
 
 `server.ts` reads `.family31.json` locally, `.family-render.json` in production and the optional `BM_TEST_FILE` in QA. Production accepts a mounted file via `BIMASA_SNAPSHOT_PATH`. The current format is version 6. The v5 migration assigns IDs to reports, preserves existing public metadata and bans, and requires a fresh declaration. The v4 to v5 step marks existing spaces private, preserves duo capacity and initializes reports, bans and bookmarks. At startup `snapshot.ts` upgrades unexpired v3 snapshots atomically using the frozen six original titles, preserving order, session keys, users, friendships, table membership and expiry. Unknown versions or invalid legacy indices fail before writing. An expired snapshot is skipped at startup. Each save sets a seven-day expiry and writes a temporary file before renaming it.
 
-Guests, session key digests, social relationships, blocks, up to 50 history entries per guest, table membership, pending invitations, meeting times, saved question texts and results survive a valid reload. Presence, live rooms, matches, active cards, puzzles, proposals, chat, private mail and drawings do not. `migration.check.ts` verifies conversion, repeat loads, invalid input, expiry and the full card cycle. `social.qa.mjs` restarts the server with a temporary v3 fixture and checks the displayed memory. Seeded parity checks live in `regression/parity.test.ts`.
+Guests, session key digests, social relationships, blocks, up to 50 history entries per guest, table membership, pending invitations, meeting times, saved question texts and results survive a valid reload. Presence, live rooms, matches, puzzles, proposals, chat, private mail and drawings do not. `migration.check.ts` verifies conversion, repeat loads, invalid input, expiry and removal of table topics. `social.qa.mjs` restarts the server with a temporary v3 fixture and checks that saved questions remain private. Seeded parity checks live in `regression/parity.test.ts`.
 
 ## Phase 0 verification record
 

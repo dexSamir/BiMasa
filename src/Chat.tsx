@@ -229,11 +229,6 @@ export default function Chat({ v, peer }: { v: View; peer?: Person }) {
   const muted = r && mafiaMuted(r.board.mafia, r.players.indexOf(me), !!live);
   const blocked = r && !chatAllowed(r, v.quiet);
   const [t, p, custom] = panel === "theme" ? draft : theme;
-  const choice = live?.prompt?.mine;
-  const startText =
-    choice !== undefined && live?.prompt
-      ? live.prompt.card.choices?.[choice]
-      : undefined;
   const title =
     peer?.name || (r?.winner ? "Oyun sonrası sohbet" : "Masa sohbeti");
   useEffect(() => {
@@ -534,28 +529,7 @@ export default function Chat({ v, peer }: { v: View; peer?: Person }) {
             {!msgs.length && (
               <div className="startTalk">
                 <MessageCircle />
-                {live?.promptText && !r ? (
-                  <>
-                    <b>{live.promptText}</b>
-                    {startText && !value ? (
-                      <button
-                        className="startAnswer"
-                        onClick={() => {
-                          write(startText + " seçtim, çünkü ");
-                          editor.current?.focus();
-                        }}
-                      >
-                        Seçimini anlat
-                      </button>
-                    ) : (
-                      <span>İlk fikrini paylaşmak ister misin?</span>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <b>Bir selamla başla.</b>Mesaj yaz veya bir emoji seç.
-                  </>
-                )}
+                <b>Henüz mesaj yok.</b>
               </div>
             )}
             {msgs.map((msg, j) => {

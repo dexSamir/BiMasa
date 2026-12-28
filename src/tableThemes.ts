@@ -1,15 +1,4 @@
-export const themes = {
-  sohbet: "Sohbet",
-  "film-dizi": "Film ve dizi",
-  muzik: "Müzik",
-  oyun: "Oyun",
-  kitap: "Kitap",
-  teknoloji: "Teknoloji",
-  seyahat: "Seyahat",
-  "gece-sohbeti": "Gece sohbeti",
-  "yeni-tanisanlar": "Yeni tanışanlar",
-  "mafya-gecesi": "Mafya gecesi",
-};
+export const themes = { oyun: "Oyun" };
 export type Theme = keyof typeof themes;
 export const themeKeys = Object.keys(themes) as Theme[];
 export const capacities = [4, 6, 8] as const;

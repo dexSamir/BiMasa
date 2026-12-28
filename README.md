@@ -6,7 +6,7 @@ Open **Oyunlar** and choose UNO (2 seats or 2×2 teams), Okey (4), Mafya (4–8)
 
 Open **Tribün** beside table chat to follow a game without playing. Spectators see public progress. Çizgi Zinciri reveals drawings to the table when the chain ends. Use **Bildir** to report and hide a drawing. Drawings are never saved to the snapshot. Eliminated Mafya players can continue chatting at the table.
 
-The header theme menu follows the system or stores an explicit light or dark preference. Favorites are local to this browser origin. Open **Masalar** to filter by topic or free seats. **Bak** previews up to five public messages without sitting down. **Otur** joins and **Çık** frees the seat. **Masalarıma ekle** saves a shortcut without reserving a seat. The eight starting tables stay open. Other public tables close after ten empty minutes. Use **Masa aç** to create a public or private table. Invite friends from **Üyeler** in a private group. **Masalarım** lists private memberships and saved public tables.
+The header theme menu follows the system or stores an explicit light or dark preference. Favorites are local to this browser origin. Open **Masalar** to filter by free seats. **Bak** previews up to five public messages without sitting down. **Otur** joins and **Çık** frees the seat. **Masalarıma ekle** saves a shortcut without reserving a seat. The default game table stays open. Other public tables close after ten empty minutes. Use **Masa aç** to create a public or private table. Invite friends from **Üyeler** in a private group. **Masalarım** lists private memberships and saved public tables.
 
 ## Access and staging
 
@@ -43,11 +43,11 @@ Run node social.qa.mjs after building for the five-session social cycle on 4292 
 ### 3.1 social entry
 Choose **Arkadaş masası kur** for a group or **Davet et** beside a mutual friend for a two-person conversation. Both participants must opt into any match. Duo tables offer UNO Düello. Select a group table for the full activity list. Unsent table drafts stay in the current page when switching between a game and chat.
 
-### Sual kartı and Birlikte tapmaca
+### Birlikte tapmaca
 
-In a social table, **Sual kartı** offers 40 questions in eight categories. Vote or write a reply, use **Sıradaki kart** to skip without answering, or choose **Kaydet** to keep the question in **Hafıza**. Anyone at the table with chat enabled can change the shared card. Opening and advancing share a two-second cooldown. **Birlikte tapmaca** runs **Üç İz** independently, so the card stays open while the group solves clues.
+**Birlikte tapmaca** runs **Üç İz**.
 
-Startup atomically upgrades unexpired v3, v4 and v5 snapshots to v6. Back up the old file before upgrading. Existing profiles receive no automatic age declaration. Active cards, votes and puzzles stay in memory. See [table model notes](docs/TABLE-MODEL-NOTES.md) for commands and persistence.
+Startup atomically upgrades unexpired v3, v4 and v5 snapshots to v6. Back up the old file before upgrading. Existing profiles receive no automatic age declaration. Active puzzles stay in memory. See [table model notes](docs/TABLE-MODEL-NOTES.md) for commands and persistence.
 
 ### Mafya
 Open your private role card, then confirm. At night the mafia chooses a target, the doctor protects a player and the detective privately investigates one player. Citizens sleep. Discuss during the day and select a seat to vote. A tied vote eliminates nobody. The town wins when all mafia members are out. The mafia wins at parity. Three full rounds without an elimination end in a draw. For a browser check run `node regression/mafia.mjs` against a local test server.

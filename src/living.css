@@ -48,20 +48,6 @@
   padding: 6px;
 }
 .tools30 svg { width: 18px; flex-shrink: 0; }
-.promptPicker {
-  max-height: min(380px, 48dvh);
-  overflow-y: auto;
-}
-.promptPicker select {
-  width: 100%;
-  min-height: 44px;
-  border-radius: 12px;
-  padding: 8px;
-  color: var(--ink);
-  background: var(--paper);
-  border: 1px solid var(--line);
-}
-.promptPicker button { text-align: left; justify-content: flex-start; }
 .box30 {
   margin-top: 12px;
   display: grid;

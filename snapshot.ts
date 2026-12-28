@@ -37,7 +37,7 @@ export function loadSnapshot(file: string) {
     for (const space of state.spaces) {
       Object.assign(space, {
         visibility: "private",
-        theme: "sohbet",
+        theme: "oyun",
         capacity: space.duo ? 2 : 6,
         lastActive: 0,
         bans: [],
@@ -47,6 +47,29 @@ export function loadSnapshot(file: string) {
     state.tableReports = [];
     state.version = 5;
   }
+  // Retain saved history on disk, but never restore conversation cards.
+  const oldLabels: Record<string, string> = {
+    sohbet: "Sohbet", "film-dizi": "Film ve dizi", muzik: "Müzik",
+    kitap: "Kitap", teknoloji: "Teknoloji", seyahat: "Seyahat",
+    "gece-sohbeti": "Gece sohbeti", "yeni-tanisanlar": "Yeni tanışanlar",
+    "mafya-gecesi": "Mafya gecesi",
+  };
+  state.spaces = state.spaces.filter((space: {
+    theme: string; name: string; system?: boolean; members: string[]; prompt?: unknown;
+    temporary?: boolean; savedBy?: string[]; bans?: string[];
+  }) => {
+    delete space.prompt;
+    if (space.theme === "oyun") return true;
+    if (space.system) {
+      if (!space.members.length && !space.savedBy?.length && !space.bans?.length)
+        return false;
+      space.temporary = true;
+    }
+    if (space.system || space.name === oldLabels[space.theme] + " Masası")
+      space.name = "Oyun Masası";
+    space.theme = "oyun";
+    return true;
+  });
   if (state.version === 5) {
     for (const report of state.tableReports) report.id = randomUUID();
     for (const guest of state.users) {

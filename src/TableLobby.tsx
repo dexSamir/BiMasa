@@ -2,49 +2,18 @@ import { useRef, useState, type ReactNode } from "react";
 import {
   ArrowRight,
   Bookmark,
-  BookOpen,
-  Clapperboard,
-  Compass,
-  Cpu,
   Gamepad2,
-  MessageCircle,
-  Moon,
-  Music,
   Plus,
-  Users,
-  VenetianMask,
   X,
 } from "lucide-react";
 import { Avatar } from "./art";
 import { socket } from "./connection";
 import {
   capacities,
-  themeKeys,
-  themes,
   type Preview,
   type PublicSummary,
 } from "./tableThemes";
 import "./tableLobby.css";
-
-const marks = {
-  sohbet: MessageCircle,
-  "film-dizi": Clapperboard,
-  muzik: Music,
-  oyun: Gamepad2,
-  kitap: BookOpen,
-  teknoloji: Cpu,
-  seyahat: Compass,
-  "gece-sohbeti": Moon,
-  "yeni-tanisanlar": Users,
-  "mafya-gecesi": VenetianMask,
-};
-function themeOptions() {
-  return themeKeys.map((key) => (
-    <option key={key} value={key}>
-      {themes[key]}
-    </option>
-  ));
-}
 
 function TableRow({
   table,
@@ -55,7 +24,6 @@ function TableRow({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [preview, setPreview] = useState<Preview | null>();
-  const Icon = marks[table.theme];
   const full = table.members >= table.capacity;
   async function look() {
     setPreview(undefined);
@@ -76,16 +44,15 @@ function TableRow({
   return (
     <article
       className="tableRow"
-      data-theme-key={table.theme}
       aria-label={table.name}
     >
       <div className="tableDetails">
         <span className="tableMark">
-          <Icon size={21} />
+          <Gamepad2 size={21} />
         </span>
         <div>
           <small>
-            {themes[table.theme]} · {table.members}/{table.capacity} koltuk
+            {table.members}/{table.capacity} koltuk
           </small>
           <h3>{table.name}</h3>
           <span className="tableActivity" data-present={table.present > 0}>
@@ -178,25 +145,15 @@ export function TableDirectory({
   tables: PublicSummary[];
   current?: string;
 }) {
-  const [theme, filter] = useState("");
   const [free, toggle] = useState(false);
   const results = tables.filter(
     (t) =>
       t.id !== current &&
-      (!theme || t.theme === theme) &&
       (!free || t.members < t.capacity),
   );
   return (
     <>
       <div className="tableFilters">
-        <select
-          value={theme}
-          aria-label="Masa teması"
-          onChange={(e) => filter(e.target.value)}
-        >
-          <option value="">Tüm temalar</option>
-          {themeOptions()}
-        </select>
         <label>
           <input
             type="checkbox"
@@ -301,7 +258,7 @@ export function TableLobby({
               e.preventDefault();
               const fields = new FormData(e.currentTarget);
               const settings = {
-                theme: fields.get("theme"),
+                theme: "oyun",
                 capacity: Number(fields.get("capacity")),
               };
               if (form === "private") {
@@ -322,15 +279,10 @@ export function TableLobby({
             }}
           >
             <label>
-              Tema<select name="theme">{themeOptions()}</select>
-            </label>
-            <label>
               Masa adı · isteğe bağlı
               <input
                 name="title"
-                placeholder={
-                  form === "private" ? "Cuma sohbeti" : "Örn. Film kulübü"
-                }
+                placeholder="Örn. Cuma oyunları"
                 maxLength={40}
               />
             </label>

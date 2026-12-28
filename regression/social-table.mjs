@@ -26,9 +26,9 @@ try {
     await once(unconfirmed, "ageRequired");
     unconfirmed.emit("declareAdult", "true");
     unconfirmed.emit("declareAdult", false);
-    unconfirmed.emit("living", "enter", "seed-sohbet");
+    unconfirmed.emit("living", "enter", "seed-oyun");
     unconfirmed.emit("action", "start", 0, "quick");
-    await assert.rejects(unconfirmed.timeout(400).emitWithAck("living", "peek", "seed-sohbet"), /timed out/);
+    await assert.rejects(unconfirmed.timeout(400).emitWithAck("living", "peek", "seed-oyun"), /timed out/);
     await assert.rejects(unconfirmed.timeout(400).emitWithAck("message23", {text:"test"}), /timed out/);
     assert.equal(exposed, false);
   } finally {
@@ -78,21 +78,20 @@ try {
   assert(await a.evaluate(() => !v.friends.length && !v.spaces.length));
   for (const p of pages) {
     await click(p, "Masalar");
-    await p.getByLabel("Masa teması").selectOption("sohbet");
+    assert.equal(await p.getByLabel("Masa teması").count(), 0);
     await p.getByLabel("Boş yer var").check();
-    await row(p, "Sohbet Masası").waitFor();
+    await row(p, "Oyun Masası").waitFor();
     assert(
       await p.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     );
-    await p.getByLabel("Masa teması").selectOption("");
     await p.screenshot({
       path:
         "test-results/screenshots/public-" + p.viewportSize().width + ".png",
       fullPage: true,
     });
-    await sit(p, "Sohbet Masası");
+    await sit(p, "Oyun Masası");
     await p.waitForFunction(() => v.live?.visibility === "public");
     const rules = p.getByRole("dialog", {name:"Açık masa kuralları"});
     await rules.waitFor();
@@ -114,17 +113,13 @@ try {
   await a.getByRole("log").getByText("Bir komedi olsun.").waitFor();
   await click(a, "Masalarıma ekle");
   await click(a, "Masalara bak");
-  await row(a, "Kitap Masası")
-    .getByRole("button", { name: "Bak", exact: true })
-    .click();
-  await a.getByText("Şu an masada kimse yok.").waitFor();
+  assert.equal(await a.getByText("Kitap Masası").count(), 0);
   assert.equal(await a.evaluate(() => v.live.id), tableId);
-  await click(a, "Önizlemeyi kapat");
   await click(a, "Masaya geri dön");
   await click(b, "Çık");
   await a.waitForFunction(() => v.live.members.length === 1);
   await b.waitForFunction(() => !v.live);
-  await row(b, "Sohbet Masası")
+  await row(b, "Oyun Masası")
     .getByRole("button", { name: "Bak", exact: true })
     .click();
   await b
@@ -162,7 +157,7 @@ try {
     "Public lobby, two strangers, table chat, peek, saved seat-free bookmark and reconnect passed",
   );
   await click(a, "Masa aç");
-  await a.getByPlaceholder("Örn. Film kulübü").fill("Kısa filmler");
+  await a.getByPlaceholder("Örn. Cuma oyunları").fill("Kısa filmler");
   await a.getByLabel("Koltuk sayısı").selectOption("4");
   await click(a, "Masayı oluştur");
   await a.waitForFunction(() => v.live?.capacity === 4);
