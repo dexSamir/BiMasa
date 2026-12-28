@@ -471,16 +471,28 @@
   padding: 6px;
   gap: 5px;
 }
+.passportFlags {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+  width: min(100%, 420px);
+  flex: 0 0 min(100%, 420px);
+}
+.passportFlags img {
+  width: 100%;
+  max-width: 36px;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: 3px;
+  justify-self: center;
+}
+.passportFlags img[data-visited="false"] { opacity: .3; }
 .atlasPassport {
+  flex-wrap: wrap;
   justify-content: center;
   font-size: 13px;
   font-weight: 700;
-}
-.atlasPassport span {
-  border-radius: 50%;
-  background: var(--line);
-  height: 13px;
-  width: 13px;
 }
 .atlasSheet {
   background: #1d243b;
@@ -704,10 +716,6 @@
     gap: 5px;
     font-size: 12px;
   }
-  .atlasPassport span {
-    width: 10px;
-    height: 10px;
-  }
 }
 
 .atlasStop:focus-visible {
@@ -838,10 +846,6 @@
   .g4.live .atlasPassport {
     gap: 5px;
   }
-  .g4.live .atlasPassport span {
-    width: 9px;
-    height: 9px;
-  }
 }
 .atlas .atlasZoom {
   display: none;
@@ -902,15 +906,6 @@
 }
 .atlasBalance em[data-income="true"] {
   color: #19ff87;
-}
-.atlasPassport .passportInfo {
-  min-height: 32px;
-  min-width: auto;
-  padding: 0 3px;
-  margin: 0;
-  background: none;
-  font-size: inherit;
-  color: inherit;
 }
 @container (max-width:540px) {
   .atlasPlayers .atlasBalance {

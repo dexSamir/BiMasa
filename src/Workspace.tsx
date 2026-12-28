@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   Bookmark,
   Gamepad2,
-  Puzzle,
   Users,
 } from "lucide-react";
 import { BrowseTables } from "./TableLobby";
@@ -41,7 +40,6 @@ export default function Living({
   const s = v.live!,
     q = s.proposal,
     vote = s.continuation,
-    puzzle = s.puzzle,
     isPublic = s.visibility === "public",
     owner = s.owner === v.me.id;
   const [panel, set] = useState(""),
@@ -119,18 +117,6 @@ export default function Living({
             <p className="result30">Geçici masa kapanıyor · <Timer end={vote.expires} /></p>
           )}
           <div className="tools30">
-            {!v.quiet && (
-                <button
-                  aria-pressed={!!puzzle}
-                  onClick={() => {
-                    set("");
-                    if (puzzle) run("closePuzzle", puzzle.id);
-                    else run("puzzle");
-                  }}
-                >
-                  <Puzzle /> Birlikte tapmaca
-                </button>
-            )}
             {!q && !s.playing && (
               <button className="primary" onClick={() => toggle("pick")}>
                 <Gamepad2 />
@@ -138,7 +124,7 @@ export default function Living({
               </button>
             )}
             <button
-              aria-label="Oyun sonuçları"
+              aria-label="Sonuçlar"
               onClick={() => toggle("results")}
             >
               <Bookmark />
@@ -387,48 +373,6 @@ export default function Living({
           )}
           {s.playing && (
             <Spectator key={s.playing.match} game={s.playing} title={s.status} />
-          )}
-          {puzzle && (
-            <section className="box30" aria-label="Birlikte tapmaca">
-              <b>Üç İz</b>
-              <small>
-                İpuçlarını birlikte açın. Yanlış seçim bir ipucu daha gösterir.
-              </small>
-              {puzzle.clues.map((text, n) => (
-                <p key={text}>
-                  {n + 1} · {text}
-                </p>
-              ))}
-              {puzzle.solved ? (
-                <strong role="status">Buldunuz! {puzzle.solved}</strong>
-              ) : (
-                <>
-                  {puzzle.options.map((text, n) => (
-                    <button
-                      key={text}
-                      disabled={puzzle.misses.includes(n)}
-                      onClick={() => run("guess", puzzle.id, n)}
-                    >
-                      {text}
-                    </button>
-                  ))}
-                  {puzzle.clues.length < 3 && (
-                    <button
-                      className="primary"
-                      onClick={() =>
-                        run("hint", puzzle.id, puzzle.clues.length)
-                      }
-                    >
-                      İpucu aç
-                    </button>
-                  )}
-                </>
-              )}
-
-              <button onClick={() => run("closePuzzle", puzzle.id)}>
-                Tapmacayı kapat
-              </button>
-            </section>
           )}
           {s.duo && s.pending.length > 0 && (
             <p className="result30">

@@ -32,13 +32,6 @@ export type Space = {
   messages: Room["messages"];
   memory: string[];
   results: string[];
-  puzzle?: {
-    id: string;
-    number: number;
-    shown: number;
-    misses: number[];
-    solved: boolean;
-  };
   proposal?: {
     id: string;
     by: string;
@@ -195,7 +188,6 @@ export function depart(s: Space, id: string, now: number) {
   s.lastActive = now;
   if (!s.system && s.owner === id) s.owner = s.members[0] ?? "";
   if (!s.members.length) {
-    s.puzzle = undefined;
     s.proposal = undefined;
   }
 }

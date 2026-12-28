@@ -394,8 +394,10 @@ export function RenkBoard({
     }
     submitPlay(card);
   }
+  // A fast touch can end before the library renders the last collision.
+  const releasedOnPile = useRef(false);
   function onDragEnd({ active, over }: DragEndEvent) {
-    if (over?.id !== "discard") return;
+    if (over?.id !== "discard" && !releasedOnPile.current) return;
     const card = board.hand.find((item) => item.id === active.id);
     if (card) playCard(card, true);
   }
@@ -418,7 +420,16 @@ export function RenkBoard({
         },
       }}
     >
-      <div className="gameplay-board-grid">
+      <div
+        className="gameplay-board-grid"
+        onPointerDownCapture={() => { releasedOnPile.current = false; }}
+        onPointerUpCapture={(event) => {
+          if (event.pointerType !== "touch" || !event.isPrimary) return;
+          const pile = surface.current?.querySelector(".target-pile")?.getBoundingClientRect();
+          releasedOnPile.current = !!pile && event.clientX >= pile.left &&
+            event.clientX <= pile.right && event.clientY >= pile.top && event.clientY <= pile.bottom;
+        }}
+      >
         <div
           ref={surface}
           className="felt table-surface tabletop-felt renk-table"

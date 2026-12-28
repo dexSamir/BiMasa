@@ -63,7 +63,7 @@ export function cues(prev: View | undefined, next: View): string[] {
     ];
   if (r.game === 4) {
     if (a.atlas && b.atlas) out.push(...atlasCues(a.atlas, b.atlas, i));
-    if (b.turn === i && a.turn !== i) out.push("ready");
+    if (b.turn === i && a.turn !== i && !out.includes("atlas-cash")) out.push("ready");
     return out;
   }
   if (r.game < 2 && a.revision !== b.revision) {

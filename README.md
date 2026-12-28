@@ -43,11 +43,7 @@ Run node social.qa.mjs after building for the five-session social cycle on 4292 
 ### 3.1 social entry
 Choose **Arkadaş masası kur** for a group or **Davet et** beside a mutual friend for a two-person conversation. Both participants must opt into any match. Duo tables offer UNO Düello. Select a group table for the full activity list. Unsent table drafts stay in the current page when switching between a game and chat.
 
-### Birlikte tapmaca
-
-**Birlikte tapmaca** runs **Üç İz**.
-
-Startup atomically upgrades unexpired v3, v4 and v5 snapshots to v6. Back up the old file before upgrading. Active puzzles stay in memory. See [table model notes](docs/TABLE-MODEL-NOTES.md) for commands and persistence.
+Startup atomically upgrades unexpired v3, v4 and v5 snapshots to v6. Back up the old file before upgrading. See [table model notes](docs/TABLE-MODEL-NOTES.md) for commands and persistence.
 
 ### Mafya
 Open your private role card, then confirm. At night the mafia chooses a target, the doctor protects a player and the detective privately investigates one player. Citizens sleep. Discuss during the day and select a seat to vote. A tied vote eliminates nobody. The town wins when all mafia members are out. The mafia wins at parity. Three full rounds without an elimination end in a draw. For a browser check run `node regression/mafia.mjs` against a local test server.

@@ -118,11 +118,11 @@ test('incoming tiles make a gap in either row without moving a tile across rows'
 
 test('mobile rack keeps all tiles and uses its own row boundaries', () => {
   const ids = Array.from({ length: 15 }, (_, i) => String(i))
-  const mobile = resizeRack([...ids, ...Array(17).fill(null)], 14)
-  expect(mobile).toHaveLength(28)
+  const mobile = resizeRack([...ids, ...Array(17).fill(null)], 13)
+  expect(mobile).toHaveLength(26)
   expect(mobile.filter(Boolean)).toEqual(ids)
-  expect(moveRackTile(mobile, '14', 13, 'before')).toBe(mobile)
-  expect(openRackSlot(mobile, 13, 'before')).toBeUndefined()
+  expect(moveRackTile(mobile, '14', 12, 'before')).toBe(mobile)
+  expect(openRackSlot(mobile, 12, 'before')).toBeUndefined()
   expect(resizeRack(mobile, 16).filter(Boolean)).toEqual(ids)
 })
 

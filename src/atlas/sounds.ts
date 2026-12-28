@@ -61,7 +61,11 @@ export function atlasCues(before: AtlasView, after: AtlasView, seat: number) {
     if (before.actor !== after.actor || before.phase !== after.phase)
       sounds.push(after.phase === "roll" ? "turn" : "pass");
   }
-  return sounds.map((name) => "atlas-" + name);
+  // A transaction has one audible receipt, even when it also completes a country.
+  const audible = sounds.includes("cash")
+    ? sounds.filter(name => name === "roll" || name === "cash" || name === "offer")
+    : sounds;
+  return audible.map((name) => "atlas-" + name);
 }
 
 // Attack spacing, sustain, oscillator and pitch ratio give each event a distinct texture.

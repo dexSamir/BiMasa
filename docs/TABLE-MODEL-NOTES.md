@@ -43,10 +43,6 @@ One permanent game table starts empty. Anyone outside a table or game can use `c
 
 Tabs sharing a guest key share server state. On the last socket disconnect the server immediately withdraws readiness or cancels the guest's own proposal, marks the guest offline and schedules cleanup after 60 seconds. A return with the same key within that window can restore the existing Space and seat. Timers continue. After cleanup, private membership survives but the guest needs to re-enter. A player timing out can end the whole activity.
 
-## Birlikte tapmaca
-
-- **Birlikte tapmaca** starts **Üç İz** via `puzzle` with a separate per-guest cooldown of more than 2,000 ms. A second start cannot replace a live puzzle. `Space.puzzle` has its own instance ID. `hint` advances to at most three clues, `guess` records distinct misses or solves, and `closePuzzle` ends it. Clients receive the solution only after success.
-
 ## Quick matches
 
 At final readiness, `quickTable.ts` attaches the existing Room to a temporary, unlisted Space with the same ID and chat. Only human seats become members. A reconnect within the usual 60 seconds restores that Space. Leaving the activity returns to chat. **Çık** leaves the table.
@@ -92,7 +88,7 @@ The `message23` handler selects the Space before the Room. Chat history is cappe
 
 `server.ts` reads `.family31.json` locally, `.family-render.json` in production and the optional `BM_TEST_FILE` in QA. Production accepts a mounted file via `BIMASA_SNAPSHOT_PATH`. The current format is version 6. The v5 migration assigns IDs to reports and preserves existing public metadata and bans. The v4 to v5 step marks existing spaces private, preserves duo capacity and initializes reports, bans and bookmarks. At startup `snapshot.ts` upgrades unexpired v3 snapshots atomically using the frozen six original titles, preserving order, session keys, users, friendships, table membership and expiry. Unknown versions or invalid legacy indices fail before writing. An expired snapshot is skipped at startup. Each save sets a seven-day expiry and writes a temporary file before renaming it.
 
-Guests, session key digests, social relationships, blocks, up to 50 history entries per guest, table membership, pending invitations, meeting times, saved question texts and results survive a valid reload. Presence, live rooms, matches, puzzles, proposals, chat, private mail and drawings do not. `migration.check.ts` verifies conversion, repeat loads, invalid input, expiry and removal of table topics. `social.qa.mjs` restarts the server with a temporary v3 fixture and checks that saved questions remain private. Seeded parity checks live in `regression/parity.test.ts`.
+Guests, session key digests, social relationships, blocks, up to 50 history entries per guest, table membership, pending invitations, meeting times, saved question texts and results survive a valid reload. Presence, live rooms, matches, proposals, chat, private mail and drawings do not. `migration.check.ts` verifies conversion, repeat loads, invalid input, expiry and removal of table topics. `social.qa.mjs` restarts the server with a temporary v3 fixture and checks that saved questions remain private. Seeded parity checks live in `regression/parity.test.ts`.
 
 ## Phase 0 verification record
 

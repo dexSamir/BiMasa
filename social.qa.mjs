@@ -258,27 +258,8 @@ try {
     }
   }
   assert.equal(await a.getByText("Sual kartı").count(), 0);
-  await click(c, "Birlikte tapmaca");
-  await wait(a, () => !!v.live.puzzle);
-  await click(a, "İpucu aç");
-  await wait(b, () => v.live.puzzle?.clues.length === 2);
-  await snap(a, "uc-iz");
-  await snap(b, "uc-iz");
-  const puzzle = await b.evaluate(() => v.live.puzzle);
-  assert(!("answer" in puzzle));
-  for (const [n, option] of puzzle.options.entries()) {
-    await click(b, option);
-    await a.waitForFunction(
-      (n) =>
-        v.live.puzzle.solved || v.live.puzzle.misses.includes(n),
-      n,
-    );
-    if (await a.evaluate(() => v.live.puzzle.solved)) break;
-  }
-  await a.getByText(/Buldunuz/).waitFor();
-  await snap(a, "uc-iz-result");
-  await click(a, "Tapmacayı kapat");
-  await wait(a, () => !v.live.puzzle);
+  assert.equal(await c.getByText("Birlikte tapmaca").count(), 0);
+  assert(await a.evaluate(() => !("puzzle" in v.live)));
 
   for (const p of [a, b])
     console.log(
@@ -459,7 +440,7 @@ try {
   await testGuest(e, await e.reload());
   await wait(e, () => window.v && !v.live);
   await emit(a, "living", "createPublic", {
-    title: "Yazılım", theme: "teknoloji", capacity: 4,
+    title: "Oyun gecesi", theme: "oyun", capacity: 4,
   });
   await wait(a, () => v.live?.visibility === "public");
   await click(a, "Kuralları okudum");
@@ -494,8 +475,8 @@ try {
   assert(!await c.evaluate(() => v.live));
   const restored = JSON.parse(readFileSync(file, "utf8"));
   const publicTable = restored.spaces.find(s => s.id === table);
-  assert.equal(publicTable.name, "Yazılım");
-  assert.equal(publicTable.theme, "teknoloji");
+  assert.equal(publicTable.name, "Oyun gecesi");
+  assert.equal(publicTable.theme, "oyun");
   assert.equal(publicTable.capacity, 4);
   assert.deepEqual(publicTable.bans, [banned]);
   assert.deepEqual(restored.tableReports.at(-1), report);

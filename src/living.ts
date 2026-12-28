@@ -24,13 +24,6 @@ export type Living = Summary & {
   messages: Message[];
   authors?: Record<string,{name:string;avatar:number}>;
   results: string[];
-  puzzle?: {
-    id: string;
-    clues: string[];
-    options: string[];
-    misses: number[];
-    solved?: string;
-  };
   proposal?: {
     id: string;
     by: string;

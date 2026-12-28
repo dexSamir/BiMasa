@@ -50,6 +50,15 @@ try {
   await start(a, 1, 0);
   const room = b.locator(".waitingGames article").filter({ hasText: "Okey" });
   await room.getByText(/1\/4/).waitFor();
+  assert(
+    await b.evaluate(
+      () =>
+        document.querySelector(".seed").getBoundingClientRect().top -
+          document.querySelector(".waitingGames").getBoundingClientRect()
+            .bottom >=
+        18,
+    ),
+  );
   await click(b, "Masalar");
   await b.locator(".tableLobby").waitFor();
   await room.locator("button").click();
@@ -61,7 +70,7 @@ try {
   const p = await guest();
   await start(p, 1, 1);
   await p.locator(".rack").waitFor();
-  assert.equal(await p.locator("[data-slot]").count(), 28);
+  assert.equal(await p.locator("[data-slot]").count(), 26);
   const tile = p.locator(".rack [data-tile]").first(),
     gap = p.locator(".gapSlot").last();
   const id = await tile.getAttribute("data-tile"),
@@ -102,6 +111,11 @@ try {
       await u.close();
       continue;
     }
+    await card.evaluate(async (el) => {
+      await Promise.allSettled(
+        el.getAnimations().map((animation) => animation.finished),
+      );
+    });
     const key = await card.getAttribute("data-piece-id");
     await swipe(u, card, u.locator(".target-pile"));
     await u.waitForFunction(

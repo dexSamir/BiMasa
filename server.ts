@@ -125,50 +125,11 @@ type Player = {
   space?: Space;
   proposed?: number;
   tableTimes?: Map<string, number>;
-  puzzleStarted?: number;
 };
 const users = new Map<string, Player>(),
   sessions = new Map<string, string>(),
   rooms = new Set<Room>(),
   invites = new Map<Room, Set<string>>();
-const puzzles = [
-  {
-    clues: [
-      "Hareket edince iz bırakmam.",
-      "Güneşle boyum değişir.",
-      "Işığı kesince ortaya çıkarım.",
-    ],
-    options: ["Rüzgâr", "Gölge", "Yankı"],
-    answer: 1,
-  },
-  {
-    clues: [
-      "Bir yolculuktan doğarım.",
-      "Duyduğumu sana geri veririm.",
-      "Dağlarda sesim daha belirgindir.",
-    ],
-    options: ["Yankı", "Pusula", "Dalga"],
-    answer: 0,
-  },
-  {
-    clues: [
-      "Gece de çalışırım.",
-      "Dönsem bile yönümü bulurum.",
-      "İğnem kuzeyi gösterir.",
-    ],
-    options: ["Saat", "Teleskop", "Pusula"],
-    answer: 2,
-  },
-  {
-    clues: [
-      "Birden çok rengim var.",
-      "Beni görebilmek için arkana güneşi al.",
-      "Yağmurun ardından gökyüzünde bir yay çizerim.",
-    ],
-    options: ["Gökkuşağı", "Uçurtma", "Kutup ışığı"],
-    answer: 0,
-  },
-];
 const spaces = new Map<string, Space>();
 const acceptedProposal = new WeakMap<Room, string>();
 const tableReports: TableReport[] = [];
@@ -230,7 +191,7 @@ function save() {
       last: 0,
     })),
     spaces: [...spaces.values()].filter(s => !s.quick).map(
-      ({ lastGame, activity, proposal, puzzle, messages, ...s }) => ({
+      ({ lastGame, activity, proposal, messages, ...s }) => ({
         ...s,
         messages: [],
       }),
@@ -278,8 +239,6 @@ function projection(s: Space, p: Player): Living {
   const publicChat = s.visibility === "public";
   const messages = p.data.quiet ? [] : publicChat
     ? s.messages.filter(m => allowed(i, m.from)) : s.messages;
-  const puzzle = s.puzzle,
-    entry = puzzle && puzzles[puzzle.number];
   return {
     ...describe(s, i),
     continuation: s.quick && { expires: s.quick.expires, mine: s.quick.decisions[i] },
@@ -293,13 +252,6 @@ function projection(s: Space, p: Player): Living {
         const {name,avatar} = user(id).info;
         return [id,{name,avatar}];
       })) : undefined,
-    puzzle: puzzle && entry && !p.data.quiet ? {
-      id: puzzle.id,
-      clues: entry.clues.slice(0, puzzle.shown),
-      options: entry.options,
-      misses: puzzle.misses,
-      solved: puzzle.solved ? entry.options[entry.answer] : undefined,
-    } : undefined,
     proposal: q && { ...q, ready: q.ready.length, mine: q.ready.includes(i) },
     playing: a && {
       names: a.players.map(playerName),
@@ -560,38 +512,15 @@ function social(p: Player, cmd: string, x: any, y: any, z: any) {
           scheduleTick(a, m);
         }
       } else return false;
-    } else if (!p.data.quiet && cmd === "puzzle" && !s.puzzle) {
-      if (now - (p.puzzleStarted ?? 0) <= 2000) return false;
-      p.puzzleStarted = now;
-      s.puzzle = {
-        id: randomUUID(),
-        number: Math.floor(Math.random() * puzzles.length),
-        shown: 1,
-        misses: [],
-        solved: false,
-      };
-    } else if (!p.data.quiet && s.puzzle && s.puzzle.id === y) {
-      const puzzle = s.puzzle;
-      if (cmd === "closePuzzle") s.puzzle = undefined;
-      else if (!puzzle.solved && cmd === "hint" && z === puzzle.shown && z < 3)
-        puzzle.shown++;
-      else if (!puzzle.solved && cmd === "guess" && valid(z, 3) &&
-               !puzzle.misses.includes(z)) {
-        if (puzzles[puzzle.number].answer === z) puzzle.solved = true;
-        else {
-          puzzle.misses.push(z);
-          puzzle.shown = Math.min(3, puzzle.shown + 1);
-        }
-      } else return false;
     } else return false;
   }
   if (s?.visibility === "public") s.lastActive = now;
-  if (s && ["guess", "hint", "pass"].includes(cmd)) {
+  if (s && cmd === "pass") {
     if (s.visibility === "public") broadcast();
     else refresh(s);
     return true;
   }
-  if (!["puzzle", "closePuzzle", "suggest", "cancel", "yes"].includes(cmd)) save();
+  if (!["suggest", "cancel", "yes"].includes(cmd)) save();
   broadcast();
   return true;
 }

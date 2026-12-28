@@ -2,7 +2,7 @@ import { testGuest } from "./guest.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch();
-const url = "http://127.0.0.1:4292/";
+const url = `http://127.0.0.1:${process.env.BM_TEST_PORT ?? 4292}/`;
 const errors = [];
 async function page(width = 1280) {
   const p = await browser.newPage({ viewport: { width, height: 920 } });
@@ -39,6 +39,8 @@ try {
   await click(p, "Hazırım");
   await p.locator(".atlasMap").waitFor();
   assert.equal(await p.locator(".atlasStop").count(), 40);
+  assert.equal(await p.locator(".atlasPassport img").count(), 8);
+  assert.equal(await p.getByRole("button", {name:/Mülkler/}).count(), 0);
   await p.waitForFunction(
     () =>
       [...document.querySelectorAll(".atlasFlag")].filter(
@@ -182,6 +184,11 @@ try {
   );
   assert.equal(await guest.locator('.atlasStop[aria-label="Bakü"]').count(), 1);
   assert.equal(await guest.locator(".atlasStop").count(), 56);
+  await guest.waitForFunction(() => {
+    const flags = [...document.querySelectorAll(".atlasPassport img")];
+    return flags.length === 12 && flags.every(img => img.naturalWidth &&
+      img.offsetTop === flags[0].offsetTop && Number(getComputedStyle(img).opacity) < 1);
+  });
   assert.equal(await guest.locator(".atlasStop .atlasFlag").count(), 40);
   await host.screenshot({
     path: "test-results/atlas-world.png",

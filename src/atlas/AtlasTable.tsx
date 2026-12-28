@@ -16,7 +16,6 @@ import {
   MoveHorizontal,
   SendHorizontal,
   BookOpen,
-  BriefcaseBusiness,
   X,
   Plane,
   TreePalm,
@@ -46,7 +45,6 @@ import {
   money,
   groupsFor,
   colors,
-  bands,
   rentTable,
   companyRates,
   loan,
@@ -648,6 +646,17 @@ export default function AtlasTable({ r, i, names, avatars, profiles }: Props) {
   };
   const canManage = mine && ["roll", "buy", "manage", "debt"].includes(phase),
     canTrade = canOffer(live, i);
+  const flags = (
+    <div className="passportFlags" role="group" aria-label="Pasaport">
+      {groups.map((country, index) => {
+        const visited = p.stamps.includes(index);
+        const flag = route.find(stop => stop.kind === "land" && stop.group === index)!;
+        const label = country + (visited ? " · Ziyaret edildi" : " · Henüz ziyaret edilmedi");
+        return <img key={country} src={"/atlas/" + flag.image} alt={label}
+          title={label} data-visited={visited} />;
+      })}
+    </div>
+  );
   const properties = grouped(
     v,
     v.lots.flatMap((l, k) => (l.owner === i ? [k] : [])),
@@ -982,9 +991,6 @@ export default function AtlasTable({ r, i, names, avatars, profiles }: Props) {
         ))}
       </section>
       <div className="atlasTools">
-        <button onClick={() => open("assets")}>
-          <BriefcaseBusiness /> Mülkler · {properties.length}
-        </button>
         <button onClick={() => open("history")}>
           <BookOpen /> Günlük
         </button>
@@ -1013,20 +1019,10 @@ export default function AtlasTable({ r, i, names, avatars, profiles }: Props) {
             Çekil
           </button>
         )}
-        <button
-          className="passportInfo"
-          title="Ziyaret ettiğin farklı ülkeler"
-          onClick={() => open("assets")}
-        >
+        <b title="Ziyaret ettiğin farklı ülkeler">
           Pasaport {p.stamps.length}/{groups.length}
-        </button>
-        {groups.map((g, j) => (
-          <span
-            key={g}
-            title={g}
-            style={{ background: p.stamps.includes(j) ? bands[j] : undefined }}
-          />
-        ))}
+        </b>
+        {flags}
       </div>
       {panel !== null && (tradePanel === undefined || pending) && (
         <Sheet
@@ -1075,10 +1071,7 @@ export default function AtlasTable({ r, i, names, avatars, profiles }: Props) {
                     </button>
                   ))
                 : "Henüz mülkün yok."}
-              <div>
-                Pasaport ·{" "}
-                {p.stamps.map((j) => groups[j]).join(", ") || "Henüz damga yok"}
-              </div>
+              {flags}
               <small>
                 Bir ülkenin şehrine ilk kez geldiğinde damga alırsın. Satın alma
                 gerekmez. Tüm ülkeleri gezince $360 kazanırsın ve damgalar

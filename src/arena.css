@@ -2099,5 +2099,5 @@
   transition: none;
 }
 @media (max-width: 620px) {
-  .game.g1 .slots:not(.large) .tile { font-size: clamp(12px, 3.93cqw, 32px); }
+  .game.g1 .slots:not(.large) .tile { font-size: clamp(12px, 4.23cqw, 32px); }
 }

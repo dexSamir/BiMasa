@@ -48,16 +48,16 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
     () => b.hand.map((n) => publicTile(physical(n), j)),
     [handKey, j],
   );
-  const [columns, setColumns] = useState(compactRack.matches ? 14 : 16);
+  const [columns, setColumns] = useState(compactRack.matches ? 13 : 16);
   useLayoutEffect(() => {
-    const resize = () => setColumns(compactRack.matches ? 14 : 16);
+    const resize = () => setColumns(compactRack.matches ? 13 : 16);
     compactRack.addEventListener("change", resize);
     return () => compactRack.removeEventListener("change", resize);
   }, []);
   const [order, reorder] = useState<Rack>(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem(storage) || "null");
-      if (Array.isArray(saved) && [28, 32].includes(saved.length))
+      if (Array.isArray(saved) && [26, 28, 32].includes(saved.length))
         return reconcileRack(saved, hand, undefined, saved.length / 2);
     } catch {}
     return initialRack(hand, j, true);

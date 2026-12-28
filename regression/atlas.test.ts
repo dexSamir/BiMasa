@@ -1,4 +1,5 @@
 import { test, expect } from "vitest";
+import { atlasCues } from "../src/atlas/sounds";
 import { Match } from "../engine";
 import { Atlas } from "../src/atlas/game";
 import { rent, flights, loan, release, worth } from "../src/atlas/map";
@@ -78,7 +79,9 @@ test("region builds evenly up to hotels and only bare lots can be mortgaged", ()
   ks.forEach((k) => (v.lots[k].owner = 0));
   for (let n = 0; n < 5; n++) {
     for (const k of ks) {
+      const before = a.view(0);
       expect(a.act(0, { type: "build", k })).toBe(true);
+      expect(atlasCues(before, a.view(0), 0)).toEqual(["atlas-cash"]);
       if (k === 1) expect(a.act(0, { type: "build", k })).toBe(false);
     }
   }
@@ -332,7 +335,6 @@ test("surprise resolves the destination and its normal landing rules", () => {
   }
 });
 test("Atlas audio follows accepted events, including two-city sets and incoming offers", async () => {
-  const { atlasCues } = await import("../src/atlas/sounds");
   const a = new Atlas(defaults(4), () => 0);
   a.v.lots[1].owner = 0;
   a.v.players[0].at = 1;
@@ -341,17 +343,10 @@ test("Atlas audio follows accepted events, including two-city sets and incoming 
   expect(atlasCues(before, a.view(0), 0)).toEqual(["atlas-roll"]);
   before = a.view(0);
   a.act(0, { type: "buy" });
-  expect(atlasCues(before, a.view(0), 0)).toEqual([
-    "atlas-purchase",
-    "atlas-cash",
-    "atlas-country",
-  ]);
+  expect(atlasCues(before, a.view(0), 0)).toEqual(["atlas-cash"]);
   before = a.view(0);
   a.act(0, { type: "mortgage", k: 3 });
-  expect(atlasCues(before, a.view(0), 0)).toEqual([
-    "atlas-mortgage",
-    "atlas-cash",
-  ]);
+  expect(atlasCues(before, a.view(0), 0)).toEqual(["atlas-cash"]);
   before = a.view(0);
   a.act(0, {
     type: "offer",
@@ -362,7 +357,6 @@ test("Atlas audio follows accepted events, including two-city sets and incoming 
   expect(atlasCues(a.view(1), a.view(1), 1)).toEqual([]);
 });
 test("taxes, treasure, travel and jail use the classic positions", async () => {
-  const { atlasCues } = await import("../src/atlas/sounds");
   for (const [from, cash, cue] of [
     [0, 1550, "gift"],
     [2, 1350, "fine"],
@@ -376,7 +370,7 @@ test("taxes, treasure, travel and jail use the classic positions", async () => {
     const before = a.view(0);
     a.act(0, { type: "roll" });
     expect(a.v.players[0].cash).toBe(cash);
-    expect(atlasCues(before, a.view(0), 0)).toContain("atlas-" + cue);
+    expect(atlasCues(before, a.view(0), 0)).toContain(cash === 1500 ? "atlas-" + cue : "atlas-cash");
   }
 });
 test("off-turn offers are public and leave purchase active", () => {
@@ -488,7 +482,6 @@ test("declined trades keep their offer-time balances and lots for history", () =
   expect(a.v.lots[1].owner).toBe(1);
 });
 test("cash cue plays for surprise gifts, charges and rent, but not duplicate snapshots", async () => {
-  const { atlasCues } = await import("../src/atlas/sounds");
   for (const card of [3, 4]) {
     const rolls = [2, 4, card];
     const a = new Atlas(defaults(4), () => rolls.shift()!);
@@ -496,7 +489,6 @@ test("cash cue plays for surprise gifts, charges and rent, but not duplicate sna
     a.act(0, { type: "roll" });
     expect(atlasCues(before, a.view(0), 0)).toEqual([
       "atlas-roll",
-      card === 3 ? "atlas-gift" : "atlas-fine",
       "atlas-cash",
     ]);
     expect(atlasCues(a.view(0), a.view(0), 0)).toEqual([]);
@@ -505,11 +497,8 @@ test("cash cue plays for surprise gifts, charges and rent, but not duplicate sna
   a.v.lots[2].owner = 1;
   const before = a.view(0);
   a.act(0, { type: "roll" });
-  expect(atlasCues(before, a.view(0), 0)).toEqual([
-    "atlas-roll",
-    "atlas-rent",
-    "atlas-cash",
-  ]);
+  for (const seat of [0, 1])
+    expect(atlasCues(before, a.view(seat), seat)).toEqual(["atlas-roll", "atlas-cash"]);
 });
 test("three direct doubles send the player to jail and clear bonus", () => {
   const a = setup();
@@ -778,4 +767,17 @@ test("failed jail rolls never release, payment ends turn and doubles move", () =
   doubles.act(0,{type:"roll"});
   expect(doubles.v.players[0].held).toBe(0);
   expect(doubles.v.players[0].at).toBe(2);
+});
+
+test("vacation uses the coin sample only for a paid pot", () => {
+  for (const pot of [0, 120]) {
+    const a = new Atlas({ ...defaults(4), vacation: true }, () => 0);
+    a.v.players[0].at = 18;
+    a.v.pot = pot;
+    const before = a.view(0);
+    expect(a.act(0, { type: "roll" })).toBe(true);
+    expect(atlasCues(before, a.view(0), 0)).toEqual([
+      "atlas-roll", pot ? "atlas-cash" : "atlas-vacation",
+    ]);
+  }
 });

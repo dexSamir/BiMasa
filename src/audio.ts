@@ -29,20 +29,22 @@ export function useAudio() {
     () => settings,
   );
 }
-let coinSample: AudioBuffer | undefined;
-let loading = false;
-export async function preloadCoins() {
-  if (coinSample || loading || !context) return;
-  loading = true;
-  try {
-    const file = await fetch(new URL("./atlas/coins.mp3", import.meta.url));
-    if (file.ok)
-      coinSample = await context.decodeAudioData(await file.arrayBuffer());
-  } catch {
-    /* Synthesized fallback remains available offline. */
-  } finally {
-    loading = false;
-  }
+let coinsRequested = false;
+let coins: Promise<AudioBuffer | undefined> | undefined;
+export function preloadCoins() {
+  coinsRequested = true;
+  const ctx = context;
+  if (!ctx) return;
+  return coins ??= fetch(new URL("./atlas/coins.mp3", import.meta.url))
+    .then(file => {
+      if (!file.ok) throw Error("Coin sample unavailable");
+      return file.arrayBuffer();
+    })
+    .then(bytes => ctx.decodeAudioData(bytes))
+    .catch(() => {
+      coins = undefined;
+      return undefined;
+    });
 }
 let context: AudioContext | undefined,
   master: GainNode | undefined,
@@ -58,6 +60,7 @@ function unlock() {
       master.gain.value = settings.volume / 100;
       master.connect(context.destination);
     }
+    if (coinsRequested && !coins) void preloadCoins();
     if (context.state === "suspended") void context.resume().catch(() => {});
   } catch {}
 }
@@ -149,16 +152,20 @@ export function sound(key: string, offset = 0) {
   )
     return;
   recent.set(key, now);
-  if (key === "atlas-cash" && coinSample) {
-    const source = ctx.createBufferSource();
-    source.buffer = coinSample;
-    source.connect(output);
-    active.add(source);
-    source.onended = () => {
-      active.delete(source);
-      source.disconnect();
-    };
-    source.start(ctx.currentTime + offset);
+  if (key === "atlas-cash") {
+    const when = ctx.currentTime + offset;
+    void preloadCoins()?.then(sample => {
+      if (!sample || ctx !== context || !settings.enabled || !settings.game || !settings.volume) return;
+      const source = ctx.createBufferSource();
+      source.buffer = sample;
+      source.connect(output);
+      active.add(source);
+      source.onended = () => {
+        active.delete(source);
+        source.disconnect();
+      };
+      source.start(Math.max(ctx.currentTime, when));
+    });
     return;
   }
   const voice = atlasVoice(key);
