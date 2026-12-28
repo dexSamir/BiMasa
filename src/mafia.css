@@ -208,3 +208,56 @@
       border-color 0.2s;
   }
 }
+
+.phaseFlash {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  font-size: clamp(24px, 6cqw, 42px);
+  font-weight: 800;
+  color: #e1edff;
+  background: radial-gradient(ellipse at center, #363f76, #070d27e0);
+  animation: phaseFade 1.6s both;
+}
+[data-phase="day"] .phaseFlash {
+  background: radial-gradient(ellipse at 50% 90%, #fff1ac, #ffc07e, #ed8a69ee);
+  color: #542741;
+}
+[data-phase="vote"] .phaseFlash {
+  background: radial-gradient(ellipse, #85344d, #310d28ed);
+  color: #fff1c9;
+}
+.mafiaSeat .voteCount {
+  position: absolute;
+  top: -12px;
+  background: #ffe4a0;
+  color: #421735;
+  padding: 3px 9px;
+  border-radius: 16px;
+  font-size: 13px;
+  box-shadow: 0 3px 9px #17193455;
+}
+.dayHint { font-weight: 800; color: var(--blue); }
+@keyframes phaseFade {
+  0%, 100% { opacity: 0; }
+  16%, 72% { opacity: 1; }
+  100% { visibility: hidden; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .phaseFlash svg { animation: phaseRise 1s ease-out both; }
+  .voteCount { animation: votePop 350ms ease-out; }
+}
+@keyframes phaseRise {
+  from { transform: translateY(36px) rotate(-40deg) scale(.55); }
+}
+@keyframes votePop {
+  45% { transform: scale(1.35); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .phaseFlash { display: none; }
+}

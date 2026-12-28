@@ -42,7 +42,7 @@ try {
       if (g === 0) await click(p, "Klasik");
       if (g === 1) {
         await click(p, "2×2 takım");
-        await p.getByLabel(/Döngüsel seri/).check();
+        assert.equal(await p.getByLabel(/Döngüsel seri/).count(), 0);
       } else await p.getByLabel(/Oyuncu sayısı/).selectOption(String(count));
       if (g < 2)
         await p

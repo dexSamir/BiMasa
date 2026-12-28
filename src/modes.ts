@@ -133,6 +133,7 @@ export function defaults(game: number, id?: string): Config {
   const spec = modes.find((m) => m.game === game && (!id || m.id === id))!;
   return {
     id: spec.id,
+    ...(game === 1 ? { circular: true } : {}),
     ...(game === 4
       ? { capital: 1500, board: "classic" as const, ...atlasDefaults }
       : {}),
@@ -152,7 +153,6 @@ export function configFor(game: number, input: unknown): Config | undefined {
     length,
     pace,
     target,
-    circular,
     capital = 1500,
     board = "classic",
   } = input as Config;
@@ -186,7 +186,7 @@ export function configFor(game: number, input: unknown): Config | undefined {
     ...(game === 4 ? { capital, board, ...settings } : {}),
     count,
     length,
-    ...(game === 1 && circular === true ? { circular: true } : {}),
+    ...(game === 1 ? { circular: true } : {}),
     pace: game >= 3 ? pace : "normal",
     target: id === "score" ? target : 100,
   };
@@ -220,7 +220,6 @@ export function label(c: Config) {
     ].join(" · ");
   return (
     s.title +
-    (c.circular ? " · Döngüsel seri" : "") +
     " · " +
     (s.game === 3
       ? (c.id === "score" ? c.target + " puan · " : "") +

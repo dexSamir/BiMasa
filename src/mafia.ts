@@ -112,7 +112,7 @@ export class Mafia {
       checks: role === "detective" ? this.checks.map((c) => ({ ...c })) : [],
       dawn: this.dawn,
       verdict: this.verdict,
-      votes: [...this.votes],
+      votes: this.phase === "vote" ? leader(this.picks, this.roles.length).totals : [...this.votes],
       team: this.team,
     };
   }

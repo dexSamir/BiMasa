@@ -20,9 +20,27 @@ export function migrateRack(slots: Rack): Rack {
   })
 }
 
-export function reconcileRack(saved: readonly unknown[], hand: readonly Tile[], destination?: number): Rack {
+export function resizeRack(saved: Rack, columns: number): Rack {
+  const old = saved.length / 2
+  if (columns === old) return saved
+  const rows = [saved.slice(0, old), saved.slice(old)]
+  const overflow: string[] = []
+  for (const row of rows) {
+    while (row.length > columns) {
+      const gap = row.lastIndexOf(null)
+      if (gap < 0) overflow.unshift(row.pop()!)
+      else row.splice(gap, 1)
+    }
+    while (row.length < columns) row.push(null)
+  }
+  const result = rows.flat()
+  for (const id of overflow) result[result.indexOf(null)] = id
+  return result
+}
+
+export function reconcileRack(saved: readonly unknown[], hand: readonly Tile[], destination?: number, columns = rackColumns): Rack {
   const remaining = new Set(hand.map(tile => tile.id))
-  const slots = Array.from({ length: rackSize }, (_, index) => {
+  const slots = Array.from({ length: columns * 2 }, (_, index) => {
     const id = saved[index]
     return typeof id === 'string' && remaining.delete(id) ? id : null
   })
@@ -31,7 +49,7 @@ export function reconcileRack(saved: readonly unknown[], hand: readonly Tile[], 
       : slots.findIndex((slot, index) => slot === null && index < 8)
     if (spot >= 0) slots[spot] = id
     else {
-      const second = slots.findIndex((slot, index) => slot === null && index >= rackColumns)
+      const second = slots.findIndex((slot, index) => slot === null && index >= columns)
       slots[second >= 0 ? second : slots.indexOf(null)] = id
     }
   }
@@ -39,16 +57,17 @@ export function reconcileRack(saved: readonly unknown[], hand: readonly Tile[], 
 }
 
 export function moveRackTile(rack: Rack, id: string, to: number, side?: InsertionSide): Rack {
+  const columns = rack.length / 2
   const from = rack.indexOf(id)
-  if (from < 0 || !Number.isInteger(to) || to < 0 || to >= rackSize || from === to) return rack
+  if (from < 0 || !Number.isInteger(to) || to < 0 || to >= rack.length || from === to) return rack
   const next = [...rack]
   next[from] = null
   if (next[to] !== null) {
     const direction = (side ?? (to > from ? 'after' : 'before')) === 'after' ? -1 : 1
-    const row = Math.floor(to / rackColumns)
+    const row = Math.floor(to / columns)
     let gap = to + direction
-    while (Math.floor(gap / rackColumns) === row && next[gap] !== null) gap += direction
-    if (Math.floor(gap / rackColumns) !== row) return rack
+    while (Math.floor(gap / columns) === row && next[gap] !== null) gap += direction
+    if (Math.floor(gap / columns) !== row) return rack
     for (let index = gap; index !== to; index -= direction) next[index] = next[index - direction]
   }
   next[to] = id
@@ -139,7 +158,7 @@ export function okeySeats(players: readonly string[], local: string) {
 // Reserve a space for an incoming tile without inventing its server ID.
 // The placeholder is removed before the rack is reconciled with the new hand.
 export function openRackSlot(rack: Rack, to: number, side: InsertionSide): Rack | undefined {
-  if(!Number.isInteger(to)||to<0||to>=rackSize)return
+  if(!Number.isInteger(to)||to<0||to>=rack.length)return
   if(rack[to]===null)return rack
   const scratch=[...rack],gap=scratch.indexOf(null)
   if(gap<0)return

@@ -269,7 +269,7 @@ export function directory(
               q.ready.length +
               "/" +
               q.config.count
-            : "Sohbet",
+            : "Oyun bekleniyor",
       };
     })
     .sort(

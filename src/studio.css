@@ -37,6 +37,10 @@
   touch-action: none;
   cursor: crosshair;
 }
+.studio :is(.pens, .pigments) button {
+  touch-action: manipulation;
+  user-select: none;
+}
 .studio .pens button {
   padding: 7px;
   min-width: 40px;
@@ -47,13 +51,14 @@
   color: var(--paper);
 }
 .studio .pigments button {
-  min-width: 28px;
-  min-height: 28px;
+  min-width: 32px;
+  min-height: 32px;
   border-radius: 50%;
   padding: 0;
   border: 1px solid #8993aa;
 }
 .studio .pigments button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 3px white, inset 0 0 0 5px #172343;
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
@@ -76,7 +81,7 @@
 @media (max-width: 620px) {
   .studio .pigments {
     display: grid;
-    grid-template-columns: repeat(8, 28px);
+    grid-template-columns: repeat(auto-fit, 32px);
   }
   .drawingParty .title h2 {
     font-size: 15px;

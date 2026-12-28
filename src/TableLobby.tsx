@@ -207,10 +207,12 @@ export function BrowseTables({
 export function TableLobby({
   tables,
   mine,
+  waitingGames,
   initial,
 }: {
   tables: PublicSummary[];
   mine: ReactNode;
+  waitingGames: ReactNode;
   initial: string;
 }) {
   const [form, setForm] = useState(initial === "private" ? "private" : "");
@@ -310,6 +312,7 @@ export function TableLobby({
           </form>
         </section>
       )}
+      {!mineOnly && waitingGames}
       {mineOnly ? mine : <TableDirectory tables={tables} />}
       {mineOnly && saved.length > 0 && (
         <div className="tableGrid">

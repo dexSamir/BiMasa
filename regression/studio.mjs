@@ -3,7 +3,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { AxeBuilder } from "@axe-core/playwright";
 const browser = await chromium.launch(),
-  origin = "http://127.0.0.1:4292";
+  origin = `http://127.0.0.1:${process.env.BM_TEST_PORT ?? 4292}`;
 const shot = async (p, n) => {
   await p.waitForTimeout(220);
   await p.screenshot({
@@ -71,7 +71,11 @@ try {
         "Boya kovası",
       ].entries()) {
         await btn(p, t).click();
-        await btn(p, "Renk " + (3 + i)).click();
+        const swatch = btn(p, "Renk " + (3 + i));
+        await swatch.click();
+        assert.equal(await swatch.getAttribute("aria-pressed"), "true");
+        if (t === "Silgi") await btn(p, t).click();
+        assert.equal(await btn(p, t).getAttribute("aria-pressed"), "true");
         if (i === 5) await btn(p, "Dolu").click();
         await line(45 + i * 64, 80 + (i % 3) * 62);
       }

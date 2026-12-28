@@ -2087,3 +2087,17 @@
   font-size: inherit;
 }
 .atlasPlayers button.peerProfile svg { width: 34px; flex-shrink: 0; }
+
+.game.g1 .rack.slots button {
+  translate: none;
+  transition: none;
+}
+.game.g1 .rack.slots .gapSlot {
+  cursor: default;
+}
+.game.g1 .rack.slots .tile, .game.g1 .flying31 {
+  transition: none;
+}
+@media (max-width: 620px) {
+  .game.g1 .slots:not(.large) .tile { font-size: clamp(12px, 3.93cqw, 32px); }
+}

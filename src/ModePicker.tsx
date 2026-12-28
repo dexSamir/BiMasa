@@ -197,18 +197,6 @@ export function ModePicker({
             </select>
           </label>
         )}
-        {game === 1 && (
-          <label>
-            <input
-              type="checkbox"
-              checked={!!value.circular}
-              onChange={(e) =>
-                onChange({ ...value, circular: e.target.checked })
-              }
-            />{" "}
-            Döngüsel seri · 13-1-2 geçerli
-          </label>
-        )}
         {game >= 3 && (
           <label>
             Tempo{" "}

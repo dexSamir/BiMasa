@@ -7,8 +7,9 @@ import {
 } from "react";
 import {
   DndContext,
-  MouseSensor,
-  TouchSensor,
+  PointerSensor,
+  pointerWithin,
+  rectIntersection,
   useDraggable,
   useDroppable,
   useSensor,
@@ -271,9 +272,8 @@ export function RenkBoard({
   );
   const rollback = useRef<{ id: string; from: DOMRect } | null>(null);
   const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(TouchSensor, {
-      activationConstraint: { delay: 220, tolerance: 5 },
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 5 },
     }),
   );
   const surface = useRef<HTMLDivElement>(null);
@@ -403,6 +403,10 @@ export function RenkBoard({
   return (
     <DndContext
       sensors={sensors}
+      collisionDetection={(args) => {
+        const hits = pointerWithin(args);
+        return hits.some(hit => hit.id === "discard") ? hits : rectIntersection(args);
+      }}
       onDragEnd={onDragEnd}
       accessibility={{
         screenReaderInstructions: { draggable: t("moveTile") },

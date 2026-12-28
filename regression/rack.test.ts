@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import type { Tile } from '../src/original/core'
-import { openRackSlot, arrangeRack, initialRack, okeyPracticeGroups, migrateRack, moveRackTile, rackColumns, rackSize, reconcileRack } from '../src/original/rack'
+import { configFor, defaults } from "../src/modes"
+import { resizeRack, openRackSlot, arrangeRack, initialRack, okeyPracticeGroups, migrateRack, moveRackTile, rackColumns, rackSize, reconcileRack } from '../src/original/rack'
 const tile = (id: string, number: number, color: Tile['color'] = 'red'): Tile => ({ id, number, color })
 
 test('rack preserves gaps and duplicate-valued identities across moves, draws and discards', () => {
@@ -113,4 +114,19 @@ test('incoming tiles make a gap in either row without moving a tile across rows'
  }
  expect(openRackSlot(rack,-1,'after')).toBeUndefined()
  }
+})
+
+test('mobile rack keeps all tiles and uses its own row boundaries', () => {
+  const ids = Array.from({ length: 15 }, (_, i) => String(i))
+  const mobile = resizeRack([...ids, ...Array(17).fill(null)], 14)
+  expect(mobile).toHaveLength(28)
+  expect(mobile.filter(Boolean)).toEqual(ids)
+  expect(moveRackTile(mobile, '14', 13, 'before')).toBe(mobile)
+  expect(openRackSlot(mobile, 13, 'before')).toBeUndefined()
+  expect(resizeRack(mobile, 16).filter(Boolean)).toEqual(ids)
+})
+
+test('every Okey room uses circular runs including older client requests', () => {
+  expect(defaults(1).circular).toBe(true)
+  expect(configFor(1, { ...defaults(1), circular: false })?.circular).toBe(true)
 })

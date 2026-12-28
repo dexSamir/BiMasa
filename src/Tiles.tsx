@@ -1,5 +1,6 @@
 import {
   initialRack,
+  resizeRack,
   openRackSlot,
   moveRackTile,
   arrangeRack,
@@ -10,13 +11,15 @@ import { physical, indicator } from "./original/numbers";
 import { jokerFace, publicTile } from "./original/tiles";
 import { useMemo, useLayoutEffect, useRef } from "react";
 import { sound } from "./audio";
-import { m } from "framer-motion";
+import { socket } from "./connection";
 import { useState } from "react";
 import { face, joker, wild } from "./pieces";
 import type { Props } from "./Arena";
 import { Flag, Eye } from "lucide-react";
 import { Tile, tileName } from "./Tile";
 import { OkeyResult } from "./OkeyResult";
+const compactRack = matchMedia("(max-width: 620px)");
+
 export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
   const [revealed, reveal] = useState<number[]>([]);
   function flip(id: number) {
@@ -45,13 +48,19 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
     () => b.hand.map((n) => publicTile(physical(n), j)),
     [handKey, j],
   );
+  const [columns, setColumns] = useState(compactRack.matches ? 14 : 16);
+  useLayoutEffect(() => {
+    const resize = () => setColumns(compactRack.matches ? 14 : 16);
+    compactRack.addEventListener("change", resize);
+    return () => compactRack.removeEventListener("change", resize);
+  }, []);
   const [order, reorder] = useState<Rack>(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem(storage) || "null");
-      if (Array.isArray(saved) && saved.length === 32)
-        return reconcileRack(saved, hand);
+      if (Array.isArray(saved) && [28, 32].includes(saved.length))
+        return reconcileRack(saved, hand, undefined, saved.length / 2);
     } catch {}
-    return initialRack(hand, j);
+    return initialRack(hand, j, true);
   });
   const rackRef = useRef<HTMLDivElement>(null);
   const destination = useRef<
@@ -60,17 +69,46 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
   const slots = useMemo(() => {
     const pending = destination.current;
     if (pending && hand.length === 15 && b.revision === pending.revision + 1)
-      return reconcileRack(pending.layout, hand, pending.at);
-    return reconcileRack(order, hand);
-  }, [order, hand]);
-  const origins = useRef<Map<string, DOMRect> | null>(null);
+      return resizeRack(
+        reconcileRack(
+          pending.layout,
+          hand,
+          pending.at,
+          pending.layout.length / 2,
+        ),
+        columns,
+      );
+    return reconcileRack(resizeRack(order, columns), hand, undefined, columns);
+  }, [order, hand, columns]);
+  // Show the release position while the server validates the move.
+  // Never persist this preview or reveal a stock tile before the server replies.
+  const [previewMove, showMove] = useState<{
+    revision: number;
+    layout: Rack;
+    kind: "draw" | "take" | "finish" | "discard";
+    tile: number;
+  }>();
+  const pending =
+    previewMove?.revision === b.revision ? previewMove : undefined;
+  useLayoutEffect(() => {
+    if (!pending) return;
+    const reset = () => {
+      destination.current = undefined;
+      dragged.current = -1;
+      showMove(undefined);
+    };
+    socket.on("notice", reset).on("disconnect", reset);
+    return () => {
+      socket.off("notice", reset).off("disconnect", reset);
+    };
+  }, [pending, dragged]);
+  const visibleSlots = pending ? resizeRack(pending.layout, columns) : slots;
   const focusMoved = useRef<string | null>(null);
   function readTiles() {
     return Array.from(
       rackRef.current?.querySelectorAll<HTMLElement>("[data-tile]") ?? [],
     );
   }
-  // Adapt the original OkeyBoard position animation without bringing in room or drag providers.
   useLayoutEffect(() => {
     const nodes = readTiles();
     if (focusMoved.current)
@@ -78,43 +116,23 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
         .find((node) => node.dataset.tile === focusMoved.current)
         ?.focus({ preventScroll: true });
     focusMoved.current = null;
-    const locations = origins.current;
-    origins.current = null;
-    if (!locations || matchMedia("(prefers-reduced-motion: reduce)").matches)
-      return;
-    const motions = nodes.flatMap((node) => {
-      const before = locations.get(node.dataset.tile!);
-      if (!before) return [];
-      const after = (node.firstElementChild ?? node).getBoundingClientRect(),
-        x = before.x - after.x + (before.width - after.width) / 2,
-        y = before.y - after.y + (before.height - after.height) / 2,
-        scale = before.width / after.width;
-      return Math.abs(x) + Math.abs(y) > 2 || Math.abs(scale - 1) > 0.01
-        ? [
-            node.animate(
-              [
-                {
-                  transform:
-                    "translate(" + x + "px," + y + "px) scale(" + scale + ")",
-                },
-                { transform: "none" },
-              ],
-              { duration: 150, easing: "ease-out" },
-            ),
-          ]
-        : [];
-    });
-    return () => motions.forEach((m) => m.cancel());
   }, [slots]);
   function receive(
     kind: "draw" | "take",
     at = slots.lastIndexOf(null),
     side: "before" | "after" = "before",
   ) {
-    if (!mine || !draw || (kind === "take" && b.tops[prev] < 0)) return;
+    if (pending || !mine || !draw || (kind === "take" && b.tops[prev] < 0))
+      return;
     const layout = openRackSlot(slots, at, side);
     if (!layout) return;
     destination.current = { at, layout, revision: b.revision };
+    if (dragged.current === b.revision + 1) {
+      const tile = kind === "take" ? b.tops[prev] : -1;
+      const next = [...layout];
+      next[at] = tile < 0 ? "stock" : String(tile);
+      showMove({ revision: b.revision, layout: next, kind, tile });
+    }
     set(-1);
     move(kind);
   }
@@ -134,7 +152,7 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
     };
   }
   useLayoutEffect(() => {
-    if (slots.some((v, k) => order[k] !== v)) {
+    if (slots.length !== order.length || slots.some((v, k) => order[k] !== v)) {
       destination.current = undefined;
       reorder(slots);
     }
@@ -160,15 +178,7 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
   } | null>(null);
   const suppress = useRef(false);
   const [undo, setUndo] = useState<{ slots: Rack; hand: string } | null>(null);
-  function updateRack(next: Rack, animate = true) {
-    origins.current = !animate
-      ? null
-      : new Map(
-          readTiles().map((node) => [
-            node.dataset.tile!,
-            (node.firstElementChild ?? node).getBoundingClientRect(),
-          ]),
-        );
+  function updateRack(next: Rack) {
     setUndo({ slots, hand: handKey });
     reorder(next);
     set(-1);
@@ -195,13 +205,13 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
     if (next !== slots) {
       if (focus) focusMoved.current = String(n);
       sound("swap");
-      updateRack(next, !touch.current?.moving);
+      updateRack(next);
     }
     set(-1);
     return next !== slots;
   }
   // Keep hit areas still. Only the faces move until the pointer is released.
-  function clearDrag(committed = false) {
+  function clearDrag() {
     const drag = touch.current;
     if (!drag) return;
     drag.ghost?.remove();
@@ -211,21 +221,6 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
     if (!rack) return;
     rack.classList.remove("moving");
     for (const node of readTiles()) {
-      if (
-        drag.moving &&
-        !committed &&
-        node.hasAttribute("data-lift") &&
-        !matchMedia("(prefers-reduced-motion: reduce)").matches
-      ) {
-        const face = node.firstElementChild!;
-        face.animate(
-          [
-            { transform: getComputedStyle(face).transform },
-            { transform: "none" },
-          ],
-          { duration: 165, easing: "ease-out" },
-        );
-      }
       node.removeAttribute("data-lift");
       node.style.removeProperty("--shift");
     }
@@ -261,7 +256,7 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
     tile: number,
     kind?: "draw" | "take",
   ) {
-    if (!e.isPrimary || e.button !== 0 || touch.current) return;
+    if (pending || !e.isPrimary || e.button !== 0 || touch.current) return;
     suppress.current = false;
     touch.current = {
       tile,
@@ -277,7 +272,7 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
   }
   function release(e: React.PointerEvent<HTMLButtonElement>) {
     const d = touch.current;
-    if (!d?.moving) preview(e);
+    preview(e);
     if (!d || d.pointer !== e.pointerId) return;
     if (!d.moving || (d.rev !== b.revision && (d.kind || d.aim))) {
       clearDrag();
@@ -285,17 +280,26 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
     }
     suppress.current = true;
     if (d.kind) {
-      clearDrag(true);
+      clearDrag();
       if (d.target >= 0) {
         dragged.current = b.revision + 1;
         receive(d.kind, d.target, d.side);
       }
     } else if (d.aim && mine && !draw && !arrange && b.hand.includes(d.tile)) {
-      clearDrag(true);
+      clearDrag();
       dragged.current = b.revision + 1;
+      showMove({
+        revision: b.revision,
+        layout: slots.map((id) => (id === String(d.tile) ? null : id)),
+        kind: d.aim,
+        tile: d.tile,
+      });
       move(d.aim, d.tile);
       set(-1);
-    } else clearDrag(d.target >= 0 && place(d.tile, d.target, d.side));
+    } else {
+      if (d.target >= 0) place(d.tile, d.target, d.side);
+      clearDrag();
+    }
   }
   function preview(e: React.PointerEvent<HTMLButtonElement>) {
     const d = touch.current;
@@ -385,17 +389,6 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
     const k = hit ? Number(hit.dataset.slot) : -1;
     const rect = hit?.getBoundingClientRect();
     const tolerance = Math.min(4, (rect?.width ?? 0) * 0.2);
-    const previous = rack.children[d.target]?.getBoundingClientRect();
-    if (
-      !d.aim &&
-      previous &&
-      k !== d.target &&
-      e.clientX >= previous.left - tolerance &&
-      e.clientX <= previous.right + tolerance &&
-      e.clientY >= previous.top &&
-      e.clientY <= previous.bottom
-    )
-      return;
     const offset = rect ? e.clientX - rect.left - rect.width / 2 : 0;
     const side =
       d.target === k && Math.abs(offset) < tolerance && d.side
@@ -469,9 +462,13 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
                 }
                 onClick={() => move("finish", selected)}
               >
-                <span className="goal">
-                  <Flag size={23} />
-                </span>
+                {pending?.kind === "finish" ? (
+                  <Tile n={pending.tile} ind={ind} />
+                ) : (
+                  <span className="goal">
+                    <Flag size={23} />
+                  </span>
+                )}
               </button>
               Bitiş
             </div>
@@ -510,7 +507,16 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
                       }
                     : {})}
                 >
-                  <Tile n={n} ind={ind} />
+                  <Tile
+                    n={
+                      k === i && pending?.kind === "discard"
+                        ? pending.tile
+                        : k === prev && pending?.kind === "take"
+                          ? -1
+                          : n
+                    }
+                    ind={ind}
+                  />
                 </button>
               ) : (
                 <Tile n={n} ind={ind} />
@@ -566,7 +572,7 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
 
             <button
               data-sound="sort"
-              onClick={() => updateRack(initialRack(hand, j))}
+              onClick={() => updateRack(initialRack(hand, j, true))}
             >
               Otomatik
             </button>
@@ -586,7 +592,7 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
                             return k ? (x % 13) - (y % 13) : x - y;
                           }),
                         )
-                      : arrangeRack(hand, j, k === 2 ? "sets" : "pairs"),
+                      : arrangeRack(hand, j, k === 2 ? "sets" : "pairs", true),
                   );
                 }}
               >
@@ -633,21 +639,30 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
       )}
       <div
         ref={rackRef}
+        style={{
+          gridTemplateColumns: `repeat(${columns}, ${large ? "49px" : "minmax(0, 1fr)"})`,
+        }}
         className={"rack slots " + (large ? "large" : "")}
         aria-label="Istaka"
         role="group"
         tabIndex={0}
+        inert={!!pending}
       >
-        {slots.map((id, k) => {
-          const t = id === null ? -1 : Number(id);
+        {visibleSlots.map((id, k) => {
+          const t = id === null || id === "stock" ? -1 : Number(id);
           return (
-            <m.button
+            <button
               key={id ?? "slot" + k}
-
               data-slot={k}
-              data-tile={id ?? undefined}
+              data-tile={t >= 0 ? id : undefined}
               className={id === null ? "gapSlot" : ""}
-              aria-label={id === null ? "Boş yer " + (k + 1) : tileName(t, ind)}
+              aria-label={
+                id === "stock"
+                  ? "Taş çekiliyor"
+                  : id === null
+                    ? "Boş yer " + (k + 1)
+                    : tileName(t, ind)
+              }
               aria-pressed={t >= 0 && t === selected}
               draggable={false}
               data-sound={
@@ -666,8 +681,8 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
                 }
                 const delta = (
                   {
-                    ArrowUp: -16,
-                    ArrowDown: 16,
+                    ArrowUp: -columns,
+                    ArrowDown: columns,
                     ArrowLeft: -1,
                     ArrowRight: 1,
                   } as Record<string, number>
@@ -676,7 +691,7 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
                 e.preventDefault();
                 if (
                   Math.abs(delta) === 1 &&
-                  Math.floor((k + delta) / 16) !== Math.floor(k / 16)
+                  Math.floor((k + delta) / columns) !== Math.floor(k / columns)
                 )
                   return;
                 place(t, k + delta, delta < 0 ? "before" : "after", true);
@@ -701,6 +716,7 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
                 touchAction: t >= 0 ? "none" : "auto",
               }}
             >
+              {id === "stock" && <span className="tile stockTile">◆</span>}
               {t >= 0 &&
                 (wild(t, ind) && !revealed.includes(t) ? (
                   <span className="tile jokerBack" role="img" aria-label="Okey">
@@ -709,7 +725,7 @@ export default function Tiles({ r, i, names, move, seats, dragged }: Props) {
                 ) : (
                   <Tile n={t} ind={ind} />
                 ))}
-            </m.button>
+            </button>
           );
         })}
       </div>

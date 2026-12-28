@@ -650,7 +650,7 @@ function available(r: Room, id: string, token?: unknown) {
     !r.players.includes(id) &&
     connected(r) &&
     r.players.every((x) => allowed(id, x)) &&
-    (r.mode === "open" || (!r.config?.linkOnly && invites.get(r)?.has(id)) || (typeof token === "string" && inviteTokens.get(r) === token))
+    (r.mode === "open" || r.mode === "quick" || (!r.config?.linkOnly && invites.get(r)?.has(id)) || (typeof token === "string" && inviteTokens.get(r) === token))
   );
 }
 function publicStats(history: Social["history"]) {
@@ -703,7 +703,7 @@ function sync(p: Player) {
       board: matches.get(p.room)?.view(p.room.players.indexOf(id)) ?? blank(),
     },
     tables: directory(spaces, id, allowed, present),
-    gameRooms: open.filter((r) => r.mode === "open").map(table),
+    gameRooms: open.filter((r) => r.mode === "open" || r.mode === "quick").map(table),
     invites: open.filter((r) => invites.get(r)?.has(id)).map(table),
   };
   if (p.room)

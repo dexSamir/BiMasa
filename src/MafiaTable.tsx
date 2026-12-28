@@ -108,6 +108,12 @@ export default function MafiaTable({ r, i, names, move, avatars = [] }: Props) {
       </h2>
       <div className="mafiaScene">
         <div className="mafiaFelt" />
+        {phase !== "deal" && phase !== "end" && (
+          <div key={phase} className="phaseFlash" aria-hidden="true">
+            <PhaseIcon size={60} />
+            {phase === "night" ? "Gece oldu" : phase === "day" ? "Gün doğdu" : "Oylama başladı"}
+          </div>
+        )}
         {phase === "deal" &&
           !reduce &&
           names.map((_, k) => {
@@ -152,6 +158,11 @@ export default function MafiaTable({ r, i, names, move, avatars = [] }: Props) {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: reduce ? 0 : k * 0.045 }}
             >
+              {phase === "vote" && alive[k] && (
+                <strong className="voteCount" key={game.votes[k]} aria-live="polite">
+                  {game.votes[k] ?? 0} oy
+                </strong>
+              )}
               <Avatar n={avatars[k]} size={40} />
               <span>{i === k ? "Sen" : name.replace(" · Bot", "")}</span>
               {(!alive[k] ||
@@ -195,7 +206,10 @@ export default function MafiaTable({ r, i, names, move, avatars = [] }: Props) {
               : "Gece " + result(game.dawn)}
           </p>
         )}
-        {game.verdict !== undefined && (
+        {phase === "day" && alive[i] && (
+          <p className="dayHint">Sohbette ipuçlarını paylaş, diğer oyuncuların fikirlerini dinle.</p>
+        )}
+        {phase !== "vote" && game.verdict !== undefined && (
           <p>
             {game.verdict < 0
               ? "Oylamada kimse elenmedi."

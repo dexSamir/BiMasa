@@ -82,7 +82,7 @@ export class Match {
         okey.start(
           {
             ...options,
-            circularSequences: config.circular,
+            circularSequences: true,
             players: ["0", "3", "2", "1"],
           },
           (n) => {

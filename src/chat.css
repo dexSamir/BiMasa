@@ -344,7 +344,18 @@
   color: var(--paper);
   box-shadow: 0 3px 14px #10133136;
 }
+@keyframes chatRise {
+  from { transform: translateY(100%); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .talkSheet[open] { animation: chatRise 230ms ease-out; }
+}
+.talkSheet::backdrop { background: #0c153b55; }
 .talkSheet {
+  position: fixed;
+  inset: auto 0 0;
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 -8px 32px #10133130;
   padding: 0;
   margin: 0;
   border: 0;

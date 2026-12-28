@@ -284,7 +284,7 @@ function App() {
           {games[t.game].name}
           {t.game === 4 && " · " + roomCode(t.id)}
           <small>
-            {person(t.host)?.name} · {t.seats}/
+            {person(t.host)?.name ?? "Oyuncu"} · {t.seats}/
             {t.config?.count ?? games[t.game].count}
             {t.config && " · " + label(t.config)}
           </small>
@@ -443,6 +443,12 @@ function App() {
       Number(b.invited) - Number(a.invited) ||
       b.present.length - a.present.length,
   );
+  const waitingGames = gameRooms.length > 0 && (
+    <section className="panel waitingGames">
+      <h2>Oyuncu bekleyen masalar</h2>
+      {gameRooms.map(t => listing(t))}
+    </section>
+  );
   const mine = (
     <section className="meetList">
       <div className="title">
@@ -506,6 +512,7 @@ function App() {
         </div>
         <div className="meetGrid">
           <div>
+            {waitingGames}
             {list.length > 0 && mine}
             <section className="seed">
               <small>Birlikte oyna</small>
@@ -586,7 +593,7 @@ function App() {
       </>
     ),
     () => (
-      <TableLobby tables={v.tables} mine={mine} initial={target} />
+      <TableLobby waitingGames={waitingGames} tables={v.tables} mine={mine} initial={target} />
     ),
     () => (
       <>

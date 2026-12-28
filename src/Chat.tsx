@@ -250,8 +250,10 @@ export default function Chat({ v, peer }: { v: View; peer?: Person }) {
     if (history.current) history.current.scrollTop = scrollTop.current;
     const vv = visualViewport,
       fit = () => {
-        d.style.height = (vv?.height || innerHeight) + "px";
-        d.style.top = (vv?.offsetTop || 0) + "px";
+        const height = vv?.height || innerHeight;
+        const gap = Math.round(height * (height < 460 ? 0.1 : 0.24));
+        d.style.height = height - gap + "px";
+        d.style.top = (vv?.offsetTop || 0) + gap + "px";
       };
     fit();
     vv?.addEventListener("resize", fit);

@@ -296,6 +296,10 @@ function Canvas({
     paint(ctx, mark);
     if (tool !== "bucket") publish(d);
   }
+  function selectColor(value: string) {
+    tint(value);
+    if (tool === "eraser") choose("pencil");
+  }
   function cancel() {
     if (active.current) {
       active.current = null;
@@ -309,6 +313,10 @@ function Canvas({
         {tools.map(([id, name, Icon]) => (
           <button
             key={id}
+            type="button"
+            onPointerDown={(event) => {
+              if (event.button === 0 && event.isPrimary) choose(id);
+            }}
             title={name}
             aria-label={name}
             aria-pressed={tool === id}
@@ -340,10 +348,14 @@ function Canvas({
         {palette.map((c, k) => (
           <button
             key={c}
+            type="button"
+            onPointerDown={(event) => {
+              if (event.button === 0 && event.isPrimary) selectColor(c);
+            }}
             style={{ background: c }}
             aria-label={"Renk " + (k + 1)}
-            aria-pressed={color === c}
-            onClick={() => tint(c)}
+            aria-pressed={tool !== "eraser" && color === c}
+            onClick={() => selectColor(c)}
           />
         ))}
       </div>

@@ -2,7 +2,7 @@ import { testGuest } from "./guest.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch();
-const url = "http://127.0.0.1:4292/";
+const url = `http://127.0.0.1:${process.env.BM_TEST_PORT ?? 4292}/`;
 const errors = [];
 async function page(width = 1280) {
   const p = await browser.newPage({ viewport: { width, height: 920 } });
@@ -63,6 +63,8 @@ try {
     await q.locator(".mafiaAction .primary").click();
   });
   await phase("day");
+  await pages[1].locator(".dayHint").waitFor();
+  assert.equal(await pages[1].locator(".talkSheet[open]").count(), 0);
   await pages[detective]
     .getByText(/· Mafya$/)
     .first()
@@ -70,7 +72,11 @@ try {
   await p.screenshot({ path: "test-results/mafia-day.png" });
   await all((q) => click(q, "Oylamaya hazırım"));
   await phase("vote");
+  await pages[detective].locator(`[data-seat="${mafia}"]`).click();
+  await pages[detective].locator(".mafiaAction .primary").click();
+  await p.locator(`[data-seat="${mafia}"] .voteCount`, { hasText: "1 oy" }).waitFor();
   await all(async (q, k) => {
+    if (k === detective) return;
     await q
       .locator('[data-seat="' + (k === mafia ? citizen : mafia) + '"]')
       .click();
