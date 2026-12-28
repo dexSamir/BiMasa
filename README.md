@@ -47,7 +47,7 @@ Choose **Arkadaş masası kur** for a group or **Davet et** beside a mutual frie
 
 **Birlikte tapmaca** runs **Üç İz**.
 
-Startup atomically upgrades unexpired v3, v4 and v5 snapshots to v6. Back up the old file before upgrading. Older snapshots are cleaned of the retired age declaration field at startup. Active puzzles stay in memory. See [table model notes](docs/TABLE-MODEL-NOTES.md) for commands and persistence.
+Startup atomically upgrades unexpired v3, v4 and v5 snapshots to v6. Back up the old file before upgrading. Active puzzles stay in memory. See [table model notes](docs/TABLE-MODEL-NOTES.md) for commands and persistence.
 
 ### Mafya
 Open your private role card, then confirm. At night the mafia chooses a target, the doctor protects a player and the detective privately investigates one player. Citizens sleep. Discuss during the day and select a seat to vote. A tied vote eliminates nobody. The town wins when all mafia members are out. The mafia wins at parity. Three full rounds without an elimination end in a draw. For a browser check run `node regression/mafia.mjs` against a local test server.

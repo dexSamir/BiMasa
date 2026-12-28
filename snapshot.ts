@@ -74,20 +74,13 @@ export function loadSnapshot(file: string) {
     space.theme = "oyun";
     return true;
   });
-  let changed = state.version !== storageVersion;
-  for (const guest of state.users ?? []) {
-    if (guest.data && Object.hasOwn(guest.data, "adultDeclared")) {
-      delete guest.data.adultDeclared;
-      changed = true;
-    }
-  }
   if (state.version === 5) {
     for (const report of state.tableReports) report.id = randomUUID();
     for (const guest of state.users) {
       delete guest.data.rulesRead;
     }
     state.version = storageVersion;
+    writeSnapshot(file, state);
   }
-  if (changed) writeSnapshot(file, state);
   return state;
 }

@@ -22,7 +22,7 @@ Bunlar interfeys və kod müşahidələridir. İstifadəçi müsahibəsi və qay
 
 Əvvəlki 3.1 hesabatındakı dəqiq mənbə [İlkoyun-un “Hakkımızda” təqdimatıdır](https://ilkoyun.app/hakkimizda/). Sayt [ilkoyun.app](https://ilkoyun.app/) domenindədir. Təqdimat ilk ortaq hadisədən suallara və ünsiyyətə keçidi izah edir. Əsas dərs odur ki, iştirakçılar ilk cümləni deyəndə artıq hər ikisinin bildiyi konkret hadisə var. Qalibə sual seçmək səlahiyyəti vermək və ya yazışmanı nəticədən asılı etmək Family-də səssiz iştirakçını daha passiv edə bilər. Burada söz haqqı hamıda qalmalıdır.
 
-Hər iki məhsulun ictimai təsviri 18+ auditoriyaya aiddir. Araşdırma açıq təqdimatlarla məhdudlaşdı. Hesab, uyğunlaşma, söhbət və daxili ekranlar sınanmadı. İlkoyun-un ana səhifəsindən oxunaqlı mətn alınmadığına görə onun canlı vizual düzülüşü barədə nəticə çıxarmıram. Family üçün sərhəd dəvətlə gələn tanış qrup, qarşılıqlı razılıq və moderasiyadır.
+Araşdırma açıq təqdimatlarla məhdudlaşdı. Hesab, uyğunlaşma, söhbət və daxili ekranlar sınanmadı. İlkoyun-un ana səhifəsindən oxunaqlı mətn alınmadığına görə onun canlı vizual düzülüşü barədə nəticə çıxarmıram. Family üçün sərhəd dəvətlə gələn tanış qrup, qarşılıqlı razılıq və moderasiyadır.
 
 ## 3. Üç mümkün istiqamət
 
@@ -76,7 +76,7 @@ Sadələşdirmə üçün ilk namizədlər ana səhifədə sualı dəyişmək və
 
 İlk sınaqda yalnız əvvəlcədən yoxlanmış söz identifikatorları, kart reviziyası və bitmə vaxtı saxlanmalıdır. Eyni şəxsin təkrar sorğusu ikinci təsdiq yaratmamalıdır. Üzvlük dəyişəndə köhnə kart yeni iştirakçıya avtomatik açılmamalıdır. Bloklama qüvvəyə minəndə ortaq kartın görünməsi dərhal dayandırılmalıdır. Səssiz rejim kart bildirişlərini də əhatə etməlidir. Şəxsi məlumat istəməyə yönələn suallar, yadların axtarışı, ictimai profil və açıq dəvət keçidləri pilotun xaricində qalır.
 
-Hazırkı lokal şikayət və bloklama mexanizmi geniş ictimai buraxılış üçün kifayət etmir. Nəzarətli pilotdan əvvəl insana çatan şikayət kanalı, uyğun yaş qrupu, məsul moderator, məhdud saxlanma və silinmə yoxlaması müəyyən edilməlidir. Mesaj mətnlərini analitikaya toplamaq lazım deyil.
+Hazırkı lokal şikayət və bloklama mexanizmi geniş ictimai buraxılış üçün kifayət etmir. Nəzarətli pilotdan əvvəl insana çatan şikayət kanalı, məsul moderator, məhdud saxlanma və silinmə yoxlaması müəyyən edilməlidir. Mesaj mətnlərini analitikaya toplamaq lazım deyil.
 
 ## 7. Qərarı necə yoxlayardım?
 

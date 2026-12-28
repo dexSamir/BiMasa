@@ -298,7 +298,7 @@ test("v3 snapshot upgrades all six memory positions without changing guests or m
   }
 });
 
-test("v5 preserves moderation records and strips the retired age field", () => {
+test("v5 preserves moderation records and guest profiles", () => {
   const dir = mkdtempSync(join(tmpdir(), "bimasa-v5-"));
   try {
     const file = join(dir, "state.json");
@@ -315,10 +315,7 @@ test("v5 preserves moderation records and strips the retired age field", () => {
         reporter: "a", target, reason: "Spam", table: "t", time: Date.now(),
       })),
     };
-    const usersWithAge = old.users.map(guest => ({
-      ...guest, data: { ...guest.data, adultDeclared: true },
-    }));
-    writeFileSync(file, JSON.stringify({ ...old, users: usersWithAge }));
+    writeFileSync(file, JSON.stringify(old));
     const state = loadSnapshot(file);
     assert.equal(state.version, 6);
     assert.deepEqual(state.users, old.users);
@@ -327,8 +324,6 @@ test("v5 preserves moderation records and strips the retired age field", () => {
     const [first, second] = state.tableReports;
     assert(first.id && second.id && first.id !== second.id);
     assert.deepEqual(first, { ...old.tableReports[0], id: first.id });
-    assert.deepEqual(loadSnapshot(file), state);
-    writeFileSync(file, JSON.stringify({ ...state, users: usersWithAge }));
     assert.deepEqual(loadSnapshot(file), state);
     assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), state);
     const run = (...args: string[]) => spawnSync(process.execPath,
